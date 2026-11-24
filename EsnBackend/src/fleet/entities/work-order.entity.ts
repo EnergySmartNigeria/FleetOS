@@ -1,0 +1,123 @@
+import { ApiProperty } from '@nestjs/swagger';
+import {
+    Entity, PrimaryGeneratedColumn, Column,
+    CreateDateColumn, UpdateDateColumn, ManyToOne, JoinColumn,
+} from 'typeorm';
+import { Vehicle } from './vehicle.entity';
+
+export enum WorkOrderType {
+    PREVENTIVE = 'PREVENTIVE',
+    CORRECTIVE = 'CORRECTIVE',
+    INSPECTION = 'INSPECTION',
+}
+
+export enum WorkOrderStatus {
+    PENDING = 'PENDING',
+    IN_PROGRESS = 'IN_PROGRESS',
+    COMPLETED = 'COMPLETED',
+    CANCELLED = 'CANCELLED',
+}
+
+@Entity('work_orders')
+export class WorkOrder {
+    @ApiProperty()
+    @PrimaryGeneratedColumn('uuid')
+    id: string;
+
+    @ApiProperty({ description: 'ID of the vehicle this work order belongs to' })
+    @Column()
+    vehicleId: string;
+
+    @ManyToOne(() => Vehicle, { onDelete: 'CASCADE', nullable: true })
+    @JoinColumn({ name: 'vehicleId' })
+    vehicle: Vehicle;
+
+    @ApiProperty({ description: 'Company that owns this vehicle' })
+    @Column()
+    companyId: string;
+
+    @ApiProperty({ enum: WorkOrderType, description: 'Type of maintenance' })
+    @Column({ type: 'enum', enum: WorkOrderType, default: WorkOrderType.PREVENTIVE })
+    type: WorkOrderType;
+
+    @ApiProperty({ enum: WorkOrderStatus, description: 'Current work order status' })
+    @Column({ type: 'enum', enum: WorkOrderStatus, default: WorkOrderStatus.PENDING })
+    status: WorkOrderStatus;
+
+    @ApiProperty({ description: 'Short title of the work order', example: 'Engine Oil Change & Filter Replacement' })
+    @Column()
+    title: string;
+
+    @ApiProperty({ description: 'Detailed description of work to be done', required: false })
+    @Column({ nullable: true })
+    description: string;
+
+    @ApiProperty({ description: 'Service center / garage name', required: false, example: 'AutoCare Service Center' })
+    @Column({ nullable: true })
+    serviceCenter: string;
+
+    @ApiProperty({ description: 'Date the work is scheduled for', required: false })
+    @Column({ nullable: true })
+    scheduledDate: Date;
+
+    @ApiProperty({ description: 'Date the work was completed', required: false })
+    @Column({ nullable: true })
+    completedDate: Date;
+
+    @ApiProperty({ description: 'Actual cost of the work order in naira', required: false, example: 28500 })
+    @Column('float', { nullable: true })
+    cost: number;
+
+    @ApiProperty({ description: 'Vehicle odometer reading at time of service', required: false })
+    @Column('float', { nullable: true })
+    odometer: number;
+
+    // ── Magic-Link Vendor Dispatch Fields ─────────────────────────────────────
+    @ApiProperty({ description: 'Unique magic-link token for vendor job card', required: false })
+    @Column({ type: 'varchar', length: 96, nullable: true, unique: true })
+    vendorToken: string | null;
+
+    @ApiProperty({ description: 'Expiration timestamp for vendor magic link', required: false })
+    @Column({ type: 'timestamp', nullable: true })
+    vendorTokenExpiresAt: Date | null;
+
+    @ApiProperty({ description: 'Dispatched vendor email', required: false })
+    @Column({ type: 'varchar', length: 160, nullable: true })
+    vendorEmail: string | null;
+
+    @ApiProperty({ description: 'Dispatched vendor phone', required: false })
+    @Column({ type: 'varchar', length: 64, nullable: true })
+    vendorPhone: string | null;
+
+    @ApiProperty({ description: 'Vendor response status (DISPATCHED, ACCEPTED, IN_PROGRESS, COMPLETED, DECLINED)', required: false })
+    @Column({ type: 'varchar', length: 32, nullable: true })
+    vendorStatus: string | null;
+
+    @ApiProperty({ description: 'Vendor estimated/quoted cost in naira', required: false })
+    @Column('float', { nullable: true })
+    vendorQuotedCost: number | null;
+
+    @ApiProperty({ description: 'Notes provided by vendor via job card', required: false })
+    @Column({ type: 'text', nullable: true })
+    vendorNotes: string | null;
+
+    @ApiProperty({ description: 'Vendor invoice or job card reference number', required: false })
+    @Column({ type: 'varchar', length: 120, nullable: true })
+    vendorInvoiceRef: string | null;
+
+    @ApiProperty({ description: 'Timestamp when work order was dispatched to vendor', required: false })
+    @Column({ type: 'timestamp', nullable: true })
+    vendorDispatchedAt: Date | null;
+
+    @ApiProperty({ description: 'Timestamp when vendor last responded via job card', required: false })
+    @Column({ type: 'timestamp', nullable: true })
+    vendorRespondedAt: Date | null;
+
+    @ApiProperty()
+    @CreateDateColumn()
+    createdAt: Date;
+
+    @ApiProperty()
+    @UpdateDateColumn()
+    updatedAt: Date;
+}

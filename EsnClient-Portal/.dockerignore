@@ -1,0 +1,13 @@
+node_modules
+dist
+.git
+.env
+.env.example
+.vscode
+.github
+scratch
+*.md
+.DS_Store
+.prettierrc
+.prettierignore
+.gitattributes

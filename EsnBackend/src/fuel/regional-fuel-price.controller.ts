@@ -1,0 +1,178 @@
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../common/decorators/roles.decorator';
+import { Role } from '../common/enums/role.enum';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { RegionalFuelPriceService } from './regional-fuel-price.service';
+import { RegionalFuelType } from './entities/regional-fuel-price.entity';
+
+@ApiTags('Admin Regional Fuel Pricing')
+@ApiBearerAuth()
+@Controller('api/v1/admin/fuel-prices')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.ADMIN)
+export class AdminRegionalFuelPriceController {
+    constructor(private readonly service: RegionalFuelPriceService) {}
+
+    @Get()
+    @ApiOperation({ summary: 'List all regional fuel price benchmarks across Nigerian states' })
+    async listAll() {
+        return this.service.findAll();
+    }
+
+    @Get('stations')
+    @ApiOperation({ summary: 'List all filling stations and their current prices' })
+    async listStations(
+        @Query('state') state?: string,
+        @Query('brand') brand?: string,
+        @Query('search') search?: string,
+    ) {
+        return this.service.listStations({ state, brand, search });
+    }
+
+    @Post('stations')
+    @ApiOperation({ summary: 'Add a new filling station to the directory' })
+    async createStation(@Body() body: any) {
+        return this.service.createStation(body);
+    }
+
+    @Patch('stations/:id')
+    @ApiOperation({ summary: 'Update a filling station (including logo upload and prices)' })
+    async updateStation(@Param('id') id: string, @Body() body: any) {
+        return this.service.updateStation(id, body);
+    }
+
+    @Delete('stations/:id')
+    @ApiOperation({ summary: 'Delete a filling station from the directory' })
+    async deleteStation(@Param('id') id: string) {
+        return this.service.deleteStation(id);
+    }
+
+    @Get('brands')
+    @ApiOperation({ summary: 'List all filling station brands and logos' })
+    async listBrands() {
+        return this.service.listBrands();
+    }
+
+    @Post('brands')
+    @ApiOperation({ summary: 'Create a filling station brand with logo and metadata' })
+    async createBrand(@Body() body: any) {
+        return this.service.createBrand(body);
+    }
+
+    @Patch('brands/:id')
+    @ApiOperation({ summary: 'Update a filling station brand (logo, name, website, notes)' })
+    async updateBrand(@Param('id') id: string, @Body() body: any) {
+        return this.service.updateBrand(id, body);
+    }
+
+    @Delete('brands/:id')
+    @ApiOperation({ summary: 'Delete a filling station brand' })
+    async deleteBrand(@Param('id') id: string) {
+        return this.service.deleteBrand(id);
+    }
+
+    @Get('resolve')
+    @ApiOperation({ summary: 'Resolve GPS coordinates or state/address to the active regional fuel price' })
+    async resolve(
+        @Query('lat') lat?: string,
+        @Query('lng') lng?: string,
+        @Query('address') address?: string,
+        @Query('fuelType') fuelType?: RegionalFuelType,
+    ) {
+        const ft: RegionalFuelType = (fuelType?.toUpperCase() as RegionalFuelType) || 'PMS';
+        if (lat != null && lng != null && !isNaN(Number(lat)) && !isNaN(Number(lng))) {
+            return this.service.resolvePriceForCoordinates(Number(lat), Number(lng), ft);
+        }
+        return this.service.resolvePriceForLocation(address, ft);
+    }
+
+    @Post()
+    @ApiOperation({ summary: 'Create or update a regional fuel price benchmark by state and fuel type' })
+    async upsert(
+        @CurrentUser() user: any,
+        @Body() body: { state: string; city?: string; fuelType?: RegionalFuelType; pricePerLitre: number; source?: string },
+    ) {
+        const updatedBy = user?.email || user?.firstName || 'Admin';
+        return this.service.upsert(body, updatedBy);
+    }
+
+    @Patch(':id')
+    @ApiOperation({ summary: 'Update a specific regional fuel price benchmark' })
+    async update(
+        @CurrentUser() user: any,
+        @Param('id') id: string,
+        @Body() body: { state?: string; city?: string; fuelType?: RegionalFuelType; pricePerLitre?: number; source?: string },
+    ) {
+        const updatedBy = user?.email || user?.firstName || 'Admin';
+        return this.service.updateById(id, body, updatedBy);
+    }
+
+    @Delete(':id')
+    @ApiOperation({ summary: 'Delete a regional fuel price benchmark' })
+    async remove(@Param('id') id: string) {
+        return this.service.remove(id);
+    }
+
+    @Post('recalculate-fleet')
+    @ApiOperation({ summary: 'Auto-learn regional fuel prices from verified fleet refuels (spend / tank ΔL) over the last 30 days' })
+    async recalculateFromFleet(
+        @CurrentUser() user: any,
+        @Body() body?: { days?: number },
+    ) {
+        const updatedBy = user?.email || user?.firstName || 'Admin';
+        return this.service.recalculateFromFleetRefuels(body?.days || 30, updatedBy);
+    }
+
+    @Post('sync-feed')
+    @ApiOperation({ summary: 'Sync regional fuel prices from an external Nigerian fuel price API (e.g. Fuel Price Watch / PetroleumPrice)' })
+    async syncExternalFeed(
+        @CurrentUser() user: any,
+        @Body() body?: { feedUrl?: string; apiKey?: string },
+    ) {
+        const updatedBy = user?.email || user?.firstName || 'Admin';
+        return this.service.syncFromExternalFeed(body?.feedUrl, body?.apiKey, updatedBy);
+    }
+}
+
+@ApiTags('Client Regional Fuel Pricing')
+@ApiBearerAuth()
+@Controller('api/v1/client/fuel-prices')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(Role.CLIENT)
+export class ClientRegionalFuelPriceController {
+    constructor(private readonly service: RegionalFuelPriceService) {}
+
+    @Get()
+    @ApiOperation({ summary: 'Get active regional fuel price benchmarks' })
+    async listAll() {
+        return this.service.findAll();
+    }
+
+    @Get('stations')
+    @ApiOperation({ summary: 'List filling stations with live locations and fuel prices' })
+    async listStations(
+        @Query('state') state?: string,
+        @Query('brand') brand?: string,
+        @Query('search') search?: string,
+    ) {
+        return this.service.listStations({ state, brand, search });
+    }
+
+    @Get('resolve')
+    @ApiOperation({ summary: 'Resolve GPS coordinates to active regional fuel price' })
+    async resolve(
+        @Query('lat') lat?: string,
+        @Query('lng') lng?: string,
+        @Query('address') address?: string,
+        @Query('fuelType') fuelType?: RegionalFuelType,
+    ) {
+        const ft: RegionalFuelType = (fuelType?.toUpperCase() as RegionalFuelType) || 'PMS';
+        if (lat != null && lng != null && !isNaN(Number(lat)) && !isNaN(Number(lng))) {
+            return this.service.resolvePriceForCoordinates(Number(lat), Number(lng), ft);
+        }
+        return this.service.resolvePriceForLocation(address, ft);
+    }
+}

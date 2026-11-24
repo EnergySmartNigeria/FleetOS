@@ -1,0 +1,896 @@
+import { Injectable, Logger, NotFoundException, BadRequestException, OnModuleInit } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository, MoreThanOrEqual, Between } from 'typeorm';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { ConfigService } from '@nestjs/config';
+import { RegionalFuelPrice, RegionalFuelType } from './entities/regional-fuel-price.entity';
+import { FuelStation } from './entities/fuel-station.entity';
+import { FuelStationBrand } from './entities/fuel-station-brand.entity';
+import { FuelLog } from './entities/fuel-log.entity';
+import { Transaction } from '../transactions/entities/transaction.entity';
+import { TelemetryLog } from '../fleet/entities/telemetry-log.entity';
+import { Vehicle } from '../fleet/entities/vehicle.entity';
+import { GeocodingService } from '../fleet/geocoding.service';
+
+const DEFAULT_NIGERIA_BENCHMARKS: Array<{
+    state: string;
+    city: string | null;
+    pms: number;
+    ago: number;
+}> = [
+    { state: 'National Default', city: 'Nigeria Average', pms: 1350, ago: 1480 },
+    { state: 'Lagos', city: 'Ikeja / Lekki / VI', pms: 1350, ago: 1460 },
+    { state: 'Ogun', city: 'Abeokuta / Sagamu', pms: 1365, ago: 1475 },
+    { state: 'Oyo', city: 'Ibadan', pms: 1385, ago: 1495 },
+    { state: 'Osun', city: 'Osogbo', pms: 1390, ago: 1500 },
+    { state: 'Ondo', city: 'Akure', pms: 1395, ago: 1505 },
+    { state: 'Edo', city: 'Benin City', pms: 1390, ago: 1500 },
+    { state: 'Delta', city: 'Warri / Asaba', pms: 1380, ago: 1490 },
+    { state: 'Rivers', city: 'Port Harcourt', pms: 1375, ago: 1485 },
+    { state: 'Akwa Ibom', city: 'Uyo', pms: 1400, ago: 1510 },
+    { state: 'Cross River', city: 'Calabar', pms: 1405, ago: 1515 },
+    { state: 'Abia', city: 'Aba / Umuahia', pms: 1400, ago: 1510 },
+    { state: 'Anambra', city: 'Onitsha / Awka', pms: 1400, ago: 1510 },
+    { state: 'Enugu', city: 'Enugu', pms: 1405, ago: 1515 },
+    { state: 'Imo', city: 'Owerri', pms: 1405, ago: 1515 },
+    { state: 'FCT Abuja', city: 'Abuja', pms: 1410, ago: 1520 },
+    { state: 'Kwara', city: 'Ilorin', pms: 1395, ago: 1505 },
+    { state: 'Kaduna', city: 'Kaduna', pms: 1425, ago: 1535 },
+    { state: 'Kano', city: 'Kano', pms: 1435, ago: 1545 },
+    { state: 'Plateau', city: 'Jos', pms: 1430, ago: 1540 },
+];
+
+// Common city -> state aliases so reverse-geocoded addresses match reliably
+const CITY_STATE_ALIASES: Record<string, string> = {
+    ibadan: 'Oyo',
+    ogbomoso: 'Oyo',
+    ikeja: 'Lagos',
+    lekki: 'Lagos',
+    ikoyi: 'Lagos',
+    apapa: 'Lagos',
+    surulere: 'Lagos',
+    victoria_island: 'Lagos',
+    abeokuta: 'Ogun',
+    sagamu: 'Ogun',
+    ota: 'Ogun',
+    abuja: 'FCT Abuja',
+    garki: 'FCT Abuja',
+    wuse: 'FCT Abuja',
+    maitama: 'FCT Abuja',
+    port_harcourt: 'Rivers',
+    benin: 'Edo',
+    warri: 'Delta',
+    asaba: 'Delta',
+    onitsha: 'Anambra',
+    awka: 'Anambra',
+    aba: 'Abia',
+    owerri: 'Imo',
+    uyo: 'Akwa Ibom',
+    calabar: 'Cross River',
+    ilorin: 'Kwara',
+    akure: 'Ondo',
+    osogbo: 'Osun',
+    jos: 'Plateau',
+};
+
+@Injectable()
+export class RegionalFuelPriceService implements OnModuleInit {
+    private readonly logger = new Logger(RegionalFuelPriceService.name);
+    private priceCache: RegionalFuelPrice[] | null = null;
+    private cacheLoadedAt = 0;
+    private readonly CACHE_TTL_MS = 60_000;
+
+    constructor(
+        @InjectRepository(RegionalFuelPrice)
+        private readonly repo: Repository<RegionalFuelPrice>,
+        @InjectRepository(FuelStation)
+        private readonly stationRepo: Repository<FuelStation>,
+        @InjectRepository(FuelStationBrand)
+        private readonly brandRepo: Repository<FuelStationBrand>,
+        @InjectRepository(FuelLog)
+        private readonly fuelLogRepo: Repository<FuelLog>,
+        @InjectRepository(Transaction)
+        private readonly txRepo: Repository<Transaction>,
+        @InjectRepository(TelemetryLog)
+        private readonly telemetryRepo: Repository<TelemetryLog>,
+        @InjectRepository(Vehicle)
+        private readonly vehicleRepo: Repository<Vehicle>,
+        private readonly geocodingService: GeocodingService,
+        private readonly configService: ConfigService,
+    ) {}
+
+    async onModuleInit() {
+        await this.seedDefaultsIfEmpty().catch((err) => {
+            this.logger.warn(`Regional fuel price seed skipped: ${err.message}`);
+        });
+        await this.seedDefaultBrandsIfEmpty().catch((err) => {
+            this.logger.warn(`Fuel station brands seed skipped: ${err.message}`);
+        });
+        await this.seedDefaultStationsIfEmpty().catch((err) => {
+            this.logger.warn(`Fuel station directory seed skipped: ${err.message}`);
+        });
+    }
+
+    async seedDefaultBrandsIfEmpty(): Promise<void> {
+        const count = await this.brandRepo.count();
+        if (count > 0) return;
+        const defaults: Array<Partial<FuelStationBrand>> = [
+            { name: 'TotalEnergies', website: 'https://totalenergies.ng', notes: 'Major national retail network' },
+            { name: 'NNPC Retail', website: 'https://nnpcretail.com', notes: 'NNPC Mega & retail outlets nationwide' },
+            { name: 'Mobil (11Plc)', website: 'https://11plc.com', notes: '11Plc / Mobil service stations' },
+            { name: 'Conoil', website: 'https://conoilplc.com', notes: 'National downstream marketer' },
+            { name: 'Ardova (AP)', website: 'https://ardovaplc.com', notes: 'Ardova Plc / AP filling stations' },
+            { name: 'MRS', website: 'https://mrsoilnigplc.net', notes: 'MRS Oil Nigeria retail network' },
+            { name: 'Rainoil', website: 'https://rainoil.com.ng', notes: 'Rainoil retail stations' },
+            { name: 'Bovas', website: 'https://bovas.com.ng', notes: 'South-West & national retail network' },
+            { name: 'Oando', website: 'https://oandoplc.com', notes: 'Oando / OVH retail network' },
+            { name: 'Enyo', website: 'https://enyoretail.com', notes: 'Enyo Retail & Supply' },
+            { name: 'NIPCO', website: 'https://nipcoplc.com', notes: 'NIPCO Plc stations' },
+        ];
+        await this.brandRepo.save(this.brandRepo.create(defaults));
+        this.logger.log(`Seeded ${defaults.length} Nigerian filling station brands.`);
+    }
+
+    async listBrands() {
+        await this.seedDefaultBrandsIfEmpty();
+        const [brands, stations] = await Promise.all([
+            this.brandRepo.find({ order: { name: 'ASC' } }),
+            this.stationRepo.find(),
+        ]);
+        const counts = new Map<string, number>();
+        for (const st of stations) {
+            const key = (st.brand || '').trim().toLowerCase();
+            counts.set(key, (counts.get(key) || 0) + 1);
+        }
+        return brands.map((b) => ({
+            ...b,
+            stationCount: counts.get(b.name.trim().toLowerCase()) || 0,
+        }));
+    }
+
+    async createBrand(dto: {
+        name: string;
+        logoUrl?: string | null;
+        website?: string | null;
+        notes?: string | null;
+        isActive?: boolean;
+    }): Promise<FuelStationBrand> {
+        const name = (dto.name || '').trim();
+        if (!name) throw new BadRequestException('Brand name is required');
+        const existing = await this.brandRepo
+            .createQueryBuilder('b')
+            .where('LOWER(b.name) = LOWER(:name)', { name })
+            .getOne();
+        if (existing) {
+            throw new BadRequestException(`Brand "${name}" already exists.`);
+        }
+        const saved = await this.brandRepo.save(
+            this.brandRepo.create({
+                name,
+                logoUrl: dto.logoUrl?.trim() || null,
+                website: dto.website?.trim() || null,
+                notes: dto.notes?.trim() || null,
+                isActive: dto.isActive ?? true,
+            }),
+        );
+        if (saved.logoUrl) {
+            await this.stationRepo
+                .createQueryBuilder()
+                .update(FuelStation)
+                .set({ logoUrl: saved.logoUrl })
+                .where('LOWER(brand) = LOWER(:brand)', { brand: saved.name })
+                .execute();
+        }
+        return saved;
+    }
+
+    async updateBrand(
+        id: string,
+        dto: {
+            name?: string;
+            logoUrl?: string | null;
+            website?: string | null;
+            notes?: string | null;
+            isActive?: boolean;
+        },
+    ): Promise<FuelStationBrand> {
+        const brand = await this.brandRepo.findOne({ where: { id } });
+        if (!brand) throw new NotFoundException('Filling station brand not found');
+        const prevName = brand.name;
+        if (dto.name != null && dto.name.trim()) brand.name = dto.name.trim();
+        if (dto.logoUrl !== undefined) brand.logoUrl = dto.logoUrl?.trim() || null;
+        if (dto.website !== undefined) brand.website = dto.website?.trim() || null;
+        if (dto.notes !== undefined) brand.notes = dto.notes?.trim() || null;
+        if (dto.isActive !== undefined) brand.isActive = Boolean(dto.isActive);
+
+        const saved = await this.brandRepo.save(brand);
+
+        // Propagate brand name & logo changes to all stations matching the brand
+        await this.stationRepo
+            .createQueryBuilder()
+            .update(FuelStation)
+            .set({ brand: saved.name, logoUrl: saved.logoUrl })
+            .where('LOWER(brand) = LOWER(:prev) OR LOWER(brand) = LOWER(:curr)', {
+                prev: prevName,
+                curr: saved.name,
+            })
+            .execute();
+
+        return saved;
+    }
+
+    async deleteBrand(id: string): Promise<{ success: boolean }> {
+        const brand = await this.brandRepo.findOne({ where: { id } });
+        if (!brand) throw new NotFoundException('Filling station brand not found');
+        await this.brandRepo.remove(brand);
+        return { success: true };
+    }
+
+    async seedDefaultStationsIfEmpty(): Promise<void> {
+        const count = await this.stationRepo.count();
+        if (count > 0) return;
+
+        const now = new Date();
+        const seedStations: Array<Partial<FuelStation>> = [
+            { externalStationId: 'seed-lag-01', name: 'TotalEnergies Victoria Island', brand: 'TotalEnergies', state: 'Lagos', city: 'Victoria Island', location: 'Ahmadu Bello Way, Victoria Island, Lagos', latitude: 6.4281, longitude: 3.4219, pmsPrice: 1345, agoPrice: 1455, dpkPrice: 1240, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-lag-02', name: 'NNPC Retail Ikeja', brand: 'NNPC Retail', state: 'Lagos', city: 'Ikeja', location: 'Obafemi Awolowo Way, Ikeja, Lagos', latitude: 6.6018, longitude: 3.3515, pmsPrice: 1335, agoPrice: 1445, dpkPrice: 1230, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-lag-03', name: 'Mobil (11Plc) Lekki Phase 1', brand: 'Mobil (11Plc)', state: 'Lagos', city: 'Lekki', location: 'Admiralty Way, Lekki Phase 1, Lagos', latitude: 6.4474, longitude: 3.4723, pmsPrice: 1350, agoPrice: 1460, dpkPrice: 1250, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-lag-04', name: 'Conoil Apapa Expressway', brand: 'Conoil', state: 'Lagos', city: 'Apapa', location: 'Oshodi-Apapa Expressway, Lagos', latitude: 6.4698, longitude: 3.3621, pmsPrice: 1355, agoPrice: 1465, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-lag-05', name: 'Ardova (AP) Ikoyi', brand: 'Ardova (AP)', state: 'Lagos', city: 'Ikoyi', location: 'Awolowo Road, Ikoyi, Lagos', latitude: 6.4452, longitude: 3.4245, pmsPrice: 1350, agoPrice: 1460, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-ogu-01', name: 'NNPC Mega Station Sagamu', brand: 'NNPC Retail', state: 'Ogun', city: 'Sagamu', location: 'Lagos-Ibadan Expressway, Sagamu Interchange, Ogun', latitude: 6.8322, longitude: 3.6319, pmsPrice: 1355, agoPrice: 1465, dpkPrice: 1245, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-ogu-02', name: 'TotalEnergies Abeokuta', brand: 'TotalEnergies', state: 'Ogun', city: 'Abeokuta', location: 'Kuto Road, Abeokuta, Ogun State', latitude: 7.1475, longitude: 3.3619, pmsPrice: 1370, agoPrice: 1480, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-oyo-01', name: 'TotalEnergies Ring Road Ibadan', brand: 'TotalEnergies', state: 'Oyo', city: 'Ibadan', location: 'MKO Abiola Way (Ring Road), Ibadan, Oyo', latitude: 7.3629, longitude: 3.8643, pmsPrice: 1380, agoPrice: 1490, dpkPrice: 1270, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-oyo-02', name: 'NNPC Retail Bodija Ibadan', brand: 'NNPC Retail', state: 'Oyo', city: 'Ibadan', location: 'UI-Secretariat Road, Bodija, Ibadan, Oyo', latitude: 7.4201, longitude: 3.9102, pmsPrice: 1370, agoPrice: 1485, dpkPrice: 1260, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-oyo-03', name: 'Bovas Filling Station Challenge', brand: 'Bovas', state: 'Oyo', city: 'Ibadan', location: 'Challenge Roundabout, Ibadan, Oyo', latitude: 7.3458, longitude: 3.8781, pmsPrice: 1365, agoPrice: 1480, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-abj-01', name: 'NNPC Mega Station Central Area', brand: 'NNPC Retail', state: 'FCT Abuja', city: 'Abuja', location: 'Olusegun Obasanjo Way, Central Business District, Abuja', latitude: 9.0579, longitude: 7.4951, pmsPrice: 1395, agoPrice: 1505, dpkPrice: 1280, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-abj-02', name: 'TotalEnergies Wuse II', brand: 'TotalEnergies', state: 'FCT Abuja', city: 'Abuja', location: 'Aminu Kano Crescent, Wuse II, Abuja', latitude: 9.0765, longitude: 7.476, pmsPrice: 1410, agoPrice: 1520, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-abj-03', name: 'Conoil Airport Road Abuja', brand: 'Conoil', state: 'FCT Abuja', city: 'Abuja', location: 'Umaru Musa Yar\'Adua Way (Airport Rd), Abuja', latitude: 9.0124, longitude: 7.3672, pmsPrice: 1415, agoPrice: 1525, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-riv-01', name: 'TotalEnergies Aba Road PH', brand: 'TotalEnergies', state: 'Rivers', city: 'Port Harcourt', location: 'Port Harcourt-Aba Expressway, GRA, Port Harcourt, Rivers', latitude: 4.8156, longitude: 7.0498, pmsPrice: 1375, agoPrice: 1480, dpkPrice: 1255, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-riv-02', name: 'NNPC Retail Trans-Amadi', brand: 'NNPC Retail', state: 'Rivers', city: 'Port Harcourt', location: 'Trans-Amadi Industrial Layout, Port Harcourt, Rivers', latitude: 4.8087, longitude: 7.0391, pmsPrice: 1365, agoPrice: 1475, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-kan-01', name: 'NNPC Mega Station Zaria Road', brand: 'NNPC Retail', state: 'Kano', city: 'Kano', location: 'Zaria Road, Gyadi-Gyadi, Kano', latitude: 11.9765, longitude: 8.5417, pmsPrice: 1425, agoPrice: 1535, dpkPrice: 1300, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-kad-01', name: 'TotalEnergies Ahmadu Bello Way', brand: 'TotalEnergies', state: 'Kaduna', city: 'Kaduna', location: 'Ahmadu Bello Way, Kaduna Central, Kaduna', latitude: 10.5222, longitude: 7.4383, pmsPrice: 1420, agoPrice: 1530, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-enu-01', name: 'Rainoil Independence Layout', brand: 'Rainoil', state: 'Enugu', city: 'Enugu', location: 'Independence Layout, Enugu', latitude: 6.4402, longitude: 7.5159, pmsPrice: 1400, agoPrice: 1510, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
+        ];
+        await this.stationRepo.save(this.stationRepo.create(seedStations));
+        this.logger.log(`Seeded ${seedStations.length} initial Nigerian corridor filling stations.`);
+    }
+
+    async listStations(filters?: { state?: string; brand?: string; search?: string }) {
+        await this.seedDefaultBrandsIfEmpty();
+        await this.seedDefaultStationsIfEmpty();
+        const [allStations, benchmarks, allBrands] = await Promise.all([
+            this.stationRepo.find({ order: { state: 'ASC', pmsPrice: 'ASC', name: 'ASC' } }),
+            this.getCachedPrices(),
+            this.brandRepo.find(),
+        ]);
+
+        const brandLogoMap = new Map<string, string | null>();
+        for (const b of allBrands) {
+            brandLogoMap.set(b.name.trim().toLowerCase(), b.logoUrl || null);
+        }
+
+        const q = (filters?.search || '').trim().toLowerCase();
+        const filtered = allStations.filter((st) => {
+            if (filters?.state && filters.state !== 'All' && st.state.toLowerCase() !== filters.state.toLowerCase()) {
+                return false;
+            }
+            if (filters?.brand && filters.brand !== 'All' && st.brand.toLowerCase() !== filters.brand.toLowerCase()) {
+                return false;
+            }
+            if (q) {
+                const hay = `${st.name} ${st.brand} ${st.state} ${st.city || ''} ${st.location}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        const pmsBenchmarks = new Map<string, number>();
+        const agoBenchmarks = new Map<string, number>();
+        for (const b of benchmarks) {
+            if (b.fuelType === 'PMS') pmsBenchmarks.set(b.state.toLowerCase(), Number(b.pricePerLitre));
+            if (b.fuelType === 'AGO') agoBenchmarks.set(b.state.toLowerCase(), Number(b.pricePerLitre));
+        }
+
+        const enriched = filtered.map((st) => {
+            const statePmsAvg = pmsBenchmarks.get(st.state.toLowerCase()) ?? pmsBenchmarks.get('national default') ?? 1350;
+            const stateAgoAvg = agoBenchmarks.get(st.state.toLowerCase()) ?? agoBenchmarks.get('national default') ?? 1480;
+            return {
+                ...st,
+                logoUrl: brandLogoMap.get((st.brand || '').trim().toLowerCase()) || st.logoUrl || null,
+                pmsPrice: st.pmsPrice != null ? Number(st.pmsPrice) : null,
+                agoPrice: st.agoPrice != null ? Number(st.agoPrice) : null,
+                dpkPrice: st.dpkPrice != null ? Number(st.dpkPrice) : null,
+                latitude: st.latitude != null ? Number(st.latitude) : null,
+                longitude: st.longitude != null ? Number(st.longitude) : null,
+                statePmsBenchmark: statePmsAvg,
+                stateAgoBenchmark: stateAgoAvg,
+                pmsDiffFromState: st.pmsPrice != null ? Math.round(Number(st.pmsPrice) - statePmsAvg) : null,
+                agoDiffFromState: st.agoPrice != null ? Math.round(Number(st.agoPrice) - stateAgoAvg) : null,
+            };
+        });
+
+        return {
+            stations: enriched,
+            states: Array.from(new Set(allStations.map((s) => s.state))).sort(),
+            brands: Array.from(new Set(allStations.map((s) => s.brand))).sort(),
+            hasLiveFeed: allStations.some((s) => s.source.toLowerCase().includes('fuel price watch') || s.source.toLowerCase().includes('external')),
+        };
+    }
+
+    async createStation(dto: {
+        name: string;
+        brand?: string;
+        state: string;
+        city?: string | null;
+        location: string;
+        latitude?: number | null;
+        longitude?: number | null;
+        pmsPrice?: number | null;
+        agoPrice?: number | null;
+        dpkPrice?: number | null;
+        logoUrl?: string | null;
+        source?: string;
+    }): Promise<FuelStation> {
+        const brand = (dto.brand || 'Independent').trim();
+        // If no logoUrl passed, inherit existing brand logo if any station of this brand already has one
+        let resolvedLogo = dto.logoUrl ?? null;
+        if (!resolvedLogo && brand) {
+            const sibling = await this.stationRepo.findOne({
+                where: { brand },
+                order: { updatedAt: 'DESC' },
+            });
+            if (sibling?.logoUrl) resolvedLogo = sibling.logoUrl;
+        }
+        const entity = this.stationRepo.create({
+            externalStationId: `admin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            name: dto.name.trim(),
+            brand,
+            state: dto.state.trim(),
+            city: dto.city ? dto.city.trim() : null,
+            location: dto.location.trim(),
+            latitude: dto.latitude != null ? Number(dto.latitude) : null,
+            longitude: dto.longitude != null ? Number(dto.longitude) : null,
+            pmsPrice: dto.pmsPrice != null && !isNaN(Number(dto.pmsPrice)) ? Number(dto.pmsPrice) : null,
+            agoPrice: dto.agoPrice != null && !isNaN(Number(dto.agoPrice)) ? Number(dto.agoPrice) : null,
+            dpkPrice: dto.dpkPrice != null && !isNaN(Number(dto.dpkPrice)) ? Number(dto.dpkPrice) : null,
+            logoUrl: resolvedLogo,
+            source: dto.source || 'Admin Directory',
+            lastUpdated: new Date(),
+        });
+        return this.stationRepo.save(entity);
+    }
+
+    async updateStation(
+        id: string,
+        dto: {
+            name?: string;
+            brand?: string;
+            state?: string;
+            city?: string | null;
+            location?: string;
+            latitude?: number | null;
+            longitude?: number | null;
+            pmsPrice?: number | null;
+            agoPrice?: number | null;
+            dpkPrice?: number | null;
+            logoUrl?: string | null;
+            applyLogoToBrand?: boolean;
+        },
+    ): Promise<FuelStation> {
+        const station = await this.stationRepo.findOne({ where: { id } });
+        if (!station) throw new NotFoundException('Filling station not found');
+
+        if (dto.name != null && dto.name.trim()) station.name = dto.name.trim();
+        if (dto.brand != null && dto.brand.trim()) station.brand = dto.brand.trim();
+        if (dto.state != null && dto.state.trim()) station.state = dto.state.trim();
+        if (dto.city !== undefined) station.city = dto.city ? dto.city.trim() : null;
+        if (dto.location != null && dto.location.trim()) station.location = dto.location.trim();
+        if (dto.latitude !== undefined) station.latitude = dto.latitude != null ? Number(dto.latitude) : null;
+        if (dto.longitude !== undefined) station.longitude = dto.longitude != null ? Number(dto.longitude) : null;
+        if (dto.pmsPrice !== undefined) station.pmsPrice = dto.pmsPrice != null && !isNaN(Number(dto.pmsPrice)) ? Number(dto.pmsPrice) : null;
+        if (dto.agoPrice !== undefined) station.agoPrice = dto.agoPrice != null && !isNaN(Number(dto.agoPrice)) ? Number(dto.agoPrice) : null;
+        if (dto.dpkPrice !== undefined) station.dpkPrice = dto.dpkPrice != null && !isNaN(Number(dto.dpkPrice)) ? Number(dto.dpkPrice) : null;
+        if (dto.logoUrl !== undefined) station.logoUrl = dto.logoUrl || null;
+        station.lastUpdated = new Date();
+
+        const saved = await this.stationRepo.save(station);
+
+        // Optionally propagate the uploaded logo to all stations sharing this brand
+        if (dto.applyLogoToBrand && dto.logoUrl !== undefined && saved.brand) {
+            await this.stationRepo
+                .createQueryBuilder()
+                .update(FuelStation)
+                .set({ logoUrl: saved.logoUrl })
+                .where('LOWER(brand) = LOWER(:brand)', { brand: saved.brand })
+                .execute();
+        }
+
+        return saved;
+    }
+
+    async deleteStation(id: string): Promise<{ success: boolean }> {
+        const station = await this.stationRepo.findOne({ where: { id } });
+        if (!station) throw new NotFoundException('Filling station not found');
+        await this.stationRepo.remove(station);
+        return { success: true };
+    }
+
+    async seedDefaultsIfEmpty(): Promise<void> {
+        const count = await this.repo.count();
+        if (count > 0) return;
+
+        const rows: Partial<RegionalFuelPrice>[] = [];
+        for (const item of DEFAULT_NIGERIA_BENCHMARKS) {
+            rows.push({
+                state: item.state,
+                city: item.city,
+                fuelType: 'PMS',
+                pricePerLitre: item.pms,
+                source: 'System Default',
+                updatedBy: 'System',
+            });
+            rows.push({
+                state: item.state,
+                city: item.city,
+                fuelType: 'AGO',
+                pricePerLitre: item.ago,
+                source: 'System Default',
+                updatedBy: 'System',
+            });
+        }
+        await this.repo.save(this.repo.create(rows));
+        this.priceCache = null;
+        this.logger.log(`Seeded ${rows.length} regional Nigerian fuel price benchmarks.`);
+    }
+
+    private async getCachedPrices(): Promise<RegionalFuelPrice[]> {
+        if (this.priceCache && Date.now() - this.cacheLoadedAt < this.CACHE_TTL_MS) {
+            return this.priceCache;
+        }
+        const rows = await this.repo.find({
+            order: { state: 'ASC', fuelType: 'ASC' },
+        });
+        this.priceCache = rows;
+        this.cacheLoadedAt = Date.now();
+        return rows;
+    }
+
+    async findAll(): Promise<RegionalFuelPrice[]> {
+        await this.seedDefaultsIfEmpty();
+        return this.repo.find({ order: { state: 'ASC', fuelType: 'ASC' } });
+    }
+
+    async upsert(
+        dto: {
+            state: string;
+            city?: string | null;
+            fuelType?: RegionalFuelType;
+            pricePerLitre: number;
+            source?: string;
+        },
+        updatedBy?: string,
+    ): Promise<RegionalFuelPrice> {
+        const state = (dto.state || '').trim();
+        const fuelType: RegionalFuelType = (dto.fuelType || 'PMS').toUpperCase() as RegionalFuelType;
+        let existing = await this.repo.findOne({ where: { state, fuelType } });
+        if (existing) {
+            existing.pricePerLitre = Number(dto.pricePerLitre);
+            if (dto.city !== undefined) existing.city = dto.city ? dto.city.trim() : null;
+            if (dto.source) existing.source = dto.source;
+            existing.updatedBy = updatedBy || 'Admin';
+        } else {
+            existing = this.repo.create({
+                state,
+                city: dto.city ? dto.city.trim() : null,
+                fuelType,
+                pricePerLitre: Number(dto.pricePerLitre),
+                source: dto.source || 'Admin Benchmark',
+                updatedBy: updatedBy || 'Admin',
+            });
+        }
+        const saved = await this.repo.save(existing);
+        this.priceCache = null;
+        return saved;
+    }
+
+    async updateById(
+        id: string,
+        dto: {
+            state?: string;
+            city?: string | null;
+            fuelType?: RegionalFuelType;
+            pricePerLitre?: number;
+            source?: string;
+        },
+        updatedBy?: string,
+    ): Promise<RegionalFuelPrice> {
+        const record = await this.repo.findOne({ where: { id } });
+        if (!record) throw new NotFoundException('Regional fuel price not found');
+        if (dto.state != null && dto.state.trim()) record.state = dto.state.trim();
+        if (dto.city !== undefined) record.city = dto.city ? dto.city.trim() : null;
+        if (dto.fuelType) record.fuelType = dto.fuelType;
+        if (dto.pricePerLitre != null && !isNaN(Number(dto.pricePerLitre))) {
+            record.pricePerLitre = Number(dto.pricePerLitre);
+        }
+        if (dto.source) record.source = dto.source;
+        record.updatedBy = updatedBy || 'Admin';
+        const saved = await this.repo.save(record);
+        this.priceCache = null;
+        return saved;
+    }
+
+    async remove(id: string): Promise<{ success: boolean }> {
+        const record = await this.repo.findOne({ where: { id } });
+        if (!record) throw new NotFoundException('Regional fuel price not found');
+        await this.repo.remove(record);
+        this.priceCache = null;
+        return { success: true };
+    }
+
+    /**
+     * Resolve the benchmark price per litre for a given address/state string and fuel type.
+     */
+    async resolvePriceForLocation(
+        addressOrState?: string | null,
+        fuelType: RegionalFuelType = 'PMS',
+    ): Promise<{ state: string; city: string | null; fuelType: RegionalFuelType; pricePerLitre: number; matched: boolean }> {
+        const all = await this.getCachedPrices();
+        const byFuel = all.filter((r) => r.fuelType === fuelType);
+        const fallbackRow = byFuel.find((r) => r.state.toLowerCase() === 'national default');
+        const fallbackPrice = fallbackRow ? Number(fallbackRow.pricePerLitre) : (fuelType === 'AGO' ? 1480 : 1350);
+
+        const text = (addressOrState || '').toLowerCase();
+        if (text) {
+            for (const row of byFuel) {
+                if (row.state.toLowerCase() === 'national default') continue;
+                const stateNeedle = row.state.toLowerCase().replace(/^fct\s+/, '');
+                if (text.includes(stateNeedle)) {
+                    return {
+                        state: row.state,
+                        city: row.city,
+                        fuelType,
+                        pricePerLitre: Number(row.pricePerLitre),
+                        matched: true,
+                    };
+                }
+            }
+            const normalized = text.replace(/\s+/g, '_');
+            for (const [alias, targetState] of Object.entries(CITY_STATE_ALIASES)) {
+                if (text.includes(alias.replace(/_/g, ' ')) || normalized.includes(alias)) {
+                    const row = byFuel.find((r) => r.state.toLowerCase() === targetState.toLowerCase());
+                    if (row) {
+                        return {
+                            state: row.state,
+                            city: row.city,
+                            fuelType,
+                            pricePerLitre: Number(row.pricePerLitre),
+                            matched: true,
+                        };
+                    }
+                }
+            }
+        }
+
+        return {
+            state: 'National Default',
+            city: fallbackRow?.city || 'Nigeria Average',
+            fuelType,
+            pricePerLitre: fallbackPrice,
+            matched: false,
+        };
+    }
+
+    /**
+     * Reverse-geocode GPS coordinates and resolve the active regional fuel price.
+     */
+    async resolvePriceForCoordinates(
+        lat: number,
+        lng: number,
+        fuelType: RegionalFuelType = 'PMS',
+    ) {
+        const address = await this.geocodingService.reverseGeocode(lat, lng).catch(() => null);
+        const resolved = await this.resolvePriceForLocation(address, fuelType);
+        return {
+            latitude: lat,
+            longitude: lng,
+            address: address || `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
+            ...resolved,
+        };
+    }
+
+    private computeMedian(values: number[]): number {
+        const sorted = [...values].sort((a, b) => a - b);
+        const mid = Math.floor(sorted.length / 2);
+        return sorted.length % 2 !== 0
+            ? sorted[mid]
+            : (sorted[mid - 1] + sorted[mid]) / 2;
+    }
+
+    /**
+     * Daily Self-Learning Fleet Benchmark (3:00 AM):
+     * Computes rolling median ₦/L per Nigerian state from verified fleet refuels
+     * (FuelLogs + Onafriq card spend ÷ OBD tank-level jump ΔL) tagged by GPS state.
+     */
+    @Cron(CronExpression.EVERY_DAY_AT_3AM)
+    async handleScheduledFleetLearning() {
+        try {
+            const res = await this.recalculateFromFleetRefuels(30, 'Auto-Learn Cron');
+            this.logger.log(
+                `Self-learning fuel benchmark complete: ${res.samplesAnalyzed} refuels analyzed, ${res.statesUpdated} state(s) updated.`,
+            );
+        } catch (err) {
+            this.logger.warn(`Self-learning fuel benchmark failed: ${err.message}`);
+        }
+    }
+
+    async recalculateFromFleetRefuels(
+        days = 30,
+        triggeredBy = 'Admin',
+    ): Promise<{
+        samplesAnalyzed: number;
+        statesUpdated: number;
+        updated: Array<{ state: string; fuelType: RegionalFuelType; medianPrice: number; sampleCount: number }>;
+    }> {
+        const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+        const buckets = new Map<string, { state: string; fuelType: RegionalFuelType; prices: number[] }>();
+        let samplesAnalyzed = 0;
+
+        const addSample = (state: string, fuelType: RegionalFuelType, price: number) => {
+            if (!state || state === 'National Default') return;
+            if (!Number.isFinite(price) || price < 700 || price > 2500) return;
+            samplesAnalyzed++;
+            const key = `${state}__${fuelType}`;
+            const bucket = buckets.get(key) || { state, fuelType, prices: [] };
+            bucket.prices.push(price);
+            buckets.set(key, bucket);
+        };
+
+        const resolveVehicleStateAt = async (vehicleId: string, at: Date): Promise<string | null> => {
+            const winStart = new Date(at.getTime() - 30 * 60 * 1000);
+            const winEnd = new Date(at.getTime() + 30 * 60 * 1000);
+            const nearLog = await this.telemetryRepo.findOne({
+                where: { vehicleId, timestamp: Between(winStart, winEnd) },
+                order: { timestamp: 'DESC' },
+            });
+            let lat = nearLog?.latitude != null ? Number(nearLog.latitude) : null;
+            let lng = nearLog?.longitude != null ? Number(nearLog.longitude) : null;
+            if (lat == null || lng == null || (lat === 0 && lng === 0)) {
+                const v = await this.vehicleRepo.findOne({ where: { id: vehicleId } });
+                if (v?.lastLatitude != null && v?.lastLongitude != null) {
+                    lat = Number(v.lastLatitude);
+                    lng = Number(v.lastLongitude);
+                }
+            }
+            if (lat == null || lng == null || (lat === 0 && lng === 0)) return null;
+            const resolved = await this.resolvePriceForCoordinates(lat, lng, 'PMS');
+            return resolved.matched ? resolved.state : null;
+        };
+
+        // 1. Source A: Verified FuelLogs (amount >= 5L, cost > 0)
+        const logs = await this.fuelLogRepo.find({
+            where: { createdAt: MoreThanOrEqual(since) },
+            take: 300,
+            order: { createdAt: 'DESC' },
+        });
+        for (const log of logs) {
+            const litres = Number(log.amount || 0);
+            const cost = Number(log.cost || 0);
+            if (litres < 5 || cost <= 0) continue;
+            const implied = cost / litres;
+            if (implied < 700 || implied > 2500) continue;
+            const state = await resolveVehicleStateAt(log.vehicleId, log.createdAt);
+            if (state) addSample(state, 'PMS', implied);
+        }
+
+        // 2. Source B: Onafriq card spend ÷ OBD tank jump ΔL within ±45 mins
+        const recentTxs = await this.txRepo.find({
+            where: { createdAt: MoreThanOrEqual(since) },
+            take: 250,
+            order: { createdAt: 'DESC' },
+        });
+        for (const tx of recentTxs) {
+            const vehicleId = (tx as any).vehicleId;
+            const amountPaid = Math.abs(Number(tx.amount || 0));
+            if (!vehicleId || amountPaid < 5000) continue;
+            const txTime = tx.createdAt || new Date();
+            const winStart = new Date(txTime.getTime() - 45 * 60 * 1000);
+            const winEnd = new Date(txTime.getTime() + 45 * 60 * 1000);
+            const windowLogs = await this.telemetryRepo.find({
+                where: { vehicleId, timestamp: Between(winStart, winEnd) },
+                order: { timestamp: 'ASC' },
+            });
+            if (windowLogs.length < 2) continue;
+            const fuels = windowLogs
+                .map((l) => Number(l.remainingFuel))
+                .filter((f) => Number.isFinite(f) && f > 0);
+            if (fuels.length < 2) continue;
+            const deltaLitres = Math.max(...fuels) - Math.min(...fuels);
+            if (deltaLitres < 5) continue;
+            const implied = amountPaid / deltaLitres;
+            if (implied < 700 || implied > 2500) continue;
+            const state = await resolveVehicleStateAt(vehicleId, txTime);
+            if (state) addSample(state, 'PMS', implied);
+        }
+
+        const updated: Array<{ state: string; fuelType: RegionalFuelType; medianPrice: number; sampleCount: number }> = [];
+        for (const bucket of buckets.values()) {
+            if (bucket.prices.length < 2) continue;
+            const medianPrice = Math.round(this.computeMedian(bucket.prices));
+            await this.upsert(
+                {
+                    state: bucket.state,
+                    fuelType: bucket.fuelType,
+                    pricePerLitre: medianPrice,
+                    source: `Fleet Verified (${bucket.prices.length} refuels)`,
+                },
+                triggeredBy,
+            );
+            updated.push({
+                state: bucket.state,
+                fuelType: bucket.fuelType,
+                medianPrice,
+                sampleCount: bucket.prices.length,
+            });
+        }
+
+        return {
+            samplesAnalyzed,
+            statesUpdated: updated.length,
+            updated,
+        };
+    }
+
+    /**
+     * Daily External Fuel Price Feed Sync (4:00 AM) — active when FUEL_PRICE_FEED_URL is set in .env,
+     * or triggered on-demand from the Admin Portal with any Fuel Price Watch / PetroleumPrice JSON endpoint.
+     */
+    @Cron(CronExpression.EVERY_DAY_AT_4AM)
+    async handleScheduledExternalSync() {
+        const feedUrl = this.configService.get<string>('FUEL_PRICE_FEED_URL');
+        if (!feedUrl) return;
+        try {
+            const apiKey = this.configService.get<string>('FUEL_PRICE_FEED_API_KEY');
+            const res = await this.syncFromExternalFeed(feedUrl, apiKey, 'External Feed Cron');
+            this.logger.log(`External fuel price feed synced: ${res.updatedCount} regional entries updated.`);
+        } catch (err) {
+            this.logger.warn(`External fuel price feed sync failed: ${err.message}`);
+        }
+    }
+
+    async syncFromExternalFeed(
+        feedUrl?: string,
+        apiKey?: string,
+        triggeredBy = 'Admin',
+    ): Promise<{ updatedCount: number; sourceUrl: string }> {
+        const url = (feedUrl || this.configService.get<string>('FUEL_PRICE_FEED_URL') || '').trim();
+        if (!url) {
+            throw new BadRequestException(
+                'No external feed URL provided. Enter a Fuel Price Watch / PetroleumPrice JSON API URL or set FUEL_PRICE_FEED_URL in backend .env.',
+            );
+        }
+        const key = (apiKey || this.configService.get<string>('FUEL_PRICE_FEED_API_KEY') || '').trim();
+        const headers: Record<string, string> = { Accept: 'application/json' };
+        if (key) {
+            headers['Authorization'] = `Bearer ${key}`;
+            headers['X-API-Key'] = key;
+        }
+
+        const resp = await fetch(url, { headers });
+        if (!resp.ok) {
+            throw new BadRequestException(`External fuel price feed returned HTTP ${resp.status}.`);
+        }
+        const payload: any = await resp.json();
+        const items: any[] = Array.isArray(payload)
+            ? payload
+            : Array.isArray(payload?.data)
+                ? payload.data
+                : Array.isArray(payload?.prices)
+                    ? payload.prices
+                    : [];
+
+        let updatedCount = 0;
+        // Group station-level records by (state, fuelType) so we compute a clean state median
+        // rather than letting a single station overwrite the entire state.
+        const stateBuckets = new Map<string, { state: string; city: string | null; fuelType: RegionalFuelType; prices: number[] }>();
+
+        const pushPrice = (state: string, city: string | null, fuelType: RegionalFuelType, val: number) => {
+            if (!state || !Number.isFinite(val) || val <= 0) return;
+            const key = `${state.toLowerCase()}__${fuelType}`;
+            const b = stateBuckets.get(key) || { state, city, fuelType, prices: [] };
+            b.prices.push(val);
+            if (!b.city && city) b.city = city;
+            stateBuckets.set(key, b);
+        };
+
+        for (const item of items) {
+            let state = String(item.state || item.region || '').trim();
+            const locationText = String(item.location || item.city || '').trim();
+            let city: string | null = item.city ? String(item.city).trim() : (locationText || null);
+
+            // If API returns "Victoria Island, Lagos" in `location` without a `state` field (e.g. Fuel Price Watch),
+            // resolve the state using our state/city matcher or the last comma-separated segment.
+            if (!state && locationText) {
+                const matched = await this.resolvePriceForLocation(locationText, 'PMS');
+                if (matched.matched) {
+                    state = matched.state;
+                    city = matched.city || locationText.split(',')[0].trim();
+                } else {
+                    const parts = locationText.split(',').map((s) => s.trim()).filter(Boolean);
+                    state = parts.length > 1 ? parts[parts.length - 1] : parts[0] || '';
+                    city = parts.length > 1 ? parts[0] : null;
+                }
+            }
+            if (!state) continue;
+
+            // Supports both Fuel Price Watch (`prices.petrol / diesel / kerosene`) and generic (`products.pms / ago / dpk`)
+            const pmsVal = Number(item.prices?.petrol ?? item.prices?.pms ?? item.products?.pms ?? item.pms ?? item.petrol ?? 0);
+            const agoVal = Number(item.prices?.diesel ?? item.prices?.ago ?? item.products?.ago ?? item.ago ?? item.diesel ?? 0);
+            const dpkVal = Number(item.prices?.kerosene ?? item.prices?.dpk ?? item.products?.dpk ?? item.dpk ?? item.kerosene ?? 0);
+
+            if (pmsVal > 0) pushPrice(state, city, 'PMS', pmsVal);
+            if (agoVal > 0) pushPrice(state, city, 'AGO', agoVal);
+            if (dpkVal > 0) pushPrice(state, city, 'DPK', dpkVal);
+
+            // Direct single-product format: { state, fuelType, pricePerLitre }
+            const directPrice = Number(item.pricePerLitre ?? item.price ?? 0);
+            if (directPrice > 0 && !pmsVal && !agoVal && !dpkVal) {
+                const ft = (String(item.fuelType || 'PMS').toUpperCase() as RegionalFuelType);
+                pushPrice(state, city, ft, directPrice);
+            }
+
+            // Persist individual station record if feed provides station name / station_id (e.g. Fuel Price Watch)
+            const stationName = String(item.name || item.station_name || '').trim();
+            if (stationName && (pmsVal > 0 || agoVal > 0 || dpkVal > 0)) {
+                const extId = item.station_id ? String(item.station_id) : `${state.toLowerCase()}-${stationName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+                const knownBrands = ['TotalEnergies', 'Total', 'NNPC', 'Mobil', '11Plc', 'Conoil', 'Ardova', 'MRS', 'Rainoil', 'Bovas', 'Enyo', 'Oando', 'NIPCO'];
+                const detectedBrand =
+                    String(item.brand || '').trim() ||
+                    knownBrands.find((b) => stationName.toLowerCase().includes(b.toLowerCase())) ||
+                    'Independent';
+                const existingStation = await this.stationRepo.findOne({ where: { externalStationId: extId } });
+                const stationData: Partial<FuelStation> = {
+                    externalStationId: extId,
+                    name: stationName,
+                    brand: detectedBrand === 'Total' ? 'TotalEnergies' : detectedBrand,
+                    state,
+                    city,
+                    location: locationText || `${city ? `${city}, ` : ''}${state}`,
+                    latitude: item.latitude ?? item.lat ?? existingStation?.latitude ?? null,
+                    longitude: item.longitude ?? item.lng ?? existingStation?.longitude ?? null,
+                    pmsPrice: pmsVal > 0 ? pmsVal : (existingStation?.pmsPrice ?? null),
+                    agoPrice: agoVal > 0 ? agoVal : (existingStation?.agoPrice ?? null),
+                    dpkPrice: dpkVal > 0 ? dpkVal : (existingStation?.dpkPrice ?? null),
+                    source: url.toLowerCase().includes('fuelpricewatch') ? 'Fuel Price Watch' : 'External API Feed',
+                    lastUpdated: item.last_updated ? new Date(item.last_updated) : new Date(),
+                };
+                if (existingStation) {
+                    Object.assign(existingStation, stationData);
+                    await this.stationRepo.save(existingStation);
+                } else {
+                    await this.stationRepo.save(this.stationRepo.create(stationData));
+                }
+            }
+        }
+
+        for (const bucket of stateBuckets.values()) {
+            const median = Math.round(this.computeMedian(bucket.prices));
+            const sourceLabel =
+                bucket.prices.length > 1
+                    ? `External API (${bucket.prices.length} stations)`
+                    : 'External API Feed';
+            await this.upsert(
+                {
+                    state: bucket.state,
+                    city: bucket.city,
+                    fuelType: bucket.fuelType,
+                    pricePerLitre: median,
+                    source: sourceLabel,
+                },
+                triggeredBy,
+            );
+            updatedCount++;
+        }
+
+        return { updatedCount, sourceUrl: url };
+    }
+}

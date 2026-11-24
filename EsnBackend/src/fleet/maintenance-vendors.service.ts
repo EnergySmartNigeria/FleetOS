@@ -1,0 +1,592 @@
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  BadRequestException,
+  OnModuleInit,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { DataSource, Repository } from 'typeorm';
+import * as crypto from 'crypto';
+import { extname } from 'path';
+import { MaintenanceVendor } from './entities/maintenance-vendor.entity';
+import { WorkOrder, WorkOrderStatus } from './entities/work-order.entity';
+import { Company } from '../users/entities/company.entity';
+import { SupabaseStorageService } from '../common/services/supabase-storage.service';
+import { EmailService } from '../email/email.service';
+
+export interface CreateMaintenanceVendorDto {
+  name: string;
+  specialty?: string;
+  city?: string;
+  address?: string;
+  contactPerson?: string;
+  phone?: string;
+  email?: string;
+  website?: string;
+  notes?: string;
+  isActive?: boolean;
+  isVerified?: boolean;
+}
+
+export interface DispatchWorkOrderDto {
+  vendorName?: string;
+  vendorEmail?: string;
+  vendorPhone?: string;
+  sendEmail?: boolean;
+}
+
+export interface VendorJobResponseDto {
+  action: 'ACCEPT' | 'START' | 'COMPLETE' | 'DECLINE';
+  quotedCost?: number;
+  finalCost?: number;
+  invoiceRef?: string;
+  notes?: string;
+}
+
+const DEFAULT_SEED_VENDORS: CreateMaintenanceVendorDto[] = [
+  {
+    name: 'AA Rescue Nigeria',
+    specialty: 'Roadside Rescue & Towing',
+    city: 'Lagos / Abuja / Port Harcourt',
+    address: 'Plot 7 Block C, Alausa CBD, Ikeja, Lagos',
+    contactPerson: 'Fleet Rescue Desk',
+    phone: '+234 700 227 3728',
+    email: 'dispatch@aarescuenigeria.com',
+    website: 'https://aarescuenigeria.com',
+    notes: '24/7 roadside assistance, towing, battery jump-start, and emergency fleet recovery.',
+    isActive: true,
+    isVerified: true,
+  },
+  {
+    name: 'Automedics Limited',
+    specialty: 'Multi-Brand Auto Workshop',
+    city: 'Lagos / Abuja / Ibadan',
+    address: '466 Ikorodu Road, Ketu, Lagos',
+    contactPerson: 'Corporate Fleet Desk',
+    phone: '+234 809 049 0490',
+    email: 'fleet@automedicsafrica.com',
+    website: 'https://automedicsafrica.com',
+    notes: 'Full preventive maintenance, diagnostics, AC, and corporate fleet SLA servicing.',
+    isActive: true,
+    isVerified: true,
+  },
+  {
+    name: 'Elizade Toyota Service Center',
+    specialty: 'Authorized Dealer',
+    city: 'Lagos / Abuja / Port Harcourt',
+    address: '322A Ikorodu Road, Anthony, Lagos',
+    phone: '+234 700 354 9233',
+    email: 'service@elizade.net',
+    isActive: true,
+    isVerified: true,
+  },
+  {
+    name: 'Coscharis Motors Workshop',
+    specialty: 'Authorized Dealer',
+    city: 'Lagos / Abuja',
+    address: 'Km 32 Lekki-Epe Expressway, Awoyaya, Lagos',
+    phone: '+234 803 975 4000',
+    email: 'aftersales@coscharisgroup.net',
+    isActive: true,
+    isVerified: true,
+  },
+  {
+    name: 'Fixit45 Fleet Maintenance',
+    specialty: 'General Mechanical & Fleet',
+    city: 'Lagos / Abuja / Kano',
+    address: 'Multi-city Certified Workshop Network',
+    phone: '+234 818 004 4545',
+    email: 'fleet@fixit45.com',
+    isActive: true,
+    isVerified: true,
+  },
+  {
+    name: 'TotalEnergies Quartz Auto Services',
+    specialty: 'Oil, Lube & Preventive Service',
+    city: 'Nationwide',
+    address: 'Selected TotalEnergies Service Stations',
+    phone: '+234 1 461 7041',
+    isActive: true,
+    isVerified: true,
+  },
+  {
+    name: 'Bosch Car Service Center',
+    specialty: 'Diagnostics, AC & Electrical',
+    city: 'Lagos / Abuja',
+    address: 'Plot 14 Oregun Industrial Estate, Ikeja, Lagos',
+    phone: '+234 809 555 2672',
+    isActive: true,
+    isVerified: true,
+  },
+  {
+    name: 'R.T. Briscoe Service Center',
+    specialty: 'Authorized Dealer & Bodywork',
+    city: 'Lagos / Abuja / Kano',
+    address: '18 Fatai Atere Way, Matori, Lagos',
+    phone: '+234 809 800 5000',
+    isActive: true,
+    isVerified: true,
+  },
+  {
+    name: 'Mandilas Motors Workshop',
+    specialty: 'General Mechanical & AC',
+    city: 'Lagos / Port Harcourt',
+    address: '35 Simpson Street, Lagos Island',
+    phone: '+234 1 271 2140',
+    isActive: true,
+    isVerified: true,
+  },
+  {
+    name: 'CFAO Mobility Service Center',
+    specialty: 'Heavy Duty & Commercial Fleet',
+    city: 'Lagos / Abuja / Port Harcourt',
+    address: 'Amuwo Odofin Industrial Layout, Lagos',
+    phone: '+234 1 277 8000',
+    isActive: true,
+    isVerified: true,
+  },
+  {
+    name: 'Stallion Motors Workshop',
+    specialty: 'Authorized Dealer & Tyres',
+    city: 'Lagos / Abuja',
+    address: '302A Akin Adesola Street, Victoria Island, Lagos',
+    phone: '+234 700 782 5546',
+    isActive: true,
+    isVerified: true,
+  },
+];
+
+@Injectable()
+export class MaintenanceVendorsService implements OnModuleInit {
+  private readonly logger = new Logger(MaintenanceVendorsService.name);
+
+  constructor(
+    @InjectRepository(MaintenanceVendor)
+    private readonly vendorRepo: Repository<MaintenanceVendor>,
+    @InjectRepository(WorkOrder)
+    private readonly workOrderRepo: Repository<WorkOrder>,
+    @InjectRepository(Company)
+    private readonly companyRepo: Repository<Company>,
+    private readonly dataSource: DataSource,
+    private readonly storageService: SupabaseStorageService,
+    private readonly emailService: EmailService,
+  ) {}
+
+  async onModuleInit() {
+    try {
+      await this.ensureSchemaAndSeed();
+    } catch (err) {
+      this.logger.error(`MaintenanceVendors schema/seed check failed: ${err?.message || err}`);
+    }
+  }
+
+  private async ensureSchemaAndSeed() {
+    await this.dataSource.query(`
+      CREATE TABLE IF NOT EXISTS maintenance_vendors (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        name varchar(160) NOT NULL,
+        specialty varchar(120) NOT NULL DEFAULT 'General Mechanical & Fleet',
+        city varchar(160) NOT NULL DEFAULT 'Lagos',
+        address text,
+        "contactPerson" varchar(120),
+        phone varchar(64),
+        email varchar(160),
+        website varchar(200),
+        "logoUrl" text,
+        notes text,
+        "isActive" boolean NOT NULL DEFAULT true,
+        "isVerified" boolean NOT NULL DEFAULT true,
+        "createdAt" timestamp NOT NULL DEFAULT now(),
+        "updatedAt" timestamp NOT NULL DEFAULT now()
+      );
+    `);
+
+    await this.dataSource.query(`
+      ALTER TABLE work_orders
+        ADD COLUMN IF NOT EXISTS "vendorToken" varchar(96),
+        ADD COLUMN IF NOT EXISTS "vendorTokenExpiresAt" timestamp,
+        ADD COLUMN IF NOT EXISTS "vendorEmail" varchar(160),
+        ADD COLUMN IF NOT EXISTS "vendorPhone" varchar(64),
+        ADD COLUMN IF NOT EXISTS "vendorStatus" varchar(32),
+        ADD COLUMN IF NOT EXISTS "vendorQuotedCost" double precision,
+        ADD COLUMN IF NOT EXISTS "vendorNotes" text,
+        ADD COLUMN IF NOT EXISTS "vendorInvoiceRef" varchar(120),
+        ADD COLUMN IF NOT EXISTS "vendorDispatchedAt" timestamp,
+        ADD COLUMN IF NOT EXISTS "vendorRespondedAt" timestamp;
+    `);
+
+    await this.dataSource.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_work_orders_vendor_token
+      ON work_orders ("vendorToken")
+      WHERE "vendorToken" IS NOT NULL;
+    `);
+
+    await this.dataSource.query(`
+      ALTER TABLE vehicles
+        ADD COLUMN IF NOT EXISTS "lastServiceDate" timestamp;
+    `);
+
+    const count = await this.vendorRepo.count();
+    if (count === 0) {
+      this.logger.log('Seeding default ESN Maintenance Vendors directory...');
+      const entities = DEFAULT_SEED_VENDORS.map((v) => this.vendorRepo.create(v));
+      await this.vendorRepo.save(entities);
+    }
+  }
+
+  // ── Admin Directory CRUD ────────────────────────────────────────────────────
+
+  async findAll(includeInactive = true): Promise<MaintenanceVendor[]> {
+    return this.vendorRepo.find({
+      where: includeInactive ? {} : { isActive: true },
+      order: { isActive: 'DESC', isVerified: 'DESC', name: 'ASC' },
+    });
+  }
+
+  async getActiveDirectory() {
+    const rows = await this.findAll(false);
+    return rows.map((v) => ({
+      id: v.id,
+      name: v.name,
+      specialty: v.specialty,
+      city: v.city,
+      address: v.address || undefined,
+      contactPerson: v.contactPerson || undefined,
+      phone: v.phone || undefined,
+      email: v.email || undefined,
+      website: v.website || undefined,
+      logoUrl: v.logoUrl || undefined,
+      isVerified: v.isVerified,
+      source: 'esn' as const,
+    }));
+  }
+
+  async create(dto: CreateMaintenanceVendorDto): Promise<MaintenanceVendor> {
+    if (!dto?.name?.trim()) {
+      throw new BadRequestException('Vendor name is required');
+    }
+    const entity = this.vendorRepo.create({
+      name: dto.name.trim(),
+      specialty: dto.specialty?.trim() || 'General Mechanical & Fleet',
+      city: dto.city?.trim() || 'Lagos',
+      address: dto.address?.trim() || null,
+      contactPerson: dto.contactPerson?.trim() || null,
+      phone: dto.phone?.trim() || null,
+      email: dto.email?.trim() || null,
+      website: dto.website?.trim() || null,
+      notes: dto.notes?.trim() || null,
+      isActive: dto.isActive !== undefined ? Boolean(dto.isActive) : true,
+      isVerified: dto.isVerified !== undefined ? Boolean(dto.isVerified) : true,
+    });
+    return this.vendorRepo.save(entity);
+  }
+
+  async update(id: string, dto: Partial<CreateMaintenanceVendorDto>): Promise<MaintenanceVendor> {
+    const existing = await this.vendorRepo.findOne({ where: { id } });
+    if (!existing) throw new NotFoundException('Maintenance vendor not found');
+
+    if (dto.name !== undefined) existing.name = dto.name.trim();
+    if (dto.specialty !== undefined) existing.specialty = dto.specialty.trim() || existing.specialty;
+    if (dto.city !== undefined) existing.city = dto.city.trim() || existing.city;
+    if (dto.address !== undefined) existing.address = dto.address?.trim() || null;
+    if (dto.contactPerson !== undefined) existing.contactPerson = dto.contactPerson?.trim() || null;
+    if (dto.phone !== undefined) existing.phone = dto.phone?.trim() || null;
+    if (dto.email !== undefined) existing.email = dto.email?.trim() || null;
+    if (dto.website !== undefined) existing.website = dto.website?.trim() || null;
+    if (dto.notes !== undefined) existing.notes = dto.notes?.trim() || null;
+    if (dto.isActive !== undefined) existing.isActive = Boolean(dto.isActive);
+    if (dto.isVerified !== undefined) existing.isVerified = Boolean(dto.isVerified);
+
+    return this.vendorRepo.save(existing);
+  }
+
+  async remove(id: string): Promise<{ deleted: boolean; id: string }> {
+    const existing = await this.vendorRepo.findOne({ where: { id } });
+    if (!existing) throw new NotFoundException('Maintenance vendor not found');
+    if (existing.logoUrl) {
+      await this.storageService.deleteLogo(existing.logoUrl).catch(() => {});
+    }
+    await this.vendorRepo.remove(existing);
+    return { deleted: true, id };
+  }
+
+  async uploadLogo(id: string, file: { buffer: Buffer; originalname: string; mimetype: string }): Promise<{ logoUrl: string; vendor: MaintenanceVendor }> {
+    const existing = await this.vendorRepo.findOne({ where: { id } });
+    if (!existing) throw new NotFoundException('Maintenance vendor not found');
+    if (!file) throw new BadRequestException('No logo file uploaded');
+
+    if (existing.logoUrl) {
+      await this.storageService.deleteLogo(existing.logoUrl).catch(() => {});
+    }
+    const uniqueSuffix = `${Date.now()}-${Math.round(Math.random() * 1e9)}`;
+    const filename = `vendor-${uniqueSuffix}${extname(file.originalname)}`;
+    const logoUrl = await this.storageService.uploadLogo(file.buffer, filename, file.mimetype);
+    existing.logoUrl = logoUrl;
+    const vendor = await this.vendorRepo.save(existing);
+    return { logoUrl, vendor };
+  }
+
+  // ── Magic-Link Work Order Dispatch ──────────────────────────────────────────
+
+  async dispatchWorkOrder(companyId: string, workOrderId: string, dto: DispatchWorkOrderDto) {
+    const wo = await this.workOrderRepo.findOne({
+      where: { id: workOrderId, companyId },
+      relations: ['vehicle'],
+    });
+    if (!wo) throw new NotFoundException('Work order not found');
+
+    const company = await this.companyRepo.findOne({ where: { id: companyId } });
+    const targetName = (dto.vendorName || wo.serviceCenter || '').trim();
+
+    let resolvedEmail = dto.vendorEmail?.trim() || wo.vendorEmail || null;
+    let resolvedPhone = dto.vendorPhone?.trim() || wo.vendorPhone || null;
+
+    // Auto-resolve vendor contact from company's saved vendors or ESN global directory
+    if ((!resolvedEmail || !resolvedPhone) && targetName) {
+      const savedVendors: any[] = Array.isArray((company?.preferences as any)?.maintenanceVendors)
+        ? (company?.preferences as any).maintenanceVendors
+        : [];
+      const companyMatch = savedVendors.find(
+        (v) => (v?.name || '').trim().toLowerCase() === targetName.toLowerCase(),
+      );
+      if (companyMatch) {
+        if (!resolvedEmail && companyMatch.email) resolvedEmail = companyMatch.email;
+        if (!resolvedPhone && companyMatch.phone) resolvedPhone = companyMatch.phone;
+      }
+
+      if (!resolvedEmail || !resolvedPhone) {
+        const globalVendors = await this.vendorRepo.find({ where: { isActive: true } });
+        const globalMatch = globalVendors.find(
+          (v) => v.name.trim().toLowerCase() === targetName.toLowerCase(),
+        );
+        if (globalMatch) {
+          if (!resolvedEmail && globalMatch.email) resolvedEmail = globalMatch.email;
+          if (!resolvedPhone && globalMatch.phone) resolvedPhone = globalMatch.phone;
+        }
+      }
+    }
+
+    if (targetName) wo.serviceCenter = targetName;
+    wo.vendorEmail = resolvedEmail;
+    wo.vendorPhone = resolvedPhone;
+
+    // Reuse unexpired token or generate a new 32-byte hex token
+    const now = new Date();
+    if (!wo.vendorToken || !wo.vendorTokenExpiresAt || wo.vendorTokenExpiresAt < now) {
+      wo.vendorToken = crypto.randomBytes(24).toString('hex');
+    }
+    wo.vendorTokenExpiresAt = new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000); // 14 days
+    if (!wo.vendorStatus || wo.vendorStatus === 'DECLINED') {
+      wo.vendorStatus = 'DISPATCHED';
+    }
+    wo.vendorDispatchedAt = now;
+
+    const saved = await this.workOrderRepo.save(wo);
+    const clientBase = (process.env.CLIENT_PORTAL_URL || 'https://client.energysmartng.com').replace(/\/$/, '');
+    const magicLink = `${clientBase}/vendor-job/${saved.vendorToken}`;
+
+    let emailSent = false;
+    if (resolvedEmail && dto.sendEmail !== false) {
+      try {
+        const plate = wo.vehicle?.plateNumber || 'Fleet Vehicle';
+        const vehicleDesc = [wo.vehicle?.make, wo.vehicle?.model, wo.vehicle?.year].filter(Boolean).join(' ');
+        const sched = wo.scheduledDate
+          ? new Date(wo.scheduledDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
+          : 'As soon as possible';
+
+        const html = `
+          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #ffffff;">
+            <div style="background: #0f172a; padding: 24px 28px; color: #ffffff;">
+              <p style="margin: 0 0 4px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #fb923c; font-weight: 700;">ESN FleetOS • Maintenance Job Card</p>
+              <h1 style="margin: 0; font-size: 20px; font-weight: 700;">New Work Order Assigned</h1>
+            </div>
+            <div style="padding: 28px; color: #334155; line-height: 1.6;">
+              <p style="margin-top: 0;">Hello <strong>${targetName || 'Workshop Partner'}</strong>,</p>
+              <p><strong>${company?.legalName || 'An ESN FleetOS Client'}</strong> has assigned a vehicle maintenance work order to your workshop.</p>
+              <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 20px; margin: 20px 0;">
+                <p style="margin: 4px 0;"><strong>Work Order:</strong> ${wo.title}</p>
+                <p style="margin: 4px 0;"><strong>Type:</strong> ${wo.type}</p>
+                <p style="margin: 4px 0;"><strong>Vehicle:</strong> ${plate}${vehicleDesc ? ` (${vehicleDesc})` : ''}</p>
+                <p style="margin: 4px 0;"><strong>Scheduled Date:</strong> ${sched}</p>
+                ${wo.description ? `<p style="margin: 8px 0 0 0;"><strong>Details:</strong> ${wo.description}</p>` : ''}
+              </div>
+              <p>Click the button below to <strong>Accept, Quote, Update Progress, or Mark Completed</strong> — no login required:</p>
+              <div style="text-align: center; margin: 28px 0;">
+                <a href="${magicLink}" style="background: #ea580c; color: #ffffff; padding: 13px 28px; border-radius: 8px; text-decoration: none; font-weight: 700; display: inline-block;">Open Job Card</a>
+              </div>
+              <p style="font-size: 12px; color: #64748b; word-break: break-all;">Direct link: <a href="${magicLink}" style="color: #ea580c;">${magicLink}</a></p>
+              ${company?.contactPhone || company?.contactEmail ? `<p style="font-size: 13px; color: #475569; border-top: 1px solid #f1f5f9; padding-top: 16px; margin-top: 20px;"><strong>Client Contact:</strong> ${company?.legalName || ''}${company?.contactPhone ? ` • ${company.contactPhone}` : ''}${company?.contactEmail ? ` • ${company.contactEmail}` : ''}</p>` : ''}
+            </div>
+          </div>
+        `;
+        await this.emailService.sendMail(
+          resolvedEmail,
+          `[Job Card] ${wo.title} — ${plate} (${company?.legalName || 'ESN FleetOS'})`,
+          html,
+        );
+        emailSent = true;
+      } catch (err) {
+        this.logger.warn(`Failed to send vendor job card email to ${resolvedEmail}: ${err?.message}`);
+      }
+    }
+
+    return {
+      workOrder: saved,
+      magicLink,
+      emailSent,
+      vendorEmail: resolvedEmail,
+      vendorPhone: resolvedPhone,
+    };
+  }
+
+  // ── Public Token-Gated Vendor Job Card ──────────────────────────────────────
+
+  async getPublicVendorJob(token: string) {
+    if (!token || token.length < 16) {
+      throw new NotFoundException('Invalid job card link');
+    }
+    const wo = await this.workOrderRepo.findOne({
+      where: { vendorToken: token },
+      relations: ['vehicle'],
+    });
+    if (!wo) throw new NotFoundException('Job card not found or link has been revoked');
+
+    const isExpired = Boolean(wo.vendorTokenExpiresAt && wo.vendorTokenExpiresAt < new Date());
+    const company = await this.companyRepo.findOne({ where: { id: wo.companyId } });
+
+    return {
+      id: wo.id,
+      title: wo.title,
+      type: wo.type,
+      description: wo.description,
+      status: wo.status,
+      serviceCenter: wo.serviceCenter,
+      scheduledDate: wo.scheduledDate,
+      completedDate: wo.completedDate,
+      cost: wo.cost,
+      odometer: wo.odometer,
+      vendorStatus: wo.vendorStatus || 'DISPATCHED',
+      vendorQuotedCost: wo.vendorQuotedCost,
+      vendorNotes: wo.vendorNotes,
+      vendorInvoiceRef: wo.vendorInvoiceRef,
+      vendorDispatchedAt: wo.vendorDispatchedAt,
+      vendorRespondedAt: wo.vendorRespondedAt,
+      isExpired,
+      expiresAt: wo.vendorTokenExpiresAt,
+      vehicle: wo.vehicle
+        ? {
+            plateNumber: wo.vehicle.plateNumber,
+            make: wo.vehicle.make,
+            model: wo.vehicle.model,
+            year: wo.vehicle.year,
+            fuelType: (wo.vehicle as any).fuelType || null,
+          }
+        : null,
+      company: company
+        ? {
+            name: company.legalName,
+            logoUrl: company.logoUrl || null,
+            contactEmail: company.contactEmail || null,
+            contactPhone: company.contactPhone || null,
+          }
+        : null,
+    };
+  }
+
+  async respondToVendorJob(token: string, dto: VendorJobResponseDto) {
+    const wo = await this.workOrderRepo.findOne({
+      where: { vendorToken: token },
+      relations: ['vehicle'],
+    });
+    if (!wo) throw new NotFoundException('Job card not found');
+    if (wo.vendorTokenExpiresAt && wo.vendorTokenExpiresAt < new Date()) {
+      throw new BadRequestException('This job card link has expired. Please ask the fleet manager to re-dispatch.');
+    }
+
+    const action = dto?.action;
+    if (!['ACCEPT', 'START', 'COMPLETE', 'DECLINE'].includes(action)) {
+      throw new BadRequestException('Invalid action. Must be ACCEPT, START, COMPLETE, or DECLINE.');
+    }
+
+    const now = new Date();
+    wo.vendorRespondedAt = now;
+
+    if (dto.quotedCost !== undefined && dto.quotedCost !== null && !Number.isNaN(Number(dto.quotedCost))) {
+      wo.vendorQuotedCost = Number(dto.quotedCost);
+    }
+    if (dto.invoiceRef !== undefined) {
+      wo.vendorInvoiceRef = dto.invoiceRef?.trim() || null;
+    }
+    if (dto.notes !== undefined) {
+      wo.vendorNotes = dto.notes?.trim() || null;
+    }
+
+    if (action === 'ACCEPT') {
+      wo.vendorStatus = 'ACCEPTED';
+      if (wo.status === WorkOrderStatus.PENDING) {
+        wo.status = WorkOrderStatus.IN_PROGRESS;
+      }
+      if (wo.vendorQuotedCost && !wo.cost) {
+        wo.cost = wo.vendorQuotedCost;
+      }
+    } else if (action === 'START') {
+      wo.vendorStatus = 'IN_PROGRESS';
+      wo.status = WorkOrderStatus.IN_PROGRESS;
+    } else if (action === 'COMPLETE') {
+      wo.vendorStatus = 'COMPLETED';
+      wo.status = WorkOrderStatus.COMPLETED;
+      wo.completedDate = now;
+      if (dto.finalCost !== undefined && dto.finalCost !== null && !Number.isNaN(Number(dto.finalCost))) {
+        wo.cost = Number(dto.finalCost);
+      } else if (wo.vendorQuotedCost && !wo.cost) {
+        wo.cost = wo.vendorQuotedCost;
+      }
+    } else if (action === 'DECLINE') {
+      wo.vendorStatus = 'DECLINED';
+      wo.status = WorkOrderStatus.PENDING;
+    }
+
+    await this.workOrderRepo.save(wo);
+
+    // Notify client company by email (non-blocking)
+    const company = await this.companyRepo.findOne({ where: { id: wo.companyId } });
+    if (company?.contactEmail) {
+      const actionLabel: Record<string, string> = {
+        ACCEPT: 'Accepted Work Order',
+        START: 'Started Maintenance Work',
+        COMPLETE: 'Marked Work Order Completed',
+        DECLINE: 'Declined Work Order',
+      };
+      const plate = wo.vehicle?.plateNumber || 'Fleet Vehicle';
+      const costLine = wo.cost ? `<p style="margin: 4px 0;"><strong>Cost / Quote:</strong> ₦${Number(wo.cost).toLocaleString()}</p>` : '';
+      const invLine = wo.vendorInvoiceRef ? `<p style="margin: 4px 0;"><strong>Invoice / Job Ref:</strong> ${wo.vendorInvoiceRef}</p>` : '';
+      const notesLine = wo.vendorNotes ? `<p style="margin: 4px 0;"><strong>Vendor Notes:</strong> ${wo.vendorNotes}</p>` : '';
+
+      this.emailService
+        .sendMail(
+          company.contactEmail,
+          `[Maintenance Update] ${wo.serviceCenter || 'Vendor'} ${actionLabel[action]} — ${plate}`,
+          `
+            <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 580px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
+              <div style="background: #0f172a; color: #fff; padding: 20px 24px;">
+                <p style="margin: 0 0 4px 0; font-size: 11px; text-transform: uppercase; color: #fb923c; font-weight: 700;">ESN FleetOS • Vendor Update</p>
+                <h2 style="margin: 0; font-size: 18px;">${wo.serviceCenter || 'Maintenance Vendor'}: ${actionLabel[action]}</h2>
+              </div>
+              <div style="padding: 24px; color: #334155;">
+                <p style="margin: 4px 0;"><strong>Work Order:</strong> ${wo.title}</p>
+                <p style="margin: 4px 0;"><strong>Vehicle:</strong> ${plate}</p>
+                <p style="margin: 4px 0;"><strong>Status:</strong> ${wo.vendorStatus}</p>
+                ${costLine}
+                ${invLine}
+                ${notesLine}
+              </div>
+            </div>
+          `,
+        )
+        .catch((err) => this.logger.warn(`Failed to notify client of vendor update: ${err?.message}`));
+    }
+
+    return this.getPublicVendorJob(token);
+  }
+}

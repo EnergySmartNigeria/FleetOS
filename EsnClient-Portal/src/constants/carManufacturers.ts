@@ -1,0 +1,23 @@
+export const CarManufacturers: Record<string, string[]> = {
+    "Toyota": ["Corolla", "Camry", "Hilux", "Hiace", "Land Cruiser", "RAV4", "Avalon", "Fortuner", "Prado", "Tacoma", "Venza", "Yaris", "Sienna"],
+    "Honda": ["Civic", "Accord", "CR-V", "Pilot", "HR-V", "City", "Odyssey", "Crosstour", "Fit"],
+    "Mercedes-Benz": ["C-Class", "E-Class", "S-Class", "GLK-Class", "GLE-Class", "GLC-Class", "ML-Class", "G-Wagon", "CLA-Class", "GLA-Class", "A-Class"],
+    "Lexus": ["ES 350", "IS 250", "RX 350", "GX 460", "LX 570", "LX 600", "NX 200t", "GS 350"],
+    "Hyundai": ["Elantra", "Sonata", "Tucson", "Santa Fe", "Accent", "Genesis", "Ioniq", "Kona", "Palisade"],
+    "Kia": ["Rio", "Cerato", "Optima", "Sportage", "Sorento", "Picanto", "Stinger", "Telluride"],
+    "Nissan": ["Almera", "Altima", "Pathfinder", "Patrol", "X-Trail", "Sentra", "Maxima", "Frontier", "Titan"],
+    "Ford": ["Focus", "Fusion", "Explorer", "Edge", "Ranger", "F-150", "Mustang", "Escort", "Escape"],
+    "Volkswagen": ["Golf", "Passat", "Tiguan", "Touareg", "Jetta", "Atlas", "Polo"],
+    "Mitsubishi": ["Lancer", "Outlander", "Pajero", "L200", "Montero", "ASX", "Eclipse Cross"],
+    "BMW": ["3 Series", "5 Series", "7 Series", "X3", "X5", "X6", "M3", "M5"],
+    "Land Rover": ["Range Rover", "Range Rover Sport", "Range Rover Evoque", "Discovery", "Defender"],
+    "Mazda": ["3", "6", "CX-5", "CX-9", "CX-30", "MX-5"],
+    "Peugeot": ["301", "508", "3008", "5008", "406", "407", "2008"],
+    "Innoson": ["IVM G5", "IVM G6", "IVM G80", "IVM Carrier", "IVM Granite", "IVM Capa", "IVM Umu", "IVM Ikenga"],
+    "Chevrolet": ["Cruze", "Malibu", "Impala", "Equinox", "Traverse", "Tahoe", "Silverado", "Camaro"],
+    "Audi": ["A3", "A4", "A6", "A8", "Q3", "Q5", "Q7", "Q8"],
+    "Jeep": ["Grand Cherokee", "Wrangler", "Cherokee", "Compass", "Renegade"],
+    "Volvo": ["S60", "S90", "XC40", "XC60", "XC90"],
+    "Suzuki": ["Swift", "Grand Vitara", "Jimny", "Baleno", "Ertiga"],
+    "Others": ["Custom Model"]
+};

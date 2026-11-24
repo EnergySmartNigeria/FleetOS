@@ -1,0 +1,1042 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Building2, CloudDownload, Fuel, ImagePlus, MapPin, Plus, RefreshCw, Save, Sparkles, Trash2 } from 'lucide-react';
+import { apiService, type AdminFuelBrandRecord, type RegionalFuelPriceRecord } from '../../services/api';
+import './RegionalFuelPricesPage.css';
+
+const GPS_PRESETS = [
+  { label: 'Lagos (Ikeja)', lat: 6.6018, lng: 3.3515 },
+  { label: 'Oyo (Ibadan)', lat: 7.3775, lng: 3.947 },
+  { label: 'FCT (Abuja)', lat: 9.0765, lng: 7.3986 },
+  { label: 'Rivers (Port Harcourt)', lat: 4.8156, lng: 7.0498 },
+  { label: 'Kano', lat: 12.0022, lng: 8.592 },
+];
+
+const RegionalFuelPricesPage: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<'benchmarks' | 'brands'>('benchmarks');
+  const [prices, setPrices] = useState<RegionalFuelPriceRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [fuelFilter, setFuelFilter] = useState<'ALL' | 'PMS' | 'AGO' | 'DPK'>('ALL');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState<string>('');
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Filling Station Brands state
+  const [brands, setBrands] = useState<AdminFuelBrandRecord[]>([]);
+  const [brandsLoading, setBrandsLoading] = useState(false);
+  const [brandSearch, setBrandSearch] = useState('');
+  const [showBrandModal, setShowBrandModal] = useState(false);
+  const [editingBrand, setEditingBrand] = useState<AdminFuelBrandRecord | null>(null);
+  const [brandForm, setBrandForm] = useState({
+    name: '',
+    logoUrl: '',
+    website: '',
+    notes: '',
+    isActive: true,
+  });
+  const [savingBrand, setSavingBrand] = useState(false);
+
+  // Add/Upsert Modal state
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newState, setNewState] = useState('');
+  const [newCity, setNewCity] = useState('');
+  const [newFuelType, setNewFuelType] = useState<'PMS' | 'AGO' | 'DPK'>('PMS');
+  const [newPrice, setNewPrice] = useState('');
+  const [adding, setAdding] = useState(false);
+
+  // Self-Learning & External Feed Sync state
+  const [learningLoading, setLearningLoading] = useState(false);
+  const [showFeedModal, setShowFeedModal] = useState(false);
+  const [feedUrl, setFeedUrl] = useState('');
+  const [feedApiKey, setFeedApiKey] = useState('');
+  const [feedSyncing, setFeedSyncing] = useState(false);
+
+  // GPS Benchmark Tester state
+  const [testLat, setTestLat] = useState('7.3775');
+  const [testLng, setTestLng] = useState('3.9470');
+  const [testFuel, setTestFuel] = useState<'PMS' | 'AGO'>('PMS');
+  const [testLoading, setTestLoading] = useState(false);
+  const [testResult, setTestResult] = useState<{
+    state: string;
+    city: string | null;
+    address?: string;
+    fuelType: string;
+    pricePerLitre: number;
+    matched: boolean;
+  } | null>(null);
+
+  const loadPrices = async () => {
+    setLoading(true);
+    try {
+      const data = await apiService.getRegionalFuelPrices();
+      setPrices(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to load regional fuel prices.' });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadBrands = async () => {
+    setBrandsLoading(true);
+    try {
+      const data = await apiService.getAdminFuelBrands();
+      setBrands(Array.isArray(data) ? data : []);
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to load filling station brands.' });
+    } finally {
+      setBrandsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadPrices();
+    loadBrands();
+  }, []);
+
+  const filteredBrands = useMemo(() => {
+    const q = brandSearch.trim().toLowerCase();
+    if (!q) return brands;
+    return brands.filter((b) =>
+      `${b.name} ${b.website || ''} ${b.notes || ''}`.toLowerCase().includes(q)
+    );
+  }, [brands, brandSearch]);
+
+  const openAddBrandModal = () => {
+    setEditingBrand(null);
+    setBrandForm({
+      name: '',
+      logoUrl: '',
+      website: '',
+      notes: '',
+      isActive: true,
+    });
+    setShowBrandModal(true);
+  };
+
+  const openEditBrandModal = (b: AdminFuelBrandRecord) => {
+    setEditingBrand(b);
+    setBrandForm({
+      name: b.name,
+      logoUrl: b.logoUrl || '',
+      website: b.website || '',
+      notes: b.notes || '',
+      isActive: b.isActive,
+    });
+    setShowBrandModal(true);
+  };
+
+  const handleLogoFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setBanner({ type: 'error', text: 'Please choose an image file (PNG, JPG, WebP, or SVG).' });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      if (file.type === 'image/svg+xml' || file.size < 60 * 1024) {
+        setBrandForm((prev) => ({ ...prev, logoUrl: dataUrl }));
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 240;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          setBrandForm((prev) => ({ ...prev, logoUrl: canvas.toDataURL('image/png') }));
+        } else {
+          setBrandForm((prev) => ({ ...prev, logoUrl: dataUrl }));
+        }
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveBrand = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!brandForm.name.trim()) {
+      setBanner({ type: 'error', text: 'Brand name is required.' });
+      return;
+    }
+    setSavingBrand(true);
+    setBanner(null);
+    try {
+      const payload = {
+        name: brandForm.name.trim(),
+        logoUrl: brandForm.logoUrl.trim() || null,
+        website: brandForm.website.trim() || null,
+        notes: brandForm.notes.trim() || null,
+        isActive: brandForm.isActive,
+      };
+      if (editingBrand) {
+        await apiService.updateAdminFuelBrand(editingBrand.id, payload);
+        setBanner({
+          type: 'success',
+          text: `Updated "${payload.name}" — logo and brand info synced to all ${payload.name} filling stations!`,
+        });
+      } else {
+        await apiService.createAdminFuelBrand(payload);
+        setBanner({ type: 'success', text: `Added "${payload.name}" to Filling Station Brands.` });
+      }
+      setShowBrandModal(false);
+      await loadBrands();
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.response?.data?.message || err?.message || 'Failed to save brand.' });
+    } finally {
+      setSavingBrand(false);
+    }
+  };
+
+  const handleDeleteBrand = async (b: AdminFuelBrandRecord) => {
+    if (!window.confirm(`Delete brand "${b.name}"?`)) return;
+    try {
+      await apiService.deleteAdminFuelBrand(b.id);
+      setBrands((prev) => prev.filter((item) => item.id !== b.id));
+      setBanner({ type: 'success', text: `Deleted brand "${b.name}".` });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to delete brand.' });
+    }
+  };
+
+  const filteredPrices = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return prices.filter((p) => {
+      if (fuelFilter !== 'ALL' && p.fuelType !== fuelFilter) return false;
+      if (!q) return true;
+      return (
+        p.state.toLowerCase().includes(q) ||
+        (p.city || '').toLowerCase().includes(q) ||
+        p.fuelType.toLowerCase().includes(q)
+      );
+    });
+  }, [prices, search, fuelFilter]);
+
+  const stats = useMemo(() => {
+    const uniqueStates = new Set(prices.filter((p) => p.state !== 'National Default').map((p) => p.state));
+    const pmsRows = prices.filter((p) => p.fuelType === 'PMS' && p.state !== 'National Default');
+    const agoRows = prices.filter((p) => p.fuelType === 'AGO' && p.state !== 'National Default');
+    const avgPms = pmsRows.length > 0 ? pmsRows.reduce((s, r) => s + Number(r.pricePerLitre), 0) / pmsRows.length : 0;
+    const avgAgo = agoRows.length > 0 ? agoRows.reduce((s, r) => s + Number(r.pricePerLitre), 0) / agoRows.length : 0;
+    const latestUpdate = prices.reduce<Date | null>((max, r) => {
+      const d = new Date(r.updatedAt);
+      if (isNaN(d.getTime())) return max;
+      return !max || d > max ? d : max;
+    }, null);
+    return {
+      statesCount: uniqueStates.size,
+      avgPms: Math.round(avgPms),
+      avgAgo: Math.round(avgAgo),
+      latestUpdate,
+    };
+  }, [prices]);
+
+  const handleSaveInline = async (record: RegionalFuelPriceRecord) => {
+    const parsed = Number(editValue);
+    if (isNaN(parsed) || parsed <= 0) {
+      setBanner({ type: 'error', text: 'Please enter a valid positive Naira price per litre.' });
+      return;
+    }
+    setSavingId(record.id);
+    setBanner(null);
+    try {
+      const updated = await apiService.updateRegionalFuelPrice(record.id, {
+        pricePerLitre: parsed,
+        source: 'Admin Updated',
+      });
+      setPrices((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      setEditingId(null);
+      setBanner({
+        type: 'success',
+        text: `Updated ${updated.state} (${updated.fuelType}) benchmark to ₦${Number(updated.pricePerLitre).toLocaleString()}/L.`,
+      });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to update price.' });
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const handleAddSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = Number(newPrice);
+    if (!newState.trim() || isNaN(parsed) || parsed <= 0) {
+      setBanner({ type: 'error', text: 'State name and valid price per litre are required.' });
+      return;
+    }
+    setAdding(true);
+    setBanner(null);
+    try {
+      const saved = await apiService.upsertRegionalFuelPrice({
+        state: newState.trim(),
+        city: newCity.trim() || undefined,
+        fuelType: newFuelType,
+        pricePerLitre: parsed,
+        source: 'Admin Benchmark',
+      });
+      setPrices((prev) => {
+        const exists = prev.some((p) => p.id === saved.id);
+        return exists ? prev.map((p) => (p.id === saved.id ? saved : p)) : [...prev, saved];
+      });
+      setShowAddModal(false);
+      setNewState('');
+      setNewCity('');
+      setNewPrice('');
+      setBanner({
+        type: 'success',
+        text: `Saved ${saved.state} (${saved.fuelType}) at ₦${Number(saved.pricePerLitre).toLocaleString()}/L.`,
+      });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to save regional benchmark.' });
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const handleDelete = async (record: RegionalFuelPriceRecord) => {
+    if (record.state === 'National Default') {
+      setBanner({ type: 'error', text: 'National Default cannot be deleted (you can edit its price).' });
+      return;
+    }
+    if (!window.confirm(`Delete ${record.state} (${record.fuelType}) benchmark?`)) return;
+    try {
+      await apiService.deleteRegionalFuelPrice(record.id);
+      setPrices((prev) => prev.filter((p) => p.id !== record.id));
+      setBanner({ type: 'success', text: `Deleted ${record.state} (${record.fuelType}).` });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to delete entry.' });
+    }
+  };
+
+  const handleTestResolve = async (latNum?: number, lngNum?: number) => {
+    const lat = latNum ?? Number(testLat);
+    const lng = lngNum ?? Number(testLng);
+    if (isNaN(lat) || isNaN(lng)) return;
+    setTestLoading(true);
+    try {
+      const res = await apiService.resolveRegionalFuelPrice({ lat, lng, fuelType: testFuel });
+      setTestResult(res);
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'GPS lookup failed.' });
+    } finally {
+      setTestLoading(false);
+    }
+  };
+
+  const handleAutoLearnFleet = async () => {
+    setLearningLoading(true);
+    setBanner(null);
+    try {
+      const res = await apiService.recalculateRegionalPricesFromFleet(30);
+      await loadPrices();
+      if (res.statesUpdated > 0) {
+        const summaryText = res.updated
+          .map((u) => `${u.state} (${u.fuelType}): ₦${u.medianPrice.toLocaleString()}/L from ${u.sampleCount} refuels`)
+          .join(' • ');
+        setBanner({
+          type: 'success',
+          text: `Auto-Learned from ${res.samplesAnalyzed} verified fleet refuels — updated ${res.statesUpdated} state(s): ${summaryText}`,
+        });
+      } else {
+        setBanner({
+          type: 'success',
+          text: `Analyzed ${res.samplesAnalyzed} verified fleet refuel(s) over the last 30 days. At least 2 GPS-matched refuels per state are needed before overwriting a state benchmark.`,
+        });
+      }
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to run fleet auto-learning.' });
+    } finally {
+      setLearningLoading(false);
+    }
+  };
+
+  const handleSyncExternalFeed = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFeedSyncing(true);
+    setBanner(null);
+    try {
+      const res = await apiService.syncRegionalPricesFromFeed({
+        feedUrl: feedUrl.trim() || undefined,
+        apiKey: feedApiKey.trim() || undefined,
+      });
+      await loadPrices();
+      setShowFeedModal(false);
+      setBanner({
+        type: 'success',
+        text: `Synced ${res.updatedCount} regional price(s) from external feed (${res.sourceUrl}).`,
+      });
+    } catch (err: any) {
+      setBanner({
+        type: 'error',
+        text: err?.response?.data?.message || err?.message || 'External feed sync failed.',
+      });
+    } finally {
+      setFeedSyncing(false);
+    }
+  };
+
+  return (
+    <div className="rfp-page">
+      <div className="rfp-header">
+        <div>
+          <h1>Regional Fuel Price Benchmarks</h1>
+          <p>
+            Manage per-state petrol (PMS) and diesel (AGO) pump prices used for GPS-matched refuel benchmarking and fraud reconciliation.
+          </p>
+        </div>
+        <div className="rfp-header-actions">
+          <button
+            className="rfp-btn rfp-btn-secondary"
+            onClick={handleAutoLearnFleet}
+            disabled={learningLoading}
+            title="Compute rolling median ₦/L per state from verified fleet refuels (spend ÷ OBD tank ΔL)"
+          >
+            <Sparkles size={15} color="#f97316" />
+            <span>{learningLoading ? 'Learning...' : 'Auto-Learn from Fleet'}</span>
+          </button>
+          <button
+            className="rfp-btn rfp-btn-secondary"
+            onClick={() => setShowFeedModal(true)}
+            title="Sync from Fuel Price Watch, PetroleumPrice.ng, or custom JSON API"
+          >
+            <CloudDownload size={15} />
+            <span>Sync External Feed</span>
+          </button>
+          <button className="rfp-btn rfp-btn-secondary" onClick={loadPrices} disabled={loading}>
+            <RefreshCw size={15} />
+            <span>Refresh</span>
+          </button>
+          <button className="rfp-btn rfp-btn-primary" onClick={() => setShowAddModal(true)}>
+            <Plus size={16} />
+            <span>Add State / City</span>
+          </button>
+        </div>
+      </div>
+
+      {banner && (
+        <div className={`rfp-banner ${banner.type === 'success' ? 'rfp-banner-success' : 'rfp-banner-error'}`}>
+          {banner.text}
+        </div>
+      )}
+
+      {/* Section Tabs: State Benchmarks vs Filling Station Brands */}
+      <div className="rfp-tabs">
+        <button
+          type="button"
+          className={`rfp-tab-btn ${activeTab === 'benchmarks' ? 'active' : ''}`}
+          onClick={() => setActiveTab('benchmarks')}
+        >
+          <Fuel size={15} />
+          <span>State Benchmarks ({prices.length})</span>
+        </button>
+        <button
+          type="button"
+          className={`rfp-tab-btn ${activeTab === 'brands' ? 'active' : ''}`}
+          onClick={() => setActiveTab('brands')}
+        >
+          <Building2 size={15} />
+          <span>Filling Station Brands ({brands.length})</span>
+        </button>
+      </div>
+
+      {activeTab === 'brands' ? (
+        <div className="rfp-card">
+          <div className="rfp-toolbar">
+            <div className="rfp-filters">
+              <input
+                type="text"
+                className="rfp-input"
+                style={{ minWidth: '260px' }}
+                placeholder="Search brand name, website, notes..."
+                value={brandSearch}
+                onChange={(e) => setBrandSearch(e.target.value)}
+              />
+            </div>
+            <button className="rfp-btn rfp-btn-primary" onClick={openAddBrandModal}>
+              <Plus size={15} />
+              <span>Add Brand</span>
+            </button>
+          </div>
+
+          <div className="rfp-table-wrap">
+            <table className="rfp-table">
+              <thead>
+                <tr>
+                  <th>Logo</th>
+                  <th>Brand Name</th>
+                  <th>Linked Stations</th>
+                  <th>Website</th>
+                  <th>Notes</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {brandsLoading ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '32px', color: '#6b7280' }}>
+                      Loading filling station brands...
+                    </td>
+                  </tr>
+                ) : filteredBrands.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} style={{ textAlign: 'center', padding: '32px', color: '#6b7280' }}>
+                      No filling station brands match your search.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredBrands.map((b) => (
+                    <tr key={b.id}>
+                      <td>
+                        <div className={`rfp-logo-thumb ${!b.logoUrl ? 'rfp-logo-placeholder' : ''}`}>
+                          {b.logoUrl ? (
+                            <img src={b.logoUrl} alt={b.name} />
+                          ) : (
+                            <span>{b.name.slice(0, 2).toUpperCase()}</span>
+                          )}
+                        </div>
+                      </td>
+                      <td style={{ fontWeight: 700, color: '#111827', fontSize: '14px' }}>{b.name}</td>
+                      <td style={{ fontWeight: 600, color: '#4b5563' }}>
+                        {b.stationCount ?? 0} station{(b.stationCount ?? 0) === 1 ? '' : 's'}
+                      </td>
+                      <td style={{ fontSize: '12px' }}>
+                        {b.website ? (
+                          <a href={b.website} target="_blank" rel="noopener noreferrer" style={{ color: '#ea580c', textDecoration: 'none', fontWeight: 600 }}>
+                            {b.website.replace(/^https?:\/\//, '')} ↗
+                          </a>
+                        ) : (
+                          <span style={{ color: '#9ca3af' }}>—</span>
+                        )}
+                      </td>
+                      <td style={{ fontSize: '12px', color: '#6b7280', maxWidth: '240px' }}>{b.notes || '—'}</td>
+                      <td>
+                        <span
+                          className="rfp-badge"
+                          style={
+                            b.isActive
+                              ? { background: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0' }
+                              : { background: '#f3f4f6', color: '#6b7280', border: '1px solid #e5e7eb' }
+                          }
+                        >
+                          {b.isActive ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          <button
+                            className="rfp-btn rfp-btn-secondary"
+                            style={{ padding: '6px 12px', fontSize: '12px' }}
+                            onClick={() => openEditBrandModal(b)}
+                          >
+                            <ImagePlus size={13} />
+                            <span>Edit / Logo</span>
+                          </button>
+                          <button
+                            className="rfp-btn rfp-btn-danger"
+                            title="Delete brand"
+                            onClick={() => handleDeleteBrand(b)}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Summary KPIs */}
+      <div className="rfp-stats-grid">
+        <div className="rfp-stat-card">
+          <div className="rfp-stat-label">States Configured</div>
+          <div className="rfp-stat-value">{stats.statesCount}</div>
+          <div className="rfp-stat-sub">Plus National Default fallback</div>
+        </div>
+        <div className="rfp-stat-card">
+          <div className="rfp-stat-label">Avg PMS (Petrol)</div>
+          <div className="rfp-stat-value" style={{ color: '#ea580c' }}>
+            ₦{stats.avgPms.toLocaleString()}/L
+          </div>
+          <div className="rfp-stat-sub">Across configured states</div>
+        </div>
+        <div className="rfp-stat-card">
+          <div className="rfp-stat-label">Avg AGO (Diesel)</div>
+          <div className="rfp-stat-value" style={{ color: '#1d4ed8' }}>
+            ₦{stats.avgAgo.toLocaleString()}/L
+          </div>
+          <div className="rfp-stat-sub">Across configured states</div>
+        </div>
+        <div className="rfp-stat-card">
+          <div className="rfp-stat-label">Last Price Update</div>
+          <div className="rfp-stat-value" style={{ fontSize: '18px', marginTop: '10px' }}>
+            {stats.latestUpdate ? stats.latestUpdate.toLocaleDateString() : '—'}
+          </div>
+          <div className="rfp-stat-sub">
+            {stats.latestUpdate ? stats.latestUpdate.toLocaleTimeString() : 'Not updated yet'}
+          </div>
+        </div>
+      </div>
+
+      {/* Live GPS Region Benchmark Tester */}
+      <div className="rfp-card">
+        <div className="rfp-toolbar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 700, color: '#111827' }}>
+            <MapPin size={17} color="#f97316" />
+            <span>GPS Refuel Region Tester</span>
+          </div>
+          <span style={{ fontSize: '12px', color: '#6b7280' }}>
+            Verify which state benchmark applies when a vehicle refuels at any GPS coordinate
+          </span>
+        </div>
+        <div className="rfp-tester-body">
+          <div className="rfp-presets">
+            {GPS_PRESETS.map((p) => (
+              <button
+                key={p.label}
+                type="button"
+                className="rfp-preset-btn"
+                onClick={() => {
+                  setTestLat(String(p.lat));
+                  setTestLng(String(p.lng));
+                  handleTestResolve(p.lat, p.lng);
+                }}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div className="rfp-filters">
+            <input
+              className="rfp-input"
+              value={testLat}
+              onChange={(e) => setTestLat(e.target.value)}
+              placeholder="Latitude (e.g. 7.3775)"
+            />
+            <input
+              className="rfp-input"
+              value={testLng}
+              onChange={(e) => setTestLng(e.target.value)}
+              placeholder="Longitude (e.g. 3.9470)"
+            />
+            <select
+              className="rfp-select"
+              value={testFuel}
+              onChange={(e) => setTestFuel(e.target.value as 'PMS' | 'AGO')}
+            >
+              <option value="PMS">PMS (Petrol)</option>
+              <option value="AGO">AGO (Diesel)</option>
+            </select>
+            <button
+              className="rfp-btn rfp-btn-primary"
+              onClick={() => handleTestResolve()}
+              disabled={testLoading}
+            >
+              <Fuel size={14} />
+              <span>{testLoading ? 'Resolving...' : 'Resolve Benchmark'}</span>
+            </button>
+          </div>
+          {testResult && (
+            <div className="rfp-tester-result">
+              <div>
+                <div style={{ fontSize: '12px', color: '#166534', fontWeight: 700 }}>
+                  Matched Region: {testResult.state} {testResult.city ? `(${testResult.city})` : ''}
+                </div>
+                <div style={{ fontSize: '12px', color: '#4b5563', marginTop: '2px' }}>
+                  GPS Address: {testResult.address || 'N/A'}
+                </div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                <div style={{ fontSize: '20px', fontWeight: 800, color: '#15803d' }}>
+                  ₦{Number(testResult.pricePerLitre).toLocaleString()}/L
+                </div>
+                <div style={{ fontSize: '11px', color: '#4b5563' }}>
+                  {testResult.fuelType} • {testResult.matched ? 'Exact State Match' : 'National Fallback'}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Prices Table */}
+      <div className="rfp-card">
+        <div className="rfp-toolbar">
+          <div className="rfp-filters">
+            <input
+              type="search"
+              aria-label="Search state or city"
+              className="rfp-input"
+              style={{ minWidth: '290px' }}
+              placeholder="Search state or city (e.g. Lagos, Ibadan)..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <select
+              className="rfp-select"
+              value={fuelFilter}
+              onChange={(e) => setFuelFilter(e.target.value as 'ALL' | 'PMS' | 'AGO' | 'DPK')}
+            >
+              <option value="ALL">All Fuel Types</option>
+              <option value="PMS">PMS (Petrol)</option>
+              <option value="AGO">AGO (Diesel)</option>
+              <option value="DPK">DPK (Kerosene)</option>
+            </select>
+          </div>
+          <span style={{ fontSize: '12px', color: '#6b7280', fontWeight: 600 }}>
+            Showing {filteredPrices.length} of {prices.length} benchmarks
+          </span>
+        </div>
+
+        <div className="rfp-table-wrap">
+          <table className="rfp-table">
+            <thead>
+              <tr>
+                <th>State / Region</th>
+                <th>Major Cities</th>
+                <th>Fuel Type</th>
+                <th>Benchmark Price (₦/L)</th>
+                <th>Source</th>
+                <th>Updated By</th>
+                <th>Last Updated</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td colSpan={8} style={{ textAlign: 'center', padding: '32px', color: '#6b7280' }}>
+                    Loading regional fuel benchmarks...
+                  </td>
+                </tr>
+              ) : filteredPrices.length === 0 ? (
+                <tr>
+                  <td colSpan={8} style={{ textAlign: 'center', padding: '32px', color: '#6b7280' }}>
+                    No regional benchmarks match your filter.
+                  </td>
+                </tr>
+              ) : (
+                filteredPrices.map((row) => {
+                  const isEditing = editingId === row.id;
+                  return (
+                    <tr key={row.id}>
+                      <td style={{ fontWeight: 700, color: '#111827' }}>{row.state}</td>
+                      <td style={{ color: '#6b7280' }}>{row.city || '—'}</td>
+                      <td>
+                        <span
+                          className={`rfp-badge ${
+                            row.fuelType === 'PMS'
+                              ? 'rfp-badge-pms'
+                              : row.fuelType === 'AGO'
+                                ? 'rfp-badge-ago'
+                                : 'rfp-badge-dpk'
+                          }`}
+                        >
+                          {row.fuelType}
+                        </span>
+                      </td>
+                      <td>
+                        {isEditing ? (
+                          <input
+                            type="number"
+                            step="1"
+                            className="rfp-price-input"
+                            value={editValue}
+                            onChange={(e) => setEditValue(e.target.value)}
+                            autoFocus
+                          />
+                        ) : (
+                          <strong style={{ fontSize: '14px' }}>
+                            ₦{Number(row.pricePerLitre).toLocaleString()}
+                          </strong>
+                        )}
+                      </td>
+                      <td style={{ color: '#6b7280', fontSize: '12px' }}>{row.source}</td>
+                      <td style={{ color: '#6b7280', fontSize: '12px' }}>{row.updatedBy || 'System'}</td>
+                      <td style={{ color: '#6b7280', fontSize: '12px' }}>
+                        {row.updatedAt ? new Date(row.updatedAt).toLocaleString() : '—'}
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                          {isEditing ? (
+                            <>
+                              <button
+                                className="rfp-btn rfp-btn-save"
+                                disabled={savingId === row.id}
+                                onClick={() => handleSaveInline(row)}
+                              >
+                                <Save size={13} />
+                                <span>{savingId === row.id ? 'Saving...' : 'Save'}</span>
+                              </button>
+                              <button
+                                className="rfp-btn rfp-btn-secondary"
+                                style={{ padding: '6px 10px', fontSize: '12px' }}
+                                onClick={() => setEditingId(null)}
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                className="rfp-btn rfp-btn-secondary"
+                                style={{ padding: '6px 12px', fontSize: '12px' }}
+                                onClick={() => {
+                                  setEditingId(row.id);
+                                  setEditValue(String(Number(row.pricePerLitre)));
+                                }}
+                              >
+                                Edit Price
+                              </button>
+                              {row.state !== 'National Default' && (
+                                <button
+                                  className="rfp-btn rfp-btn-danger"
+                                  title="Delete benchmark"
+                                  onClick={() => handleDelete(row)}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+        </>
+      )}
+
+      {/* Add / Edit Filling Station Brand Modal */}
+      {showBrandModal && (
+        <div className="rfp-modal-backdrop" onClick={() => setShowBrandModal(false)}>
+          <div className="rfp-modal" style={{ maxWidth: '480px' }} onClick={(e) => e.stopPropagation()}>
+            <h3>{editingBrand ? 'Edit Filling Station Brand' : 'Add Filling Station Brand'}</h3>
+            <form onSubmit={handleSaveBrand}>
+              <div className="rfp-form-group">
+                <label>Brand Logo</label>
+                <div className="rfp-logo-upload-box">
+                  <div className={`rfp-logo-thumb ${!brandForm.logoUrl ? 'rfp-logo-placeholder' : ''}`} style={{ width: '58px', height: '58px' }}>
+                    {brandForm.logoUrl ? (
+                      <img src={brandForm.logoUrl} alt="Logo preview" />
+                    ) : (
+                      <span>{(brandForm.name || 'FS').slice(0, 2).toUpperCase()}</span>
+                    )}
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleLogoFileUpload}
+                      style={{ fontSize: '12px', marginBottom: '6px', width: '100%' }}
+                    />
+                    <input
+                      type="text"
+                      className="rfp-input"
+                      style={{ width: '100%', fontSize: '12px', padding: '6px 10px' }}
+                      placeholder="Or paste logo image URL (https://...)"
+                      value={brandForm.logoUrl.startsWith('data:') ? '' : brandForm.logoUrl}
+                      onChange={(e) => setBrandForm({ ...brandForm, logoUrl: e.target.value })}
+                    />
+                  </div>
+                  {brandForm.logoUrl && (
+                    <button
+                      type="button"
+                      className="rfp-btn rfp-btn-danger"
+                      onClick={() => setBrandForm({ ...brandForm, logoUrl: '' })}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                <p style={{ fontSize: '11px', color: '#6b7280', marginTop: '6px', marginBottom: 0 }}>
+                  Automatically updates the logo across every filling station of this brand on the Client Portal.
+                </p>
+              </div>
+
+              <div className="rfp-form-group">
+                <label>Brand Name</label>
+                <input
+                  type="text"
+                  className="rfp-input"
+                  value={brandForm.name}
+                  onChange={(e) => setBrandForm({ ...brandForm, name: e.target.value })}
+                  placeholder="e.g. TotalEnergies, NNPC Retail, Mobil (11Plc)"
+                  required
+                />
+              </div>
+
+              <div className="rfp-form-group">
+                <label>Official Website (optional)</label>
+                <input
+                  type="url"
+                  className="rfp-input"
+                  value={brandForm.website}
+                  onChange={(e) => setBrandForm({ ...brandForm, website: e.target.value })}
+                  placeholder="https://totalenergies.ng"
+                />
+              </div>
+
+              <div className="rfp-form-group">
+                <label>Notes / Description (optional)</label>
+                <input
+                  type="text"
+                  className="rfp-input"
+                  value={brandForm.notes}
+                  onChange={(e) => setBrandForm({ ...brandForm, notes: e.target.value })}
+                  placeholder="e.g. Major national retail network, accepts Onafriq cards"
+                />
+              </div>
+
+              <div className="rfp-form-group">
+                <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={brandForm.isActive}
+                    onChange={(e) => setBrandForm({ ...brandForm, isActive: e.target.checked })}
+                    style={{ width: 'auto' }}
+                  />
+                  <span>Active Brand</span>
+                </label>
+              </div>
+
+              <div className="rfp-modal-actions">
+                <button type="button" className="rfp-btn rfp-btn-secondary" onClick={() => setShowBrandModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="rfp-btn rfp-btn-primary" disabled={savingBrand}>
+                  {savingBrand ? 'Saving...' : 'Save Brand'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add / Upsert Modal */}
+      {showAddModal && (
+        <div className="rfp-modal-backdrop" onClick={() => setShowAddModal(false)}>
+          <div className="rfp-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>Add or Update State Benchmark</h3>
+            <form onSubmit={handleAddSubmit}>
+              <div className="rfp-form-group">
+                <label>State / Region Name</label>
+                <input
+                  type="text"
+                  className="rfp-input"
+                  placeholder="e.g. Oyo, Lagos, FCT Abuja, Borno"
+                  value={newState}
+                  onChange={(e) => setNewState(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="rfp-form-group">
+                <label>Major City / Corridor (optional)</label>
+                <input
+                  type="text"
+                  className="rfp-input"
+                  placeholder="e.g. Ibadan, Ikeja, Port Harcourt"
+                  value={newCity}
+                  onChange={(e) => setNewCity(e.target.value)}
+                />
+              </div>
+              <div className="rfp-form-group">
+                <label>Fuel Type</label>
+                <select
+                  className="rfp-select"
+                  value={newFuelType}
+                  onChange={(e) => setNewFuelType(e.target.value as 'PMS' | 'AGO' | 'DPK')}
+                >
+                  <option value="PMS">PMS (Petrol)</option>
+                  <option value="AGO">AGO (Diesel)</option>
+                  <option value="DPK">DPK (Kerosene)</option>
+                </select>
+              </div>
+              <div className="rfp-form-group">
+                <label>Benchmark Price per Litre (₦)</label>
+                <input
+                  type="number"
+                  step="1"
+                  min="1"
+                  className="rfp-input"
+                  placeholder="e.g. 1385"
+                  value={newPrice}
+                  onChange={(e) => setNewPrice(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="rfp-modal-actions">
+                <button type="button" className="rfp-btn rfp-btn-secondary" onClick={() => setShowAddModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="rfp-btn rfp-btn-primary" disabled={adding}>
+                  {adding ? 'Saving...' : 'Save Benchmark'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* External Feed Sync Modal */}
+      {showFeedModal && (
+        <div className="rfp-modal-backdrop" onClick={() => setShowFeedModal(false)}>
+          <div className="rfp-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>Sync External Nigerian Fuel Feed</h3>
+            <p style={{ fontSize: '12px', color: '#6b7280', marginTop: 0, marginBottom: '16px', lineHeight: 1.5 }}>
+              Connect a commercial Nigerian fuel price API (such as <strong>Fuel Price Watch</strong> or <strong>PetroleumPrice.ng</strong>) to pull live per-state PMS &amp; AGO prices. Leave blank to use the <code>FUEL_PRICE_FEED_URL</code> configured on the server.
+            </p>
+            <form onSubmit={handleSyncExternalFeed}>
+              <div className="rfp-form-group">
+                <label>External API Endpoint URL</label>
+                <input
+                  type="url"
+                  className="rfp-input"
+                  placeholder="https://api.fuelpricewatch.com/v1/prices"
+                  value={feedUrl}
+                  onChange={(e) => setFeedUrl(e.target.value)}
+                />
+              </div>
+              <div className="rfp-form-group">
+                <label>API Key / Bearer Token (optional)</label>
+                <input
+                  type="password"
+                  className="rfp-input"
+                  placeholder="Enter provider API key"
+                  value={feedApiKey}
+                  onChange={(e) => setFeedApiKey(e.target.value)}
+                />
+              </div>
+              <div className="rfp-modal-actions">
+                <button type="button" className="rfp-btn rfp-btn-secondary" onClick={() => setShowFeedModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="rfp-btn rfp-btn-primary" disabled={feedSyncing}>
+                  {feedSyncing ? 'Syncing...' : 'Sync Now'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default RegionalFuelPricesPage;

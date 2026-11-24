@@ -1,0 +1,49 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { FuelLog } from './entities/fuel-log.entity';
+import { FuelService } from './fuel.service';
+import { FuelController } from './fuel.controller';
+import { FleetModule } from '../fleet/fleet.module';
+import { Vehicle } from '../fleet/entities/vehicle.entity';
+import { Transaction } from '../transactions/entities/transaction.entity';
+import { FuelTransaction } from '../transactions/entities/fuel-transaction.entity';
+import { OnafriqCard } from '../onafriq/entities/onafriq-card.entity';
+import { Wallet } from '../wallet/entities/wallet.entity';
+
+import { TelemetryLog } from '../fleet/entities/telemetry-log.entity';
+
+import { FuelConsumptionService } from './fuel-consumption.service';
+import { RegionalFuelPrice } from './entities/regional-fuel-price.entity';
+import { FuelStation } from './entities/fuel-station.entity';
+import { FuelStationBrand } from './entities/fuel-station-brand.entity';
+import { RegionalFuelPriceService } from './regional-fuel-price.service';
+import {
+    AdminRegionalFuelPriceController,
+    ClientRegionalFuelPriceController,
+} from './regional-fuel-price.controller';
+
+@Module({
+    imports: [
+        TypeOrmModule.forFeature([
+            FuelLog,
+            RegionalFuelPrice,
+            FuelStation,
+            FuelStationBrand,
+            Vehicle,
+            Transaction,
+            FuelTransaction,
+            OnafriqCard,
+            Wallet,
+            TelemetryLog,
+        ]),
+        FleetModule,
+    ],
+    controllers: [
+        FuelController,
+        AdminRegionalFuelPriceController,
+        ClientRegionalFuelPriceController,
+    ],
+    providers: [FuelService, FuelConsumptionService, RegionalFuelPriceService],
+    exports: [FuelService, FuelConsumptionService, RegionalFuelPriceService],
+})
+export class FuelModule { }

@@ -1,0 +1,75 @@
+.demo-banner {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  background: linear-gradient(90deg, #ff6b35, #ffa726);
+  color: #ffffff;
+  padding: 8px 0;
+  z-index: 1000;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.demo-banner-content {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 16px;
+}
+
+.demo-banner-content strong {
+  font-weight: 600;
+}
+
+/* Adjust layout when demo banner is present */
+body.demo-mode .dashboard-header {
+  top: 40px;
+}
+
+body.demo-mode .dashboard-content {
+  padding-top: 110px;
+}
+
+body.demo-mode .sidebar {
+  top: 40px;
+  height: calc(100vh - 40px);
+}
+
+body.demo-mode .real-time-monitoring {
+  top: 40px;
+  height: calc(100vh - 40px);
+}
+
+@media (max-width: 768px) {
+  .demo-banner-content {
+    font-size: 12px;
+    padding: 0 12px;
+  }
+  
+  .demo-banner {
+    padding: 6px 0;
+  }
+  
+  body.demo-mode .dashboard-header {
+    top: 32px;
+  }
+  
+  body.demo-mode .dashboard-content {
+    padding-top: 102px;
+  }
+  
+  body.demo-mode .sidebar {
+    top: 32px;
+    height: calc(100vh - 32px);
+  }
+  
+  body.demo-mode .real-time-monitoring {
+    top: 32px;
+    height: calc(100vh - 32px);
+  }
+}

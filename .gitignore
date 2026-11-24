@@ -1,0 +1,31 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+build/
+.next/
+coverage/
+*.tsbuildinfo
+
+# Environment & secrets (NEVER commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+askpass.bat
+
+# Local QA / scratch / dumps / logs
+qa_staging_smoke.py
+*.log
+*.sql
+*.zip
+*.tar.gz
+scratch/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

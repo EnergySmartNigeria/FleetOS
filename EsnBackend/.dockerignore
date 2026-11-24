@@ -1,0 +1,17 @@
+node_modules
+dist
+.git
+.gitignore
+.gitattributes
+.env
+.env.*
+!.env.example
+*.md
+logs
+*.log
+scratch
+archives
+coverage
+.DS_Store
+tsconfig.tsbuildinfo
+/uploads

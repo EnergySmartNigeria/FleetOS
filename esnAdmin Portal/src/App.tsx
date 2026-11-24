@@ -1,0 +1,37 @@
+import React, { useEffect } from 'react';
+import { Provider } from 'react-redux';
+import { PersistGate } from 'redux-persist/integration/react';
+import { store, persistor } from './store';
+import AppRouter from './routes/AppRouter';
+import ErrorBoundary from './components/ErrorBoundary';
+import { useAuth } from './hooks/useAuth';
+import './App.css';
+
+// App content component that uses Redux
+const AppContent: React.FC = () => {
+  const { checkAuth } = useAuth();
+
+  // Check authentication status on app start
+  useEffect(() => {
+    checkAuth();
+  }, [checkAuth]);
+
+  return (
+    <ErrorBoundary>
+      <AppRouter />
+    </ErrorBoundary>
+  );
+};
+
+// Main App component with Redux Provider
+function App() {
+  return (
+    <Provider store={store}>
+      <PersistGate loading={null} persistor={persistor}>
+        <AppContent />
+      </PersistGate>
+    </Provider>
+  );
+}
+
+export default App;
