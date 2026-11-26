@@ -61,6 +61,7 @@ export interface AdminProfile {
   phoneNumber: string;
   isActive: boolean;
   companyId: string;
+  region?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -75,6 +76,7 @@ export interface AdminUserRecord {
   lastName: string;
   phoneNumber: string;
   companyId: string;
+  region?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -87,6 +89,7 @@ export interface CreateAdminUserRequest {
   firstName: string;
   lastName: string;
   phoneNumber?: string;
+  region?: string;
 }
 
 export interface UpdateAdminUserRequest {
@@ -97,6 +100,7 @@ export interface UpdateAdminUserRequest {
   firstName?: string;
   lastName?: string;
   phoneNumber?: string;
+  region?: string;
 }
 
 export interface AdminCardRecord {
@@ -109,6 +113,7 @@ export interface AdminCardRecord {
   activatedAt: string | null;
   vehicleId: string | null;
   companyId: string;
+  region?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -125,6 +130,7 @@ export interface AdminVehicleRecord {
   cameraImei?: string;
   contractId?: string;
   department?: string;
+  region?: string;
   assignedDriver?: string;
   tankCapacity?: number;
   baseOdometer?: number;
@@ -168,6 +174,7 @@ export interface CreateAdminVehicleRequest {
   cameraImei?: string;
   contractId?: string;
   department?: string;
+  region?: string;
   assignedDriver?: string;
   tankCapacity?: number;
   baseOdometer?: number;
@@ -348,6 +355,7 @@ export interface CreateAdminCompanyRequest {
   contactPhone?: string;
   password?: string;
   lowBalanceThreshold?: number;
+  regions?: string[];
   maintenanceMode?: 'esn_partner' | 'in_house' | 'custom';
   preferredMaintenanceVendorId?: string;
   preferredMaintenancePartnerName?: string;
@@ -423,6 +431,7 @@ export interface UpdateAdminCompanyRequest {
   contactPhone?: string;
   isActive?: boolean;
   lowBalanceThreshold?: number;
+  regions?: string[];
   maintenanceMode?: 'esn_partner' | 'in_house' | 'custom';
   preferredMaintenanceVendorId?: string;
   preferredMaintenancePartnerName?: string;
@@ -1411,6 +1420,70 @@ class ApiService {
       method: 'GET',
       url: 'admin/api-monitor/qa-latest',
     });
+  }
+
+  // ── Admin Fraud Oversight, KYB & 2FA ────────────────────────────────────────
+  async getAdminFraudOverview<T = any>(params?: Record<string, any>): Promise<T> {
+    return this.request<T>({ method: 'GET', url: 'admin/fraud/overview', params });
+  }
+
+  async updateAdminFraudAlert<T = any>(companyId: string, alertId: string, status: string, resolutionNotes?: string): Promise<T> {
+    return this.request<T>({
+      method: 'PATCH',
+      url: `admin/fraud/alerts/${companyId}/${alertId}`,
+      data: { status, resolutionNotes },
+    });
+  }
+
+  async upsertGlobalStationWatchlist<T = any>(data: { merchantName: string; status: string; reason?: string }): Promise<T> {
+    return this.request<T>({ method: 'POST', url: 'admin/fraud/stations/watchlist', data });
+  }
+
+  async removeGlobalStationWatchlist<T = any>(id: string): Promise<T> {
+    return this.request<T>({ method: 'DELETE', url: `admin/fraud/stations/watchlist/${id}` });
+  }
+
+  async reviewAdminApproval<T = any>(id: string, decision: 'APPROVED' | 'REJECTED', reviewNotes?: string): Promise<T> {
+    return this.request<T>({ method: 'PATCH', url: `admin/fraud/approvals/${id}`, data: { decision, reviewNotes } });
+  }
+
+  async updateCompanyKyb<T = any>(companyId: string, status: string, notes?: string): Promise<T> {
+    return this.request<T>({ method: 'PATCH', url: `admin/fraud/kyb/${companyId}`, data: { status, notes } });
+  }
+
+  async getAdmin2FA<T = any>(): Promise<T> {
+    return this.request<T>({ method: 'GET', url: 'admin/fraud/security/2fa' });
+  }
+
+  async toggleAdmin2FA<T = any>(enabled: boolean): Promise<T> {
+    return this.request<T>({ method: 'POST', url: 'admin/fraud/security/2fa/toggle', data: { enabled, channel: 'EMAIL' } });
+  }
+
+  async completeClientOnboarding<T = any>(data: Record<string, any>): Promise<T> {
+    return this.request<T>({ method: 'POST', url: 'admin/onboarding/complete', data });
+  }
+
+  async createOnboardingInvite<T = any>(data: { clientName: string; plan?: 'FLEETOS' | 'FLEETOS_LITE'; expiresInDays?: number }): Promise<T> {
+    return this.request<T>({ method: 'POST', url: 'admin/onboarding/invites', data });
+  }
+
+  async listOnboardingInvites<T = any[]>(): Promise<T> {
+    return this.request<T>({ method: 'GET', url: 'admin/onboarding/invites' });
+  }
+
+  async revokeOnboardingInvite<T = any>(id: string): Promise<T> {
+    return this.request<T>({ method: 'DELETE', url: `admin/onboarding/invites/${id}` });
+  }
+
+  async provisionVendorPortalAccount<T = any>(
+    vendorId: string,
+    data: { email: string; password: string; contactName?: string; branchCity?: string },
+  ): Promise<T> {
+    return this.request<T>({ method: 'POST', url: `admin/maintenance-vendors/${vendorId}/portal-account`, data });
+  }
+
+  async listVendorPortalAccounts<T = any[]>(vendorId: string): Promise<T> {
+    return this.request<T>({ method: 'GET', url: `admin/maintenance-vendors/${vendorId}/portal-accounts` });
   }
 }
 

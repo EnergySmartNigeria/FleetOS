@@ -25,6 +25,8 @@ import { SafetyIncident } from './entities/safety-incident.entity';
 import { Trip } from '../trips/entities/trip.entity';
 import { TelemetryArchiveService } from './telemetry-archive.service';
 import { MaintenanceVendorsService, DispatchWorkOrderDto } from './maintenance-vendors.service';
+import { VendorPortalService } from './vendor-portal.service';
+import { MaintenanceAlertsService } from './maintenance-alerts.service';
 
 
 @ApiTags('Fleet Management')
@@ -37,6 +39,8 @@ export class FleetController {
         private readonly fleetService: FleetService,
         private readonly telemetryArchiveService: TelemetryArchiveService,
         private readonly maintenanceVendorsService: MaintenanceVendorsService,
+        private readonly vendorPortalService: VendorPortalService,
+        private readonly maintenanceAlertsService: MaintenanceAlertsService,
     ) { }
 
     @Get('telemetry/archive-test')
@@ -99,15 +103,31 @@ export class FleetController {
     @Get('drivers')
     @ApiOperation({ summary: 'Get all drivers for the company' })
     @ApiResponse({ status: 200, description: 'Return all drivers', type: [Driver] })
-    async getDrivers(@CurrentUser() user: any): Promise<Driver[]> {
-        return this.fleetService.findAllDrivers(user.companyId);
+    async getDrivers(@CurrentUser() user: any, @Query('region') regionQuery?: string): Promise<Driver[]> {
+        const list = await this.fleetService.findAllDrivers(user.companyId);
+        const effectiveRegion = user.region || (regionQuery && regionQuery !== 'ALL' ? regionQuery : null);
+        if (effectiveRegion && Array.isArray(list)) {
+            const target = effectiveRegion.toLowerCase();
+            return list.filter((d: any) => {
+                if (String(d.region || '').toLowerCase() === target) return true;
+                if (Array.isArray(d.vehicles) && d.vehicles.some((v: any) => String(v.region || '').toLowerCase() === target)) {
+                    return true;
+                }
+                return false;
+            });
+        }
+        return list;
     }
 
     @Post('drivers')
     @ApiOperation({ summary: 'Create a new driver' })
     @ApiResponse({ status: 201, description: 'Driver created successfully', type: Driver })
     async addDriver(@CurrentUser() user: any, @Body() createDto: CreateDriverDto): Promise<Driver> {
-        return this.fleetService.createDriver(createDto, user.companyId);
+        const scopedDto: CreateDriverDto = {
+            ...createDto,
+            region: user.region || createDto.region,
+        };
+        return this.fleetService.createDriver(scopedDto, user.companyId);
     }
 
     @Put('drivers/:id')
@@ -193,16 +213,26 @@ export class FleetController {
         },
     })
     @ApiResponse({ status: 401, description: 'Unauthorized' })
-    async getFleetSummary(@CurrentUser() user: any) {
-        return this.fleetService.getCompanyFleetSummary(user.companyId);
+    async getFleetSummary(@CurrentUser() user: any, @Query('region') regionQuery?: string) {
+        const list = await this.fleetService.getCompanyFleetSummary(user.companyId);
+        const effectiveRegion = user.region || (regionQuery && regionQuery !== 'ALL' ? regionQuery : null);
+        if (effectiveRegion && Array.isArray(list)) {
+            return list.filter((v: any) => String(v.region || '').toLowerCase() === effectiveRegion.toLowerCase());
+        }
+        return list;
     }
 
     @Get()
     @ApiOperation({ summary: 'Get all vehicles in fleet' })
     @ApiResponse({ status: 200, description: 'Return all vehicles for the current user', type: [Vehicle] })
     @ApiResponse({ status: 401, description: 'Unauthorized' })
-    async getVehicles(@CurrentUser() user: any) {
-        return this.fleetService.findAll(user.id, user.companyId);
+    async getVehicles(@CurrentUser() user: any, @Query('region') regionQuery?: string) {
+        const list = await this.fleetService.findAll(user.id, user.companyId);
+        const effectiveRegion = user.region || (regionQuery && regionQuery !== 'ALL' ? regionQuery : null);
+        if (effectiveRegion && Array.isArray(list)) {
+            return list.filter((v: any) => String(v.region || '').toLowerCase() === effectiveRegion.toLowerCase());
+        }
+        return list;
     }
     
     // ==========================================================
@@ -234,6 +264,39 @@ export class FleetController {
     })
     async getMaintenanceOverview(@CurrentUser() user: any) {
         return this.fleetService.getFleetMaintenanceOverview(user.companyId);
+    }
+
+    @Post('maintenance/check-alerts')
+    @ApiOperation({ summary: 'Trigger or preview Maintenance Due SMS & Email alerts for fleet managers and stakeholders' })
+    async triggerMaintenanceDueAlerts(
+        @CurrentUser() user: any,
+        @Body() body?: { force?: boolean; dryRun?: boolean },
+    ) {
+        return this.maintenanceAlertsService.scanAndNotifyCompany(
+            user.companyId,
+            Boolean(body?.force),
+            Boolean(body?.dryRun),
+        );
+    }
+
+    @Post('work-orders/:id/quote-decision')
+    @ApiOperation({ summary: 'Client approves or requests revision on a vendor itemized maintenance quote' })
+    async decideWorkOrderQuote(
+        @CurrentUser() user: any,
+        @Param('id') id: string,
+        @Body() body: { decision: 'APPROVE' | 'REQUEST_REVISION'; note?: string; settlementMode?: 'DIRECT_CLIENT' | 'ESN_MANAGED' },
+    ) {
+        return this.vendorPortalService.clientQuoteDecision(user.companyId, id, body, user.email);
+    }
+
+    @Post('work-orders/:id/mark-paid')
+    @ApiOperation({ summary: 'Client marks a completed direct-settlement work order as PAID' })
+    async markWorkOrderPaid(
+        @CurrentUser() user: any,
+        @Param('id') id: string,
+        @Body() body: { paymentReference: string },
+    ) {
+        return this.vendorPortalService.markWorkOrderPaid(id, body, user.companyId);
     }
 
     // ==========================================================

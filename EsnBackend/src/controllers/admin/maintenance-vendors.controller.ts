@@ -23,6 +23,7 @@ import {
   MaintenanceVendorsService,
   CreateMaintenanceVendorDto,
 } from '../../fleet/maintenance-vendors.service';
+import { VendorPortalService } from '../../fleet/vendor-portal.service';
 
 @ApiTags('Admin Maintenance Vendors')
 @ApiBearerAuth()
@@ -30,7 +31,10 @@ import {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.ADMIN)
 export class AdminMaintenanceVendorsController {
-  constructor(private readonly vendorsService: MaintenanceVendorsService) {}
+  constructor(
+    private readonly vendorsService: MaintenanceVendorsService,
+    private readonly vendorPortalService: VendorPortalService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'List all ESN-onboarded maintenance vendors' })
@@ -75,5 +79,29 @@ export class AdminMaintenanceVendorsController {
   uploadLogo(@Param('id') id: string, @UploadedFile() file: any) {
     if (!file) throw new BadRequestException('No file uploaded. Use field name "logo".');
     return this.vendorsService.uploadLogo(id, file);
+  }
+
+  @Post(':id/portal-account')
+  @ApiOperation({ summary: 'Provision or reset a Maintenance Vendor Portal login' })
+  provisionPortalAccount(
+    @Param('id') id: string,
+    @Body() body: { email: string; password: string; contactName?: string; branchCity?: string },
+  ) {
+    return this.vendorPortalService.provisionVendorAccount(id, body);
+  }
+
+  @Get(':id/portal-accounts')
+  @ApiOperation({ summary: 'List Vendor Portal logins for a maintenance vendor' })
+  listPortalAccounts(@Param('id') id: string) {
+    return this.vendorPortalService.listVendorAccounts(id);
+  }
+
+  @Post('work-orders/:workOrderId/settle')
+  @ApiOperation({ summary: 'ESN Admin marks an ESN-managed maintenance work order as PAID' })
+  settleWorkOrder(
+    @Param('workOrderId') workOrderId: string,
+    @Body() body: { paymentReference: string },
+  ) {
+    return this.vendorPortalService.markWorkOrderPaid(workOrderId, body);
   }
 }

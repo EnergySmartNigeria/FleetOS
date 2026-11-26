@@ -41,8 +41,18 @@ import { CardLoadBatch } from './entities/card-load-batch.entity';
 import { CardLoadService } from './card-load.service';
 import { CardLoadController } from './card-load.controller';
 import { DriverMessage } from './entities/driver-message.entity';
+import { FraudAlert } from './entities/fraud-alert.entity';
+import { FraudController } from './fraud.controller';
+import { FraudGovernanceService } from './fraud-governance.service';
 import { DriverCameraService } from './driver-camera.service';
 import { DriverCameraController } from './driver-camera.controller';
+import { VehicleDocument } from './entities/vehicle-document.entity';
+import { ComplianceService } from './compliance.service';
+import { ComplianceController } from './compliance.controller';
+import { VendorPortalService } from './vendor-portal.service';
+import { VendorPortalController } from './vendor-portal.controller';
+import { MaintenanceAlertsService } from './maintenance-alerts.service';
+import { User } from '../users/entities/user.entity';
 import { WalletModule } from '../wallet/wallet.module';
 
 @Module({
@@ -64,7 +74,10 @@ import { WalletModule } from '../wallet/wallet.module';
             SecurityAuditLog,
             CardLoadBatch,
             DriverMessage,
+            FraudAlert,
+            VehicleDocument,
             Company,
+            User,
         ]),
         UsersModule,
         EmailModule,
@@ -73,8 +86,8 @@ import { WalletModule } from '../wallet/wallet.module';
         forwardRef(() => WalletModule),
         HttpModule,
     ],
-    controllers: [FleetController, GeofenceController, FleetIncidentsController, JimiWebhookController, PublicVendorJobsController, SecurityController, CardLoadController, DriverCameraController],
-    providers: [FleetService, JimiSyncService, GeofenceService, FuelFraudService, FuelConsumptionService, TelemetryArchiveService, GeocodingService, MaintenanceVendorsService, SecurityService, CardLoadService, DriverCameraService],
-    exports: [FleetService, JimiSyncService, GeofenceService, FuelFraudService, FuelConsumptionService, TelemetryArchiveService, GeocodingService, MaintenanceVendorsService, SecurityService, CardLoadService, DriverCameraService],
+    controllers: [FleetController, GeofenceController, FleetIncidentsController, JimiWebhookController, PublicVendorJobsController, SecurityController, CardLoadController, DriverCameraController, FraudController, ComplianceController, VendorPortalController],
+    providers: [FleetService, JimiSyncService, GeofenceService, FuelFraudService, FraudGovernanceService, FuelConsumptionService, TelemetryArchiveService, GeocodingService, MaintenanceVendorsService, SecurityService, CardLoadService, DriverCameraService, ComplianceService, VendorPortalService, MaintenanceAlertsService],
+    exports: [FleetService, JimiSyncService, GeofenceService, FuelFraudService, FraudGovernanceService, FuelConsumptionService, TelemetryArchiveService, GeocodingService, MaintenanceVendorsService, SecurityService, CardLoadService, DriverCameraService, ComplianceService, VendorPortalService, MaintenanceAlertsService],
 })
 export class FleetModule { }

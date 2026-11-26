@@ -22,6 +22,7 @@ import {
   type WorkOrder,
   type DispatchWorkOrderResponse,
 } from '@/services/vehicleService';
+import api from '@/services/api';
 
 const VehicleMaintenancePage: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -36,6 +37,53 @@ const VehicleMaintenancePage: React.FC = () => {
   const [selectedWorkOrderForUpdate, setSelectedWorkOrderForUpdate] = useState<WorkOrder | null>(null);
   const [selectedWorkOrderForDetails, setSelectedWorkOrderForDetails] = useState<WorkOrder | null>(null);
   const [showCompletedOrders, setShowCompletedOrders] = useState(false);
+  const [sendingDueAlerts, setSendingDueAlerts] = useState(false);
+  const [dueAlertNotice, setDueAlertNotice] = useState<string | null>(null);
+  const [quoteBusyId, setQuoteBusyId] = useState<string | null>(null);
+
+  const handleSendMaintenanceDueAlerts = async () => {
+    setSendingDueAlerts(true);
+    setDueAlertNotice(null);
+    try {
+      const res = await api.post('/client/vehicles/maintenance/check-alerts', { force: true });
+      const d = res.data || {};
+      setDueAlertNotice(
+        `Scanned fleet: ${d.vehiclesDue ?? 0} vehicle(s) due/overdue • ${d.emailsSent ?? 0} email(s) & ${d.smsSent ?? 0} SMS sent to fleet managers & stakeholders.`,
+      );
+    } catch (err: any) {
+      setDueAlertNotice(err?.response?.data?.message || 'Could not dispatch maintenance due alerts.');
+    } finally {
+      setSendingDueAlerts(false);
+    }
+  };
+
+  const handleQuoteDecision = async (
+    workOrderId: string,
+    decision: 'APPROVE' | 'REQUEST_REVISION',
+    settlementMode: 'DIRECT_CLIENT' | 'ESN_MANAGED' = 'DIRECT_CLIENT',
+  ) => {
+    let note: string | undefined;
+    if (decision === 'REQUEST_REVISION') {
+      const entered = window.prompt('Enter revision note for the workshop:');
+      if (!entered) return;
+      note = entered;
+    }
+    setQuoteBusyId(workOrderId);
+    try {
+      await api.post(`/client/vehicles/work-orders/${workOrderId}/quote-decision`, {
+        decision,
+        settlementMode,
+        ...(note ? { note } : {}),
+      });
+      dispatch(fetchWorkOrders());
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to update quote decision.');
+    } finally {
+      setQuoteBusyId(null);
+    }
+  };
+
+  const pendingVendorQuotes = (realWorkOrders || []).filter((wo: any) => wo?.quoteStatus === 'PENDING_APPROVAL');
 
   // Scheduling Form State
   const [scheduleVehicleId, setScheduleVehicleId] = useState('');
@@ -455,6 +503,86 @@ const VehicleMaintenancePage: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {/* Maintenance Due SMS & Email Alert Bar + Pending Vendor Quotes */}
+          <div className="bg-white border border-gray-200 rounded-lg p-4 mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <div className="text-sm font-semibold text-gray-900">Automated Maintenance Due Alerts (SMS &amp; Email)</div>
+              <div className="text-xs text-gray-500">
+                Fleet managers, regional managers &amp; stakeholders receive automatic daily 8:00 AM SMS &amp; email alerts when vehicles are due or overdue for service.
+              </div>
+              {dueAlertNotice && (
+                <div className="mt-1.5 text-xs font-medium text-emerald-700">{dueAlertNotice}</div>
+              )}
+            </div>
+            <button
+              type="button"
+              disabled={sendingDueAlerts}
+              onClick={handleSendMaintenanceDueAlerts}
+              className="px-4 py-2 rounded-lg bg-orange-600 text-white text-xs font-semibold hover:bg-orange-700 disabled:opacity-60 shrink-0"
+            >
+              {sendingDueAlerts ? 'Checking & Sending...' : 'Send Due Alerts Now (SMS & Email)'}
+            </button>
+          </div>
+
+          {pendingVendorQuotes.length > 0 && (
+            <div className="bg-white border border-amber-200 rounded-lg p-5 mb-6 space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-gray-900">
+                  Vendor Maintenance Quotes Awaiting Your Approval ({pendingVendorQuotes.length})
+                </h2>
+              </div>
+              {pendingVendorQuotes.map((wo: any) => (
+                <div key={wo.id} className="p-4 rounded-lg bg-amber-50/50 border border-amber-200 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="text-sm font-bold text-gray-900">
+                      {wo.vehicle?.plateNumber || 'Vehicle'} — {wo.title}
+                    </div>
+                    <div className="text-xs text-gray-600">
+                      Workshop: <strong>{wo.serviceCenter || wo.vendorEmail || 'Partner Workshop'}</strong> • Quoted Total:{' '}
+                      <strong className="text-orange-700">₦{Number(wo.vendorQuotedCost || 0).toLocaleString()}</strong> • Settlement:{' '}
+                      <strong>{wo.settlementMode === 'ESN_MANAGED' ? 'ESN Managed' : 'Direct Client'}</strong>
+                    </div>
+                    {Array.isArray(wo.quoteItems) && wo.quoteItems.length > 0 && (
+                      <div className="text-xs text-gray-500">
+                        {wo.quoteItems.map((it: any, idx: number) => (
+                          <span key={idx} className="mr-3">
+                            • {it.description} ({it.category}, ×{it.qty}: ₦{Number(it.qty * it.unitPrice).toLocaleString()})
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={quoteBusyId === wo.id}
+                      onClick={() => handleQuoteDecision(wo.id, 'APPROVE', 'DIRECT_CLIENT')}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+                    >
+                      Approve (Direct Pay)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={quoteBusyId === wo.id}
+                      onClick={() => handleQuoteDecision(wo.id, 'APPROVE', 'ESN_MANAGED')}
+                      className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700"
+                    >
+                      Approve (ESN Managed)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={quoteBusyId === wo.id}
+                      onClick={() => handleQuoteDecision(wo.id, 'REQUEST_REVISION')}
+                      className="px-3 py-1.5 rounded-lg border border-red-200 bg-white text-red-600 text-xs font-semibold hover:bg-red-50"
+                    >
+                      Request Revision
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Tabs */}
           <div className="bg-white border border-gray-200 rounded-lg mb-6">

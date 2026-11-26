@@ -113,6 +113,43 @@ export class WorkOrder {
     @Column({ type: 'timestamp', nullable: true })
     vendorRespondedAt: Date | null;
 
+    // ── Vendor Portal, Itemized Quotes, Photos & Hybrid Settlement ───────────
+    @Column({ type: 'uuid', nullable: true })
+    vendorId: string | null;
+
+    @Column({ type: 'jsonb', nullable: true })
+    quoteItems: Array<{ description: string; category: 'PARTS' | 'LABOR'; qty: number; unitPrice: number }> | null;
+
+    @Column({ type: 'varchar', length: 32, nullable: true })
+    quoteStatus: string | null;
+
+    @Column({ type: 'varchar', length: 160, nullable: true })
+    quoteApprovedBy: string | null;
+
+    @Column({ type: 'timestamp', nullable: true })
+    quoteApprovedAt: Date | null;
+
+    @Column({ type: 'text', nullable: true })
+    quoteRevisionNote: string | null;
+
+    @Column({ type: 'jsonb', nullable: true })
+    photos: Array<{ url: string; label: string; stage: 'CHECK_IN' | 'DIAGNOSTIC' | 'COMPLETED'; uploadedAt: string }> | null;
+
+    @Column({ type: 'varchar', length: 500, nullable: true })
+    invoiceFileUrl: string | null;
+
+    @Column({ type: 'varchar', length: 32, default: 'DIRECT_CLIENT' })
+    settlementMode: string;
+
+    @Column({ type: 'varchar', length: 32, default: 'UNPAID' })
+    paymentStatus: string;
+
+    @Column({ type: 'varchar', length: 120, nullable: true })
+    paymentReference: string | null;
+
+    @Column({ type: 'timestamp', nullable: true })
+    paidAt: Date | null;
+
     @ApiProperty()
     @CreateDateColumn()
     createdAt: Date;

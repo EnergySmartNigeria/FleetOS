@@ -25,9 +25,13 @@ import IntegrationsPage from '@/pages/IntegrationsPage';
 import SettingsPage from '@/pages/SettingsPage';
 import CommandCenterPage from '@/pages/CommandCenterPage';
 import DriverIntelligencePage from '@/pages/DriverIntelligencePage';
+import DriverProfilesPage from '@/pages/DriverProfilesPage';
+import ComplianceDocumentsPage from '@/pages/ComplianceDocumentsPage';
 import GeofencesSecurityPage from '@/pages/GeofencesSecurityPage';
+import FraudCenterPage from '@/pages/FraudCenterPage';
 import DriverCameraPage from '@/pages/DriverCameraPage';
 import VendorJobCardPage from '@/pages/VendorJobCardPage';
+import VendorPortalPage from '@/pages/VendorPortalPage';
 
 // Protected Route Component
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -277,6 +281,33 @@ const AppRoutes: React.FC = () => {
       />
 
       <Route
+        path="/fraud-center"
+        element={
+          <ProtectedRoute>
+            <FraudCenterPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/drivers"
+        element={
+          <ProtectedRoute>
+            <DriverProfilesPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/compliance"
+        element={
+          <ProtectedRoute>
+            <ComplianceDocumentsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path="/integrations"
         element={
           <ProtectedRoute>
@@ -310,6 +341,8 @@ const AppRoutes: React.FC = () => {
 
       {/* Public Magic-Link Vendor Job Card */}
       <Route path="/vendor-job/:token" element={<VendorJobCardPage />} />
+      <Route path="/vendor/login" element={<VendorPortalPage />} />
+      <Route path="/vendor" element={<VendorPortalPage />} />
 
       {/* Home page redirect */}
       <Route path="/" element={<HomePage />} />

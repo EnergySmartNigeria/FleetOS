@@ -15,6 +15,7 @@ import {
   Building2,
   X,
   RefreshCw,
+  KeyRound,
 } from 'lucide-react';
 import { apiService, type AdminMaintenanceVendorRecord } from '../../services/api';
 import './MaintenanceVendorsPage.css';
@@ -86,6 +87,53 @@ const MaintenanceVendorsPage: React.FC = () => {
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const [failedLogos, setFailedLogos] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState<string | null>(null);
+  const [portalVendor, setPortalVendor] = useState<AdminMaintenanceVendorRecord | null>(null);
+  const [portalAccounts, setPortalAccounts] = useState<any[]>([]);
+  const [portalForm, setPortalForm] = useState({ email: '', password: '', contactName: '', branchCity: '' });
+  const [portalSaving, setPortalSaving] = useState(false);
+
+  const openPortalModal = async (vendor: AdminMaintenanceVendorRecord) => {
+    setPortalVendor(vendor);
+    setPortalForm({
+      email: vendor.email || '',
+      password: '',
+      contactName: vendor.contactPerson || vendor.name,
+      branchCity: vendor.city || 'Lagos',
+    });
+    try {
+      const list = await apiService.listVendorPortalAccounts(vendor.id);
+      setPortalAccounts(Array.isArray(list) ? list : []);
+    } catch {
+      setPortalAccounts([]);
+    }
+  };
+
+  const handleSavePortalAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!portalVendor) return;
+    if (!portalForm.email.trim() || portalForm.password.length < 8) {
+      alert('Valid email and password (min 8 chars) are required.');
+      return;
+    }
+    setPortalSaving(true);
+    try {
+      await apiService.provisionVendorPortalAccount(portalVendor.id, {
+        email: portalForm.email.trim(),
+        password: portalForm.password,
+        contactName: portalForm.contactName.trim() || undefined,
+        branchCity: portalForm.branchCity.trim() || undefined,
+      });
+      const list = await apiService.listVendorPortalAccounts(portalVendor.id);
+      setPortalAccounts(Array.isArray(list) ? list : []);
+      setPortalForm((prev) => ({ ...prev, password: '' }));
+      setToast(`Vendor Portal login saved for ${portalVendor.name}`);
+      setTimeout(() => setToast(null), 3500);
+    } catch (err: any) {
+      alert(err?.message || 'Could not provision vendor portal login.');
+    } finally {
+      setPortalSaving(false);
+    }
+  };
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const uploadTargetIdRef = useRef<string | null>(null);
@@ -451,6 +499,14 @@ const MaintenanceVendorsPage: React.FC = () => {
                   <button
                     type="button"
                     className="mv-card-btn"
+                    onClick={() => openPortalModal(vendor)}
+                  >
+                    <KeyRound size={13} />
+                    Portal Login
+                  </button>
+                  <button
+                    type="button"
+                    className="mv-card-btn"
                     onClick={() => triggerLogoUpload(vendor.id)}
                     disabled={uploadingId === vendor.id}
                   >
@@ -473,6 +529,84 @@ const MaintenanceVendorsPage: React.FC = () => {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* Vendor Portal Login Provisioning Modal */}
+      {portalVendor && (
+        <div className="mv-modal-backdrop" onClick={() => setPortalVendor(null)}>
+          <div className="mv-modal" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
+            <div className="mv-modal-header">
+              <h2>Vendor Portal Login — {portalVendor.name}</h2>
+              <button type="button" className="mv-modal-close" onClick={() => setPortalVendor(null)}>
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleSavePortalAccount} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <p style={{ margin: 0, fontSize: 12.5, color: '#6b7280' }}>
+                Workshops sign in at <strong>/vendor/login</strong> on the Client Portal to view all assigned jobs, submit itemized quotes, upload before/after photos, and track payouts.
+              </p>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Login Email *</label>
+                <input
+                  type="email"
+                  required
+                  value={portalForm.email}
+                  onChange={(e) => setPortalForm({ ...portalForm, email: e.target.value })}
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #d1d5db', fontSize: 13 }}
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Password (min 8 chars) *</label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={portalForm.password}
+                  onChange={(e) => setPortalForm({ ...portalForm, password: e.target.value })}
+                  placeholder="Create or reset password"
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #d1d5db', fontSize: 13 }}
+                />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Service Advisor Name</label>
+                  <input
+                    type="text"
+                    value={portalForm.contactName}
+                    onChange={(e) => setPortalForm({ ...portalForm, contactName: e.target.value })}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #d1d5db', fontSize: 13 }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Branch / City</label>
+                  <input
+                    type="text"
+                    value={portalForm.branchCity}
+                    onChange={(e) => setPortalForm({ ...portalForm, branchCity: e.target.value })}
+                    style={{ width: '100%', padding: '9px 12px', borderRadius: 8, border: '1px solid #d1d5db', fontSize: 13 }}
+                  />
+                </div>
+              </div>
+              {portalAccounts.length > 0 && (
+                <div style={{ padding: 12, borderRadius: 10, background: '#f9fafb', border: '1px solid #e5e7eb' }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: '#374151', marginBottom: 6 }}>Active Portal Logins ({portalAccounts.length})</div>
+                  {portalAccounts.map((acc) => (
+                    <div key={acc.id} style={{ fontSize: 12, color: '#4b5563', display: 'flex', justifyContent: 'space-between', padding: '3px 0' }}>
+                      <span>{acc.email} ({acc.branchCity || 'HQ'})</span>
+                      <span style={{ color: '#059669', fontWeight: 600 }}>{acc.isActive ? 'Active' : 'Disabled'}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, paddingTop: 6 }}>
+                <button type="button" className="mv-btn-secondary" onClick={() => setPortalVendor(null)}>Close</button>
+                <button type="submit" className="mv-btn-primary" disabled={portalSaving}>
+                  {portalSaving ? 'Saving...' : 'Save Portal Login'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
