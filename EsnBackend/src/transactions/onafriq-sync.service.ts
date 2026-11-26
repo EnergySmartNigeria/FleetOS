@@ -70,20 +70,54 @@ export class OnafriqSyncService {
         return `${d}-${m}-${y}`;
     }
 
+    private isValidNumericAccountId(accountId?: string | null): boolean {
+        return typeof accountId === 'string' && /^\d+$/.test(accountId.trim());
+    }
+
     /**
      * Syncs transactions for all cards sequentially with a delay to respect rate limits (6 req/min).
      */
     async syncAllCards() {
-        const cards = await this.cardRepository.find({
+        const allCards = await this.cardRepository.find({
             where: { onafriqAccountId: Not(IsNull()) },
         });
 
-        if (!cards || cards.length === 0) {
+        if (!allCards || allCards.length === 0) {
             this.logger.log('No cards found for synchronization.');
             return;
         }
 
-        this.logger.log(`Found ${cards.length} cards to sync. Processing sequentially with delays...`);
+        const cards: OnafriqCard[] = [];
+        const invalidCards: OnafriqCard[] = [];
+        for (const c of allCards) {
+            if (this.isValidNumericAccountId(c.onafriqAccountId)) {
+                cards.push(c);
+            } else {
+                invalidCards.push(c);
+            }
+        }
+
+        if (invalidCards.length > 0) {
+            this.logger.warn(
+                `Skipping ${invalidCards.length} card(s) with non-numeric onafriqAccountId: ${invalidCards
+                    .slice(0, 10)
+                    .map((c) => c.onafriqAccountId)
+                    .join(', ')}`,
+            );
+            for (const bad of invalidCards) {
+                const skipMsg = 'SKIPPED: Invalid non-numeric AccountId';
+                if (bad.lastSyncStatus !== skipMsg) {
+                    await this.cardRepository.update(bad.id, { lastSyncStatus: skipMsg }).catch(() => {});
+                }
+            }
+        }
+
+        if (cards.length === 0) {
+            this.logger.log('No valid numeric cards found for synchronization.');
+            return;
+        }
+
+        this.logger.log(`Found ${cards.length} valid cards to sync. Processing sequentially with delays...`);
 
         for (let i = 0; i < cards.length; i++) {
             const card = cards[i];
@@ -104,7 +138,10 @@ export class OnafriqSyncService {
      * Syncs transactions for a specific card
      */
     async syncCardTransactions(card: OnafriqCard) {
-        if (!card.onafriqAccountId) return;
+        if (!this.isValidNumericAccountId(card.onafriqAccountId)) {
+            this.logger.warn(`Skipping sync for card ${card.cardReference}: invalid non-numeric onafriqAccountId "${card.onafriqAccountId}"`);
+            return;
+        }
 
         try {
             // Onafriq requires StartDate and EndDate in DD-MMM-YYYY format

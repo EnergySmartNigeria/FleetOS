@@ -442,6 +442,10 @@ export class OnafriqService implements OnModuleInit {
    */
   async getTransactionHistory(id: string, query: TransactionHistoryQueryDto): Promise<TransactionHistoryResponse> {
     const accountId = await this.resolveOnafriqAccountId(id);
+    if (!accountId || !/^\d+$/.test(String(accountId).trim())) {
+      this.logger.warn(`Skipping getTransactionHistory: invalid non-numeric Onafriq AccountId "${accountId}" (input: "${id}")`);
+      return { transactionActivities: [] } as any;
+    }
     const fetch = async (isGlobal = false) => {
       this.logger.log(`Retrieving transaction history for account: ${accountId} (Global: ${isGlobal})`);
       const headers = await this.getHeaders(isGlobal);
