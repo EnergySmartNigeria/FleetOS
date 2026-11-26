@@ -60,6 +60,7 @@ interface VendorDashboardData {
     city: string;
     email?: string | null;
     phone?: string | null;
+    logoUrl?: string | null;
     bankName?: string | null;
     bankAccountNumber?: string | null;
     bankAccountName?: string | null;
@@ -78,7 +79,11 @@ interface VendorDashboardData {
   jobs: VendorWorkOrder[];
 }
 
-const API_BASE = ((import.meta.env['VITE_API_BASE_URL'] as string | undefined) || 'https://staging-api.energysmartng.com/api/v1').replace(/\/$/, '');
+const DEFAULT_API_BASE =
+  typeof window !== 'undefined' && /^staging-/i.test(window.location.hostname)
+    ? 'https://staging-api.energysmartng.com/api/v1'
+    : 'https://api.energysmartng.com/api/v1';
+const API_BASE = ((import.meta.env['VITE_API_BASE_URL'] as string | undefined) || DEFAULT_API_BASE).replace(/\/$/, '');
 const API_ORIGIN = API_BASE.replace(/\/api\/v1$/, '');
 const TOKEN_KEY = 'esn_vendor_portal_token';
 
@@ -517,14 +522,31 @@ const VendorPortalPage: React.FC = () => {
   }
 
   const summary = data?.summary;
+  const vendorLogoSrc = data?.vendor?.logoUrl
+    ? data.vendor.logoUrl.startsWith('http') || data.vendor.logoUrl.startsWith('data:')
+      ? data.vendor.logoUrl
+      : `${API_ORIGIN}${data.vendor.logoUrl.startsWith('/') ? '' : '/'}${data.vendor.logoUrl}`
+    : esnLogo;
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
       {/* Top Bar */}
-      <header className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
-        <div>
-          <div className="text-xs text-orange-400 font-semibold uppercase tracking-wider">FleetOS Maintenance Partner Portal</div>
-          <div className="text-lg font-bold">{data?.vendor?.name || 'Loading Workshop...'}</div>
+      <header className="bg-slate-900 text-white px-6 py-3.5 flex items-center justify-between gap-4 border-b border-slate-800">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <img
+            src={vendorLogoSrc}
+            alt={data?.vendor?.name || 'Workshop Logo'}
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).src = esnLogo;
+            }}
+            className="h-10 w-auto max-w-[160px] object-contain rounded-lg bg-white p-1 shadow-sm shrink-0"
+          />
+          <div className="min-w-0">
+            <div className="text-[11px] text-orange-400 font-semibold uppercase tracking-wider truncate">
+              FleetOS Maintenance Partner Portal
+            </div>
+            <div className="text-base sm:text-lg font-bold truncate">{data?.vendor?.name || 'Loading Workshop...'}</div>
+          </div>
         </div>
         <div className="flex items-center gap-3">
           <button
