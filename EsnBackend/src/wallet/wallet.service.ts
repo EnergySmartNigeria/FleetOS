@@ -138,7 +138,7 @@ export class WalletService implements OnModuleInit {
           email: userEmail,
           amount: Math.round(Number(amount) * 100), // Paystack expects kobo
           reference,
-          callback_url: `${callbackBase}/wallet?paystack_ref=${reference}`,
+          callback_url: `${callbackBase}/vehicle-maintenance?paystack_ref=${reference}`,
           metadata: { userId, companyId, purpose: 'FLEETOS_WALLET_TOPUP' },
         }),
       });

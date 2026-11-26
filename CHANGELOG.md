@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.8.2] — 2026-11-26 *(Staging)*
+### Inline Maintenance Wallet Top-Up (Removed Separate `/wallet` Page)
+- **Inline Hybrid Top-Up Modal (`MaintenanceWalletTopUpModal.tsx`):** Moved Corporate Bank Transfer (zero fees + ESN collection bank card + Copy button + receipt upload), Paystack Instant Checkout, and **Funding Requests** history directly into **Vehicle Maintenance** (`VehicleMaintenancePage.tsx`).
+- **Removed Separate `/wallet` Page:** Redirected `/wallet` → `/vehicle-maintenance` in `App.tsx` and updated Paystack `callback_url` in `wallet.service.ts` to return directly to `/vehicle-maintenance?paystack_ref=...`.
+
+---
+
 ## [v1.8.1] — 2026-11-26 *(Staging)*
 ### Onafriq & Jimi Reliability Hardening (Dozzle Cloud Findings)
 - **Onafriq Socket Hangup Retries (`onafriq.service.ts`):** Extended `withRetry()` across all 19 Onafriq API methods to automatically retry transient socket/network drops (`socket hang up`, `ECONNRESET`, `ETIMEDOUT`, `EPIPE`, `502/503/504`) up to 2 times with exponential backoff (`1s`, `2.5s`).

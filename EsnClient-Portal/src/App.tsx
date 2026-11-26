@@ -7,7 +7,6 @@ import AuthLayout from '@/layouts/AuthLayout';
 import MainLayout from '@/layouts/MainLayout';
 import HomePage from '@/pages/HomePage';
 import DashboardPage from '@/pages/DashboardPage';
-import WalletPage from '@/pages/WalletPage';
 import VehiclesPage from '@/pages/VehiclesPage';
 import VehicleDetailsPage from '@/pages/VehicleDetailsPage';
 import OdometerPage from '@/pages/OdometerPage';
@@ -103,14 +102,10 @@ const AppRoutes: React.FC = () => {
         }
       />
 
-      {/* Wallet Route */}
+      {/* Wallet Route — redirects inline to Vehicle Maintenance where Maintenance Wallet Top-Up lives */}
       <Route
         path="/wallet"
-        element={
-          <ProtectedRoute>
-            <WalletPage />
-          </ProtectedRoute>
-        }
+        element={<Navigate to="/vehicle-maintenance" replace />}
       />
 
       {/* Vehicles Route */}

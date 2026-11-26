@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchFuelForecasts } from '@/store/slices/fuelForecastSlice';
 import { fetchWalletBalance } from '@/store/slices/walletSlice';
+import { verifyPaystackTopUp } from '@/services/walletService';
+import MaintenanceWalletTopUpModal from '@/components/MaintenanceWalletTopUpModal';
 import { fetchMaintenanceOverview, fetchAnalyticsSummary, fetchPredictiveAnalytics, fetchWorkOrders, createWorkOrderThunk, updateWorkOrderThunk } from '@/store/slices/vehicleMaintenanceSlice';
 import { fetchVehicles, fetchVehicleDashboard } from '@/store/slices/vehiclesSlice';
 import VehicleDashboardModal from '@/components/VehicleDashboardModal';
@@ -28,10 +30,49 @@ import api from '@/services/api';
 
 const VehicleMaintenancePage: React.FC = () => {
   const dispatch = useAppDispatch();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { data: forecastData } = useAppSelector((state) => state.fuelForecast);
   const { overview, analyticsSummary, predictiveAnalytics, isPredictiveLoading, workOrders: realWorkOrders } = useAppSelector((state) => state.vehicleMaintenance);
   const { vehicles: fleetVehicles } = useAppSelector((state) => state.vehicles);
   const walletBalance = useAppSelector((state) => state.wallet.balance);
+  const [showWalletTopUpModal, setShowWalletTopUpModal] = useState(false);
+  const [walletNotice, setWalletNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    const psRef = searchParams.get('paystack_ref') || searchParams.get('reference');
+    if (!psRef) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await verifyPaystackTopUp(psRef);
+        if (cancelled) return;
+        dispatch(fetchWalletBalance());
+        setWalletNotice({
+          type: 'success',
+          text: res.alreadyVerified
+            ? `Payment ${psRef} was already verified and credited.`
+            : `Payment ${psRef} verified! Maintenance wallet credited.`,
+        });
+      } catch (err: any) {
+        if (cancelled) return;
+        setWalletNotice({
+          type: 'error',
+          text: err?.response?.data?.message || err?.message || 'Unable to verify Paystack payment.',
+        });
+      } finally {
+        if (!cancelled) {
+          const next = new URLSearchParams(searchParams);
+          next.delete('paystack_ref');
+          next.delete('reference');
+          next.delete('trxref');
+          setSearchParams(next, { replace: true });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, setSearchParams, dispatch]);
   const [activeTab, setActiveTab] = useState('overview');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [showDashboardModal, setShowDashboardModal] = useState(false);
@@ -526,12 +567,23 @@ const VehicleMaintenancePage: React.FC = () => {
                   <div className="text-[11px] text-gray-500">Active funded work orders</div>
                 </div>
               </div>
-              <Link
-                to="/wallet"
-                className="px-3.5 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-xs font-semibold hover:bg-gray-50 shrink-0 text-center"
-              >
-                Top Up Wallet →
-              </Link>
+              <div className="flex flex-col items-end gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWalletNotice(null);
+                    setShowWalletTopUpModal(true);
+                  }}
+                  className="px-3.5 py-2 rounded-lg border border-orange-200 bg-orange-50 text-orange-700 text-xs font-semibold hover:bg-orange-100 transition-colors shrink-0 text-center"
+                >
+                  + Top Up Wallet
+                </button>
+                {walletNotice && (
+                  <div className={`text-[11px] font-medium max-w-[260px] text-right ${walletNotice.type === 'success' ? 'text-emerald-700' : 'text-red-600'}`}>
+                    {walletNotice.text}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="bg-white border border-gray-200 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
@@ -1856,6 +1908,15 @@ const VehicleMaintenancePage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <MaintenanceWalletTopUpModal
+        isOpen={showWalletTopUpModal}
+        onClose={() => setShowWalletTopUpModal(false)}
+        onSuccess={(msg) => {
+          dispatch(fetchWalletBalance());
+          setWalletNotice({ type: 'success', text: msg });
+        }}
+      />
       </>
     </DashboardLayout>
   );
