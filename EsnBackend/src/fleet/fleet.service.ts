@@ -1680,7 +1680,7 @@ export class FleetService {
     async findAllDrivers(companyId: string): Promise<Driver[]> {
         return this.driverRepository.find({
             where: { companyId },
-            relations: ['vehicles'],
+            relations: ['vehicles', 'incidents'],
             order: { createdAt: 'DESC' },
         });
     }

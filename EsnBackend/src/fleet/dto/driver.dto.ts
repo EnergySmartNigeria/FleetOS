@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsNotEmpty, IsOptional, IsEmail, IsPhoneNumber } from 'class-validator';
+import { IsString, IsNotEmpty, IsOptional, IsEmail, IsBoolean } from 'class-validator';
 
 export class CreateDriverDto {
     @ApiProperty({ example: 'John' })
@@ -18,7 +18,7 @@ export class CreateDriverDto {
     email: string;
 
     @ApiProperty({ example: '+2348012345678' })
-    @IsPhoneNumber()
+    @IsString()
     @IsNotEmpty()
     phoneNumber: string;
 
@@ -26,6 +26,26 @@ export class CreateDriverDto {
     @IsString()
     @IsNotEmpty()
     licenseNumber: string;
+
+    @ApiProperty({ example: '2027-06-30', required: false })
+    @IsString()
+    @IsOptional()
+    licenseExpiry?: string;
+
+    @ApiProperty({ example: 'EMP-0412', required: false })
+    @IsString()
+    @IsOptional()
+    staffId?: string;
+
+    @ApiProperty({ example: 'Lagos', required: false })
+    @IsString()
+    @IsOptional()
+    region?: string;
+
+    @ApiProperty({ example: false, required: false })
+    @IsBoolean()
+    @IsOptional()
+    isPoolDriver?: boolean;
 
     @ApiProperty({ example: 'uuid-of-company' })
     @IsString()
@@ -50,7 +70,7 @@ export class UpdateDriverDto {
     email?: string;
 
     @ApiProperty({ example: '+2348012345678', required: false })
-    @IsPhoneNumber()
+    @IsString()
     @IsOptional()
     phoneNumber?: string;
 
@@ -58,4 +78,24 @@ export class UpdateDriverDto {
     @IsString()
     @IsOptional()
     licenseNumber?: string;
+
+    @ApiProperty({ example: '2027-06-30', required: false })
+    @IsString()
+    @IsOptional()
+    licenseExpiry?: string;
+
+    @ApiProperty({ example: 'EMP-0412', required: false })
+    @IsString()
+    @IsOptional()
+    staffId?: string;
+
+    @ApiProperty({ example: 'Lagos', required: false })
+    @IsString()
+    @IsOptional()
+    region?: string;
+
+    @ApiProperty({ example: false, required: false })
+    @IsBoolean()
+    @IsOptional()
+    isPoolDriver?: boolean;
 }

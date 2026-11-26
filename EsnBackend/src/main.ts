@@ -7,6 +7,7 @@ import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { winstonConfig } from './common/logger/winston.config';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { join } from 'path';
+import * as express from 'express';
 
 // ---------------------------------------------------------------------------
 // Global Fail-Safes to prevent the Node.js process from crashing on unhandled errors
@@ -26,6 +27,10 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: WinstonModule.createLogger(winstonConfig),
   });
+
+  // Allow larger payloads for bulk client onboarding & base64 logos
+  app.use(express.json({ limit: '10mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
   // Serve static files for uploads (e.g. logos)
   app.useStaticAssets(join(process.cwd(), 'uploads'), { prefix: '/uploads/' });

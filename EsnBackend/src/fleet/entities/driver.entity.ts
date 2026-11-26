@@ -38,6 +38,22 @@ export class Driver {
     @Column({ unique: true })
     licenseNumber: string;
 
+    @ApiProperty({ example: '2027-06-30', required: false })
+    @Column({ type: 'varchar', nullable: true })
+    licenseExpiry?: string | null;
+
+    @ApiProperty({ example: 'EMP-0412', required: false })
+    @Column({ type: 'varchar', nullable: true })
+    staffId?: string | null;
+
+    @ApiProperty({ example: 'Lagos', required: false })
+    @Column({ type: 'varchar', nullable: true })
+    region?: string | null;
+
+    @ApiProperty({ example: false, required: false })
+    @Column({ default: false })
+    isPoolDriver: boolean;
+
     @ApiProperty({ example: '2024-01-15T00:00:00Z' })
     @Column({ default: () => 'CURRENT_TIMESTAMP' })
     joinDate: Date;

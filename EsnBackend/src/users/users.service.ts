@@ -95,7 +95,7 @@ export class UsersService {
   async findForAuth(id: string): Promise<User | null> {
     return this.userRepository.findOne({
       where: { id },
-      select: ['id', 'email', 'role', 'status', 'companyId'],
+      select: ['id', 'email', 'role', 'status', 'companyId', 'region', 'accessRole'],
     });
   }
 

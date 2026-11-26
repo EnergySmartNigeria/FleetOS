@@ -71,6 +71,14 @@ export class User {
   @Column({ nullable: true })
   companyId: string;
 
+  @ApiProperty({ description: 'Optional regional hub scope (null = All Regions / HQ)', example: 'Abuja / FCT', nullable: true, required: false })
+  @Column({ type: 'varchar', length: 80, nullable: true })
+  region: string | null;
+
+  @ApiProperty({ description: 'Client portal RBAC access role', example: 'HQ_ADMIN', nullable: true, required: false })
+  @Column({ type: 'varchar', length: 40, nullable: true })
+  accessRole: string | null;
+
   @OneToOne(() => Wallet, (wallet) => wallet.user, { cascade: true })
   wallet: Wallet;
 

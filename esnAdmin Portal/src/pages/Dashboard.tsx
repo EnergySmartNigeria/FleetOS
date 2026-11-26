@@ -24,6 +24,8 @@ import RegionalFuelPricesPage from '../components/pages/RegionalFuelPricesPage';
 import IntegrationsDirectoryPage from '../components/pages/IntegrationsDirectoryPage';
 import ProfilePage from '../components/pages/ProfilePage';
 import SettingsPage from '../components/pages/SettingsPage';
+import FraudOversightPage from '../components/pages/FraudOversightPage';
+import ClientOnboardingPage from '../components/pages/ClientOnboardingPage';
 import AnalyticsPage from '../components/pages/AnalyticsPage';
 import { apiService, type AdminDashboardSummary, type AdminDashboardAnalytics } from '../services/api';
 import '../components/dashboard/DashboardStyles.css';
@@ -195,6 +197,8 @@ const Dashboard: React.FC = () => {
               </div>
             ) : activeMenuItem === 'companies' ? (
               <CompanyPage />
+            ) : activeMenuItem === 'client-onboarding' ? (
+              <ClientOnboardingPage />
             ) : activeMenuItem === 'staff' || activeMenuItem === 'users' ? (
               <UsersPage />
             ) : activeMenuItem === 'accounts' ? (
@@ -217,6 +221,8 @@ const Dashboard: React.FC = () => {
               <ReportsPage />
             ) : activeMenuItem === 'analytics' ? (
               <AnalyticsPage />
+            ) : activeMenuItem === 'fraud-oversight' ? (
+              <FraudOversightPage />
             ) : activeMenuItem === 'settings' ? (
               <SettingsPage />
             ) : activeMenuItem === 'profile' ? (

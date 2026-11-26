@@ -35,6 +35,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeItem, onItemClick }) => {
       items: [
         { id: 'overview', label: 'Overview', icon: LayoutDashboard },
         { id: 'companies', label: 'Companies', icon: Building2 },
+        { id: 'client-onboarding', label: 'Client Onboarding', icon: ClipboardList },
         { id: 'users', label: 'User Management', icon: Users },
       ],
     },
@@ -60,7 +61,8 @@ const Sidebar: React.FC<SidebarProps> = ({ activeItem, onItemClick }) => {
     {
       label: 'System',
       items: [
-        { id: 'settings', label: 'Fraud & Security', icon: ShieldAlert },
+        { id: 'fraud-oversight', label: 'Fraud & KYB Center', icon: ShieldAlert },
+        { id: 'settings', label: 'Platform Settings', icon: ShieldAlert },
         { id: 'profile', label: 'My Profile', icon: UserIcon },
       ],
     },

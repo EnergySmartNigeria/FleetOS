@@ -11,6 +11,9 @@ import { AdminVehiclesController } from '../controllers/admin/vehicles.controlle
 import { AdminTransactionsController } from '../controllers/admin/transactions.controller';
 import { AdminBillingController } from '../controllers/admin/billing.controller';
 import { AdminMaintenanceVendorsController } from '../controllers/admin/maintenance-vendors.controller';
+import { AdminFraudController } from '../controllers/admin/fraud.controller';
+import { AdminOnboardingController, PublicOnboardingController } from '../controllers/admin/onboarding.controller';
+import { ClientOnboardingService } from './client-onboarding.service';
 import { OnafriqCard } from '../onafriq/entities/onafriq-card.entity';
 import { Company } from '../users/entities/company.entity';
 import { Transaction } from '../transactions/entities/transaction.entity';
@@ -69,12 +72,16 @@ import { BillingModule } from '../billing/billing.module';
         AdminTransactionsController,
         AdminBillingController,
         AdminMaintenanceVendorsController,
+        AdminFraudController,
+        AdminOnboardingController,
+        PublicOnboardingController,
     ],
     providers: [
         DashboardService,
         DataIntelligenceService,
+        ClientOnboardingService,
     ],
-    exports: [DashboardService, DataIntelligenceService],
+    exports: [DashboardService, DataIntelligenceService, ClientOnboardingService],
 })
 export class AdminModule { }
 
