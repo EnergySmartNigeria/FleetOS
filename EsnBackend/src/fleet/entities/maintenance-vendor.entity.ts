@@ -61,6 +61,19 @@ export class MaintenanceVendor {
   @Column({ type: 'boolean', default: true })
   isVerified: boolean;
 
+  // ── Settlement Bank Details & ESN Margin ──────────────────────────────────
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  bankName: string | null;
+
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  bankAccountNumber: string | null;
+
+  @Column({ type: 'varchar', length: 160, nullable: true })
+  bankAccountName: string | null;
+
+  @Column({ type: 'numeric', precision: 5, scale: 2, default: 5 })
+  esnCommissionRate: number;
+
   @ApiProperty()
   @CreateDateColumn()
   createdAt: Date;

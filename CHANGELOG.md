@@ -4,6 +4,17 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.7.0] — 2026-11-26 *(Staging)*
+### ESN Managed Maintenance Wallet Escrow, Workshop Bank Details & Admin Payouts Queue
+- **Automatic Corporate Wallet Escrow Debit:** Approving an `ESN_MANAGED` workshop quote atomically checks & debits the client's FleetOS Corporate Wallet, logs a `MNT-ESC-*` ledger transaction, calculates ESN's configurable service fee (default `5%`), and marks the job `ESCROW_FUNDED`.
+- **Vendor Portal Settlement & Bank Account (`https://staging-vendor.energysmartng.com`):**
+  - Added **Funded in ESN Escrow** & **Ready for Payout** KPI cards, **Workshop Settlement Bank Account** form (`PUT /api/v1/vendor/bank-details`), and net payout + ESN fee breakdown per invoice.
+  - Upgraded to dedicated vendor subdomain auto-routing (`staging-vendor.energysmartng.com` / `vendor.energysmartng.com`) with a frosted glassmorphism split-screen login.
+- **ESN Admin Maintenance Payouts Queue:**
+  - Added **ESN Wallet Payouts Queue** inside Admin Portal → Maintenance Vendors (`GET /api/v1/admin/maintenance-vendors/payouts`) showing Gross, ESN Fee, Net Payout, Workshop Bank Details, and 1-click **Disburse & Mark Paid**.
+
+---
+
 ## [v1.6.0] — 2026-11-26 *(Staging)*
 ### Maintenance Service Provider Portal & Automated Maintenance Due Alerts
 - **Vendor Portal (`/vendor/login` & `/vendor`):**

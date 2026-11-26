@@ -39,6 +39,9 @@ interface VendorWorkOrder {
   settlementMode?: string;
   paymentStatus?: string;
   paymentReference?: string | null;
+  walletDebited?: boolean;
+  esnServiceFee?: number | null;
+  vendorNetPayout?: number | null;
   vehicle?: {
     plateNumber: string;
     make?: string;
@@ -57,6 +60,10 @@ interface VendorDashboardData {
     city: string;
     email?: string | null;
     phone?: string | null;
+    bankName?: string | null;
+    bankAccountNumber?: string | null;
+    bankAccountName?: string | null;
+    esnCommissionRate?: number | null;
   };
   summary: {
     totalJobs: number;
@@ -64,6 +71,7 @@ interface VendorDashboardData {
     pendingQuoteApproval: number;
     inProgress: number;
     completed: number;
+    escrowAmount?: number;
     unpaidAmount: number;
     paidAmount: number;
   };
@@ -99,6 +107,9 @@ const VendorPortalPage: React.FC = () => {
   const [invoiceFileDataUrl, setInvoiceFileDataUrl] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [actionMsg, setActionMsg] = useState('');
+  const [bankForm, setBankForm] = useState({ bankName: '', bankAccountNumber: '', bankAccountName: '' });
+  const [bankSaving, setBankSaving] = useState(false);
+  const [bankMsg, setBankMsg] = useState('');
 
   const loadDashboard = async (tok: string) => {
     setLoading(true);
@@ -115,6 +126,11 @@ const VendorPortalPage: React.FC = () => {
       const json = await res.json();
       if (!res.ok) throw new Error(json?.message || 'Failed to load vendor dashboard.');
       setData(json);
+      setBankForm({
+        bankName: json?.vendor?.bankName || '',
+        bankAccountNumber: json?.vendor?.bankAccountNumber || '',
+        bankAccountName: json?.vendor?.bankAccountName || '',
+      });
     } catch (err: any) {
       setError(err?.message || 'Could not reach FleetOS Vendor Portal API.');
     } finally {
@@ -264,6 +280,26 @@ const VendorPortalPage: React.FC = () => {
     }
   };
 
+  const handleSaveBankDetails = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBankSaving(true);
+    setBankMsg('');
+    try {
+      const res = await fetch(`${API_BASE}/vendor/bank-details`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(bankForm),
+      });
+      if (!res.ok) throw new Error('Could not save bank details.');
+      setBankMsg('Settlement bank account saved.');
+      await loadDashboard(token);
+    } catch (err: any) {
+      setBankMsg(err?.message || 'Save failed.');
+    } finally {
+      setBankSaving(false);
+    }
+  };
+
   const filteredJobs = useMemo(() => {
     const list = data?.jobs || [];
     if (statusFilter === 'ALL') return list;
@@ -370,7 +406,7 @@ const VendorPortalPage: React.FC = () => {
 
         {/* Right Glassmorphism Sign-In Form Panel */}
         <div
-          className="relative lg:w-1/2 flex items-start justify-center p-6 pt-10 sm:p-12 sm:pt-14 lg:px-16 lg:pt-20 overflow-hidden bg-slate-100"
+          className="relative lg:w-1/2 flex items-start justify-center p-6 pt-6 sm:p-10 sm:pt-8 lg:px-16 lg:pt-10 overflow-hidden bg-slate-100"
           style={{
             backgroundImage:
               'radial-gradient(520px 420px at 18% 12%, rgba(234, 88, 12, 0.16), transparent 60%), radial-gradient(480px 400px at 88% 82%, rgba(226, 181, 80, 0.22), transparent 62%), linear-gradient(145deg, #f8fafc 0%, #eef2f7 55%, #f1f5f9 100%)',
@@ -386,10 +422,7 @@ const VendorPortalPage: React.FC = () => {
             }}
           >
             <div className="mb-7">
-              <div className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider text-orange-700 bg-orange-500/10 border border-orange-500/20 backdrop-blur-md">
-                Partner Workshop Access
-              </div>
-              <h2 className="text-2xl font-bold text-gray-900 mt-3">Sign in to your account</h2>
+              <h2 className="text-2xl font-bold text-gray-900">Sign in to your account</h2>
               <p className="text-sm text-gray-600 mt-1.5">
                 Enter the credentials provisioned by Energy Smart Nigeria.
               </p>
@@ -521,15 +554,15 @@ const VendorPortalPage: React.FC = () => {
             <div className="mt-1.5 text-2xl font-bold text-gray-900">{summary?.newJobs ?? 0}</div>
           </div>
           <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-            <div className="text-xs text-gray-500 font-medium uppercase">Awaiting Quote Approval</div>
-            <div className="mt-1.5 text-2xl font-bold text-amber-600">{summary?.pendingQuoteApproval ?? 0}</div>
-          </div>
-          <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
             <div className="text-xs text-gray-500 font-medium uppercase">Vehicles In Bay</div>
             <div className="mt-1.5 text-2xl font-bold text-blue-600">{summary?.inProgress ?? 0}</div>
           </div>
           <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
-            <div className="text-xs text-gray-500 font-medium uppercase">Unpaid Invoices</div>
+            <div className="text-xs text-gray-500 font-medium uppercase">Funded in ESN Escrow</div>
+            <div className="mt-1.5 text-2xl font-bold text-indigo-600">₦{(summary?.escrowAmount ?? 0).toLocaleString()}</div>
+          </div>
+          <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
+            <div className="text-xs text-gray-500 font-medium uppercase">Ready for Payout</div>
             <div className="mt-1.5 text-2xl font-bold text-orange-600">₦{(summary?.unpaidAmount ?? 0).toLocaleString()}</div>
           </div>
           <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-sm">
@@ -639,8 +672,61 @@ const VendorPortalPage: React.FC = () => {
           </div>
         )}
 
-        {/* Payouts Tab */}
+        {/* Payouts & Settlement Bank Account Tab */}
         {tab === 'payouts' && (
+          <div className="space-y-6">
+            <form onSubmit={handleSaveBankDetails} className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                  <h3 className="text-sm font-bold text-gray-900">Workshop Settlement Bank Account</h3>
+                  <p className="text-xs text-gray-500">ESN Finance disburses ESN-Managed Maintenance Escrow payouts to this account.</p>
+                </div>
+                {bankMsg && <span className="text-xs font-semibold text-emerald-700">{bankMsg}</span>}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">Bank Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={bankForm.bankName}
+                    onChange={(e) => setBankForm({ ...bankForm, bankName: e.target.value })}
+                    placeholder="e.g. GTBank, Zenith, Access"
+                    className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">Account Number (NUBAN)</label>
+                  <input
+                    type="text"
+                    required
+                    value={bankForm.bankAccountNumber}
+                    onChange={(e) => setBankForm({ ...bankForm, bankAccountNumber: e.target.value })}
+                    placeholder="10-digit account number"
+                    className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">Account Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={bankForm.bankAccountName}
+                    onChange={(e) => setBankForm({ ...bankForm, bankAccountName: e.target.value })}
+                    placeholder="Registered business account name"
+                    className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={bankSaving}
+                  className="px-4 py-2 rounded-lg bg-orange-600 text-white text-xs font-semibold hover:bg-orange-700 disabled:opacity-60"
+                >
+                  {bankSaving ? 'Saving...' : 'Save Bank Details'}
+                </button>
+              </div>
+            </form>
+
           <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-gray-200">
@@ -649,12 +735,12 @@ const VendorPortalPage: React.FC = () => {
                     <th className="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Invoice / Vehicle</th>
                     <th className="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Client</th>
                     <th className="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Settlement Mode</th>
-                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Amount</th>
+                    <th className="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Net Payout</th>
                     <th className="px-5 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Payment Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {(data?.jobs || []).filter((j) => j.status === 'COMPLETED' || j.vendorInvoiceRef).map((j) => (
+                  {(data?.jobs || []).filter((j) => j.status === 'COMPLETED' || j.walletDebited || j.vendorInvoiceRef).map((j) => (
                     <tr key={j.id}>
                       <td className="px-5 py-3.5">
                         <div className="text-sm font-bold text-gray-900">{j.vendorInvoiceRef || 'Pending Ref'}</div>
@@ -664,11 +750,16 @@ const VendorPortalPage: React.FC = () => {
                       <td className="px-5 py-3.5 text-xs font-semibold text-gray-700">
                         {j.settlementMode === 'ESN_MANAGED' ? 'ESN Managed Wallet' : 'Direct Client'}
                       </td>
-                      <td className="px-5 py-3.5 text-sm font-bold text-gray-900">₦{Number(j.cost || j.vendorQuotedCost || 0).toLocaleString()}</td>
+                      <td className="px-5 py-3.5">
+                        <div className="text-sm font-bold text-gray-900">₦{Number(j.vendorNetPayout || j.cost || j.vendorQuotedCost || 0).toLocaleString()}</div>
+                        {j.esnServiceFee ? <div className="text-[11px] text-gray-500">ESN Fee: ₦{Number(j.esnServiceFee).toLocaleString()}</div> : null}
+                      </td>
                       <td className="px-5 py-3.5">
                         <span className={`inline-flex px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                           j.paymentStatus === 'PAID'
                             ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : j.paymentStatus === 'ESCROW_FUNDED'
+                            ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
                             : 'bg-amber-50 text-amber-700 border border-amber-200'
                         }`}>
                           {j.paymentStatus || 'UNPAID'}{j.paymentReference ? ` (${j.paymentReference})` : ''}
@@ -679,6 +770,7 @@ const VendorPortalPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+          </div>
           </div>
         )}
       </main>

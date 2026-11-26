@@ -150,6 +150,21 @@ export class WorkOrder {
     @Column({ type: 'timestamp', nullable: true })
     paidAt: Date | null;
 
+    @Column({ type: 'boolean', default: false })
+    walletDebited: boolean;
+
+    @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true })
+    walletDebitedAmount: number | null;
+
+    @Column({ type: 'varchar', length: 120, nullable: true })
+    walletDebitRef: string | null;
+
+    @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true })
+    esnServiceFee: number | null;
+
+    @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true })
+    vendorNetPayout: number | null;
+
     @ApiProperty()
     @CreateDateColumn()
     createdAt: Date;

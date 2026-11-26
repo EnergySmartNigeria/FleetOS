@@ -1485,6 +1485,18 @@ class ApiService {
   async listVendorPortalAccounts<T = any[]>(vendorId: string): Promise<T> {
     return this.request<T>({ method: 'GET', url: `admin/maintenance-vendors/${vendorId}/portal-accounts` });
   }
+
+  async listMaintenancePayouts<T = any[]>(): Promise<T> {
+    return this.request<T>({ method: 'GET', url: 'admin/maintenance-vendors/payouts' });
+  }
+
+  async settleMaintenanceWorkOrder<T = any>(workOrderId: string, paymentReference: string): Promise<T> {
+    return this.request<T>({
+      method: 'POST',
+      url: `admin/maintenance-vendors/work-orders/${workOrderId}/settle`,
+      data: { paymentReference },
+    });
+  }
 }
 
 export interface AdminMaintenanceVendorRecord {

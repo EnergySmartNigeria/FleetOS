@@ -91,6 +91,34 @@ const MaintenanceVendorsPage: React.FC = () => {
   const [portalAccounts, setPortalAccounts] = useState<any[]>([]);
   const [portalForm, setPortalForm] = useState({ email: '', password: '', contactName: '', branchCity: '' });
   const [portalSaving, setPortalSaving] = useState(false);
+  const [viewMode, setViewMode] = useState<'vendors' | 'payouts'>('vendors');
+  const [payouts, setPayouts] = useState<any[]>([]);
+  const [payoutsLoading, setPayoutsLoading] = useState(false);
+
+  const loadPayouts = async () => {
+    setPayoutsLoading(true);
+    try {
+      const list = await apiService.listMaintenancePayouts();
+      setPayouts(Array.isArray(list) ? list : []);
+    } catch {
+      setPayouts([]);
+    } finally {
+      setPayoutsLoading(false);
+    }
+  };
+
+  const handleSettlePayout = async (workOrderId: string) => {
+    const ref = window.prompt('Enter Bank Transfer / Payout Reference #:');
+    if (!ref || !ref.trim()) return;
+    try {
+      await apiService.settleMaintenanceWorkOrder(workOrderId, ref.trim());
+      await loadPayouts();
+      setToast('Workshop payout marked as PAID.');
+      setTimeout(() => setToast(null), 3500);
+    } catch (err: any) {
+      alert(err?.message || 'Settlement failed.');
+    }
+  };
 
   const openPortalModal = async (vendor: AdminMaintenanceVendorRecord) => {
     setPortalVendor(vendor);
@@ -314,6 +342,23 @@ const MaintenanceVendorsPage: React.FC = () => {
           </p>
         </div>
         <div className="mv-header-actions">
+          <button
+            type="button"
+            className={viewMode === 'vendors' ? 'mv-btn-primary' : 'mv-btn-secondary'}
+            onClick={() => setViewMode('vendors')}
+          >
+            Workshops ({vendors.length})
+          </button>
+          <button
+            type="button"
+            className={viewMode === 'payouts' ? 'mv-btn-primary' : 'mv-btn-secondary'}
+            onClick={() => {
+              setViewMode('payouts');
+              loadPayouts();
+            }}
+          >
+            ESN Wallet Payouts Queue
+          </button>
           <button type="button" className="mv-btn-secondary" onClick={loadVendors} disabled={loading}>
             <RefreshCw size={15} className={loading ? 'mv-spin' : ''} />
             Refresh
@@ -365,8 +410,75 @@ const MaintenanceVendorsPage: React.FC = () => {
         </div>
       </div>
 
+      {/* ESN Managed Maintenance Wallet Payouts Queue */}
+      {viewMode === 'payouts' && (
+        <div style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: 14, padding: 20, marginBottom: 20 }}>
+          <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 12px', color: '#111827' }}>
+            ESN Managed Maintenance Escrow &amp; Workshop Payouts
+          </h2>
+          {payoutsLoading ? (
+            <p style={{ fontSize: 13, color: '#6b7280' }}>Loading ESN-managed work orders...</p>
+          ) : payouts.length === 0 ? (
+            <p style={{ fontSize: 13, color: '#6b7280' }}>No ESN-managed maintenance work orders yet.</p>
+          ) : (
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid #e5e7eb', textAlign: 'left', color: '#6b7280', fontSize: 11.5, textTransform: 'uppercase' }}>
+                    <th style={{ padding: '10px 8px' }}>Client / Vehicle</th>
+                    <th style={{ padding: '10px 8px' }}>Workshop &amp; Bank Details</th>
+                    <th style={{ padding: '10px 8px' }}>Gross / ESN Fee / Net</th>
+                    <th style={{ padding: '10px 8px' }}>Status</th>
+                    <th style={{ padding: '10px 8px', textAlign: 'right' }}>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payouts.map((p) => (
+                    <tr key={p.workOrderId} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                      <td style={{ padding: '12px 8px' }}>
+                        <div style={{ fontWeight: 700, color: '#111827' }}>{p.companyName}</div>
+                        <div style={{ fontSize: 12, color: '#6b7280' }}>{p.plateNumber} — {p.title}</div>
+                      </td>
+                      <td style={{ padding: '12px 8px' }}>
+                        <div style={{ fontWeight: 600, color: '#111827' }}>{p.vendorName}</div>
+                        <div style={{ fontSize: 11.5, color: '#6b7280' }}>
+                          {p.bankName && p.bankAccountNumber
+                            ? `${p.bankName} • ${p.bankAccountNumber} (${p.bankAccountName || ''})`
+                            : 'Bank account not set yet'}
+                        </div>
+                      </td>
+                      <td style={{ padding: '12px 8px' }}>
+                        <div style={{ fontWeight: 700, color: '#059669' }}>Net: ₦{Number(p.vendorNetPayout || 0).toLocaleString()}</div>
+                        <div style={{ fontSize: 11.5, color: '#6b7280' }}>
+                          Gross: ₦{Number(p.grossAmount || 0).toLocaleString()} • ESN Fee: ₦{Number(p.esnServiceFee || 0).toLocaleString()}
+                        </div>
+                      </td>
+                      <td style={{ padding: '12px 8px' }}>
+                        <span style={{ fontSize: 11.5, fontWeight: 700, padding: '3px 9px', borderRadius: 999, background: p.paymentStatus === 'PAID' ? '#ecfdf5' : '#fff7ed', color: p.paymentStatus === 'PAID' ? '#047857' : '#c2410c' }}>
+                          {p.paymentStatus}
+                        </span>
+                        {p.walletDebited && <div style={{ fontSize: 11, color: '#4f46e5', marginTop: 3 }}>Wallet Debited ({p.walletDebitRef})</div>}
+                      </td>
+                      <td style={{ padding: '12px 8px', textAlign: 'right' }}>
+                        {p.paymentStatus !== 'PAID' ? (
+                          <button type="button" className="mv-btn-primary" style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => handleSettlePayout(p.workOrderId)}>
+                            Disburse &amp; Mark Paid
+                          </button>
+                        ) : (
+                          <span style={{ fontSize: 11.5, color: '#6b7280' }}>Ref: {p.paymentReference}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Filters */}
-      <div className="mv-toolbar">
+      {viewMode === 'vendors' && <div className="mv-toolbar">
         <div className="mv-search-wrap">
           <Search size={16} className="mv-search-icon" />
           <input
@@ -401,12 +513,12 @@ const MaintenanceVendorsPage: React.FC = () => {
             </button>
           ))}
         </div>
-      </div>
+      </div>}
 
       {/* Content */}
       {error && <div className="mv-error-box">{error}</div>}
 
-      {loading ? (
+      {viewMode === 'vendors' && (loading ? (
         <div className="mv-empty">Loading maintenance vendor network...</div>
       ) : filtered.length === 0 ? (
         <div className="mv-empty">
@@ -530,7 +642,7 @@ const MaintenanceVendorsPage: React.FC = () => {
             );
           })}
         </div>
-      )}
+      ))}
 
       {/* Vendor Portal Login Provisioning Modal */}
       {portalVendor && (

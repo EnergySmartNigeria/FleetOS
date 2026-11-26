@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Param, Headers } from '@nestjs/common';
+import { Controller, Get, Post, Put, Body, Param, Headers } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { VendorPortalService } from './vendor-portal.service';
 
@@ -18,6 +18,16 @@ export class VendorPortalController {
   getDashboard(@Headers('authorization') authHeader: string) {
     const auth = this.vendorPortalService.verifyVendorToken(authHeader);
     return this.vendorPortalService.getDashboard(auth);
+  }
+
+  @Put('bank-details')
+  @ApiOperation({ summary: 'Save workshop bank account details for ESN Managed payouts' })
+  updateBankDetails(
+    @Headers('authorization') authHeader: string,
+    @Body() body: { bankName: string; bankAccountNumber: string; bankAccountName: string },
+  ) {
+    const auth = this.vendorPortalService.verifyVendorToken(authHeader);
+    return this.vendorPortalService.updateBankDetails(auth, body);
   }
 
   @Post('jobs/:id/quote')

@@ -96,6 +96,12 @@ export class AdminMaintenanceVendorsController {
     return this.vendorPortalService.listVendorAccounts(id);
   }
 
+  @Get('payouts')
+  @ApiOperation({ summary: 'List ESN Managed maintenance work orders for workshop payout disbursement' })
+  listPayouts() {
+    return this.vendorPortalService.listAdminPayoutQueue();
+  }
+
   @Post('work-orders/:workOrderId/settle')
   @ApiOperation({ summary: 'ESN Admin marks an ESN-managed maintenance work order as PAID' })
   settleWorkOrder(

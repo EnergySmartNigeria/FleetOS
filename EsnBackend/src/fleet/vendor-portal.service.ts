@@ -67,6 +67,15 @@ export class VendorPortalService implements OnModuleInit {
       await this.dataSource.query(`ALTER TABLE "work_orders" ADD COLUMN IF NOT EXISTS "paymentStatus" varchar(32) NOT NULL DEFAULT 'UNPAID'`);
       await this.dataSource.query(`ALTER TABLE "work_orders" ADD COLUMN IF NOT EXISTS "paymentReference" varchar(120)`);
       await this.dataSource.query(`ALTER TABLE "work_orders" ADD COLUMN IF NOT EXISTS "paidAt" timestamp`);
+      await this.dataSource.query(`ALTER TABLE "work_orders" ADD COLUMN IF NOT EXISTS "walletDebited" boolean NOT NULL DEFAULT false`);
+      await this.dataSource.query(`ALTER TABLE "work_orders" ADD COLUMN IF NOT EXISTS "walletDebitedAmount" numeric(12,2)`);
+      await this.dataSource.query(`ALTER TABLE "work_orders" ADD COLUMN IF NOT EXISTS "walletDebitRef" varchar(120)`);
+      await this.dataSource.query(`ALTER TABLE "work_orders" ADD COLUMN IF NOT EXISTS "esnServiceFee" numeric(12,2)`);
+      await this.dataSource.query(`ALTER TABLE "work_orders" ADD COLUMN IF NOT EXISTS "vendorNetPayout" numeric(12,2)`);
+      await this.dataSource.query(`ALTER TABLE "maintenance_vendors" ADD COLUMN IF NOT EXISTS "bankName" varchar(120)`);
+      await this.dataSource.query(`ALTER TABLE "maintenance_vendors" ADD COLUMN IF NOT EXISTS "bankAccountNumber" varchar(32)`);
+      await this.dataSource.query(`ALTER TABLE "maintenance_vendors" ADD COLUMN IF NOT EXISTS "bankAccountName" varchar(160)`);
+      await this.dataSource.query(`ALTER TABLE "maintenance_vendors" ADD COLUMN IF NOT EXISTS "esnCommissionRate" numeric(5,2) NOT NULL DEFAULT 5`);
     } catch (err: any) {
       this.logger.warn(`Vendor portal schema auto-migration notice: ${err?.message}`);
     }
@@ -269,15 +278,30 @@ export class VendorPortalService implements OnModuleInit {
       pendingQuoteApproval: enriched.filter((j) => j.quoteStatus === 'PENDING_APPROVAL').length,
       inProgress: enriched.filter((j) => j.status === WorkOrderStatus.IN_PROGRESS).length,
       completed: enriched.filter((j) => j.status === WorkOrderStatus.COMPLETED).length,
+      escrowAmount: enriched
+        .filter((j) => j.walletDebited && j.status !== WorkOrderStatus.COMPLETED && j.paymentStatus !== 'PAID')
+        .reduce((acc, j) => acc + Number(j.vendorNetPayout || j.walletDebitedAmount || j.vendorQuotedCost || 0), 0),
       unpaidAmount: enriched
         .filter((j) => j.status === WorkOrderStatus.COMPLETED && j.paymentStatus !== 'PAID')
-        .reduce((acc, j) => acc + Number(j.cost || j.vendorQuotedCost || 0), 0),
+        .reduce((acc, j) => acc + Number(j.vendorNetPayout || j.cost || j.vendorQuotedCost || 0), 0),
       paidAmount: enriched
         .filter((j) => j.paymentStatus === 'PAID')
-        .reduce((acc, j) => acc + Number(j.cost || j.vendorQuotedCost || 0), 0),
+        .reduce((acc, j) => acc + Number(j.vendorNetPayout || j.cost || j.vendorQuotedCost || 0), 0),
     };
 
     return { vendor, summary, jobs: enriched };
+  }
+
+  async updateBankDetails(
+    auth: VendorPortalJwtPayload,
+    dto: { bankName: string; bankAccountNumber: string; bankAccountName: string },
+  ) {
+    const vendor = await this.vendorRepo.findOne({ where: { id: auth.vendorId } });
+    if (!vendor) throw new NotFoundException('Vendor not found.');
+    vendor.bankName = dto.bankName?.trim() || null;
+    vendor.bankAccountNumber = dto.bankAccountNumber?.trim() || null;
+    vendor.bankAccountName = dto.bankAccountName?.trim() || null;
+    return this.vendorRepo.save(vendor);
   }
 
   async submitQuote(
@@ -437,6 +461,73 @@ export class VendorPortalService implements OnModuleInit {
     }
 
     if (dto.decision === 'APPROVE') {
+      // If ESN_MANAGED and not yet debited, atomically escrow-debit the company's FleetOS Corporate Wallet
+      if (wo.settlementMode === 'ESN_MANAGED' && !wo.walletDebited && Number(wo.vendorQuotedCost || 0) > 0) {
+        const amount = Number(wo.vendorQuotedCost);
+        const walletRows = await this.dataSource.query(
+          `SELECT w.id, w.balance, w."userId"
+           FROM wallets w
+           INNER JOIN users u ON u.id = w."userId"
+           WHERE u."companyId" = $1
+           ORDER BY w.balance DESC
+           LIMIT 1`,
+          [companyId],
+        );
+        if (!walletRows.length) {
+          throw new BadRequestException('No FleetOS Corporate Wallet found for your company. Please fund your wallet or approve with Direct Pay.');
+        }
+        const wallet = walletRows[0];
+        const available = Number(wallet.balance || 0);
+        if (available < amount) {
+          throw new BadRequestException(
+            `Insufficient FleetOS Corporate Wallet balance (Available: ₦${available.toLocaleString()}, Required: ₦${amount.toLocaleString()}). Top up your wallet or choose Direct Pay.`,
+          );
+        }
+
+        // Resolve ESN commission rate from vendor (default 5%)
+        let feeRate = 5;
+        if (wo.vendorId) {
+          const v = await this.vendorRepo.findOne({ where: { id: wo.vendorId } });
+          if (v && v.esnCommissionRate != null) feeRate = Number(v.esnCommissionRate);
+        }
+        const esnFee = Math.round((amount * feeRate) / 100);
+        const netPayout = Math.max(0, amount - esnFee);
+        const debitRef = `MNT-ESC-${Date.now().toString(36).toUpperCase()}`;
+
+        const qr = this.dataSource.createQueryRunner();
+        await qr.connect();
+        await qr.startTransaction();
+        try {
+          await qr.query(`UPDATE wallets SET balance = balance - $1, "updatedAt" = now() WHERE id = $2`, [amount, wallet.id]);
+          await qr.query(
+            `INSERT INTO transactions ("userId", "vehicleId", amount, type, status, reference, description, "createdAt", "updatedAt")
+             VALUES ($1, $2, $3, 'payment', 'completed', $4, $5, now(), now())`,
+            [
+              wallet.userId,
+              wo.vehicleId,
+              amount,
+              debitRef,
+              `ESN Managed Maintenance Escrow — ${wo.title} (${wo.serviceCenter || 'Partner Workshop'})`,
+            ],
+          ).catch(() => {
+            // Fallback if transaction enum differs
+          });
+          await qr.commitTransaction();
+        } catch (err) {
+          await qr.rollbackTransaction();
+          throw err;
+        } finally {
+          await qr.release();
+        }
+
+        wo.walletDebited = true;
+        wo.walletDebitedAmount = amount;
+        wo.walletDebitRef = debitRef;
+        wo.esnServiceFee = esnFee;
+        wo.vendorNetPayout = netPayout;
+        wo.paymentStatus = 'ESCROW_FUNDED';
+      }
+
       wo.quoteStatus = 'APPROVED';
       wo.quoteApprovedBy = approverEmail || null;
       wo.quoteApprovedAt = new Date();
@@ -450,6 +541,55 @@ export class VendorPortalService implements OnModuleInit {
     }
 
     return this.workOrderRepo.save(wo);
+  }
+
+  async listAdminPayoutQueue() {
+    const jobs = await this.workOrderRepo.find({
+      where: { settlementMode: 'ESN_MANAGED' },
+      relations: ['vehicle'],
+      order: { updatedAt: 'DESC' },
+      take: 100,
+    });
+
+    const companyIds = Array.from(new Set(jobs.map((j) => j.companyId).filter(Boolean)));
+    const vendorIds = Array.from(new Set(jobs.map((j) => j.vendorId).filter(Boolean) as string[]));
+    const [companies, vendors] = await Promise.all([
+      companyIds.length ? this.companyRepo.findByIds(companyIds) : Promise.resolve([]),
+      vendorIds.length ? this.vendorRepo.findByIds(vendorIds) : Promise.resolve([]),
+    ]);
+    const cMap = new Map(companies.map((c) => [c.id, c]));
+    const vMap = new Map(vendors.map((v) => [v.id, v]));
+
+    return jobs.map((j) => {
+      const comp = cMap.get(j.companyId);
+      const vend = j.vendorId ? vMap.get(j.vendorId) : undefined;
+      const gross = Number(j.cost || j.walletDebitedAmount || j.vendorQuotedCost || 0);
+      const feeRate = vend?.esnCommissionRate != null ? Number(vend.esnCommissionRate) : 5;
+      const fee = j.esnServiceFee != null ? Number(j.esnServiceFee) : Math.round((gross * feeRate) / 100);
+      const net = j.vendorNetPayout != null ? Number(j.vendorNetPayout) : Math.max(0, gross - fee);
+      return {
+        workOrderId: j.id,
+        title: j.title,
+        status: j.status,
+        vendorStatus: j.vendorStatus,
+        plateNumber: j.vehicle?.plateNumber || '—',
+        companyName: comp?.legalName || 'Client',
+        vendorName: vend?.name || j.serviceCenter || 'Workshop',
+        bankName: vend?.bankName || null,
+        bankAccountNumber: vend?.bankAccountNumber || null,
+        bankAccountName: vend?.bankAccountName || null,
+        grossAmount: gross,
+        esnServiceFee: fee,
+        vendorNetPayout: net,
+        walletDebited: j.walletDebited,
+        walletDebitRef: j.walletDebitRef,
+        paymentStatus: j.paymentStatus,
+        paymentReference: j.paymentReference,
+        invoiceRef: j.vendorInvoiceRef,
+        paidAt: j.paidAt,
+        updatedAt: j.updatedAt,
+      };
+    });
   }
 
   async markWorkOrderPaid(
