@@ -66,6 +66,11 @@ export class CreateVehicleDto {
     @IsString()
     department?: string;
 
+    @ApiProperty({ description: 'The operating region/hub assigned', example: 'Abuja / FCT', required: false })
+    @IsOptional()
+    @IsString()
+    region?: string;
+
     @ApiProperty({ description: 'The name of the assigned driver', example: 'John Doe', required: false })
     @IsOptional()
     @IsString()
@@ -144,6 +149,11 @@ export class UpdateVehicleDto {
     @IsOptional()
     @IsString()
     department?: string;
+
+    @ApiProperty({ description: 'The operating region/hub assigned', example: 'Abuja / FCT', required: false })
+    @IsOptional()
+    @IsString()
+    region?: string;
 
     @ApiProperty({ description: 'The name of the assigned driver', example: 'John Doe', required: false })
     @IsOptional()

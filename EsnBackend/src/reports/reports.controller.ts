@@ -41,10 +41,10 @@ export class ReportsController {
     }
 
     @Get('reports')
-    @ApiOperation({ summary: 'Get report history for the company' })
+    @ApiOperation({ summary: 'Get report history for the company (scoped to user region if regional manager)' })
     @ApiResponse({ status: 200, type: [Report] })
     async getReports(@CurrentUser() user: any) {
-        return this.reportsService.findAllByCompany(user.companyId);
+        return this.reportsService.findAllByCompany(user.companyId, user.region || null);
     }
 
     @Get('reports/scheduled')
@@ -74,10 +74,14 @@ export class ReportsController {
     }
 
     @Post('reports/generate')
-    @ApiOperation({ summary: 'Generate or schedule a report' })
+    @ApiOperation({ summary: 'Generate or schedule a report (supports per-region scoping)' })
     @ApiResponse({ status: 201, type: Report })
     async generateReport(@CurrentUser() user: any, @Body() dto: GenerateReportDto) {
-        return this.reportsService.generateReport(user.id, user.companyId, dto);
+        const effectiveRegion = user.region || (dto.region && dto.region !== 'ALL' ? dto.region : null);
+        return this.reportsService.generateReport(user.id, user.companyId, {
+            ...dto,
+            ...(effectiveRegion ? { region: effectiveRegion } : { region: undefined }),
+        });
     }
 
     @Post('reports/:id/download')

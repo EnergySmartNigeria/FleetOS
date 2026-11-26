@@ -1,5 +1,29 @@
 import api from './api';
 
+export interface TripStop {
+    id: string;
+    order: number;
+    location: string;
+    type: 'dropoff' | 'pickup' | 'fuel' | 'checkpoint';
+    notes?: string | null;
+    plannedDwellMins?: number;
+    lat?: number | null;
+    lng?: number | null;
+    legDistanceKm?: number | null;
+    eta?: string | null;
+    status: 'pending' | 'arrived' | 'completed' | 'skipped';
+    arrivedAt?: string | null;
+    completedAt?: string | null;
+    autoDetected?: boolean;
+}
+
+export interface TripStopInput {
+    location: string;
+    type?: 'dropoff' | 'pickup' | 'fuel' | 'checkpoint';
+    notes?: string;
+    plannedDwellMins?: number;
+}
+
 export interface Trip {
     id: string;
     vehicleId: string;
@@ -26,6 +50,7 @@ export interface Trip {
     idlingDuration?: number;
     maxSpeed?: number;
     avgSpeed?: number;
+    stops?: TripStop[];
     createdAt?: string;
     updatedAt?: string;
 }
@@ -47,6 +72,7 @@ export interface ScheduleTripDto {
     tripName?: string;
     driverName?: string;
     maxSpeed?: number;
+    stops?: TripStopInput[];
 }
 
 export interface UpdateTripStatusDto {
@@ -117,6 +143,19 @@ export const getActiveTrips = async (): Promise<Trip[]> => {
  */
 export const getAllTrips = async (): Promise<Trip[]> => {
     const response = await api.get<Trip[]>('/client/trips');
+    return response.data;
+};
+
+/**
+ * Update the status of an intermediate stop on a multi-stop trip.
+ * PATCH /client/trips/:id/stops/:stopId
+ */
+export const updateTripStopStatus = async (
+    tripId: string,
+    stopId: string,
+    status: 'pending' | 'arrived' | 'completed' | 'skipped',
+): Promise<Trip> => {
+    const response = await api.patch<Trip>(`/client/trips/${tripId}/stops/${stopId}`, { status });
     return response.data;
 };
 

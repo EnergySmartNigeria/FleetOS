@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAppSelector } from '@/store';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import ReportPreviewModal from '@/components/modals/ReportPreviewModal';
@@ -25,6 +26,12 @@ import type {
 import { exportTransactionReportCsv } from '@/utils/transactionReportExport';
 
 const ReportsPage: React.FC = () => {
+  const authUser = useAppSelector((state) => state.auth.user) as any;
+  const lockedUserRegion: string | null = authUser?.region || null;
+  const regionOptions: string[] = Array.isArray(authUser?.companyRegions) && authUser.companyRegions.length > 0
+    ? authUser.companyRegions
+    : ['Lagos', 'South-West', 'Abuja / FCT', 'Port Harcourt / South-South', 'North-West (Kano/Kaduna)', 'South-East (Enugu/Onitsha)', 'North-Central', 'North-East'];
+
   const [activeTab, setActiveTab] = useState('generate-reports');
   const [reportHistory, setReportHistory] = useState<Report[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -48,6 +55,7 @@ const ReportsPage: React.FC = () => {
   const [generateForm, setGenerateForm] = useState<GenerateReportDto>({
     templateId: '',
     format: 'PDF',
+    ...(lockedUserRegion ? { region: lockedUserRegion } : {}),
   });
   const [scheduleForm, setScheduleForm] = useState<CreateReportScheduleDto>({
     templateId: '',
@@ -515,6 +523,32 @@ const ReportsPage: React.FC = () => {
                             <option value="PDF">PDF Document</option>
                             <option value="EXCEL">Excel Spreadsheet</option>
                             <option value="CSV">CSV File</option>
+                          </select>
+                        </div>
+
+                        {/* Region Scope */}
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-2">
+                            Operating Region {lockedUserRegion && <span className="text-orange-600">(Locked)</span>}
+                          </label>
+                          <select
+                            disabled={Boolean(lockedUserRegion)}
+                            value={lockedUserRegion || generateForm.region || ''}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setGenerateForm((prev) => {
+                                const next = { ...prev };
+                                if (val) next.region = val;
+                                else delete next.region;
+                                return next;
+                              });
+                            }}
+                            className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-orange-500 disabled:bg-gray-100"
+                          >
+                            {!lockedUserRegion && <option value="">All Regions (National)</option>}
+                            {regionOptions.map((r) => (
+                              <option key={r} value={r}>{r}</option>
+                            ))}
                           </select>
                         </div>
 

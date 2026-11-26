@@ -1,5 +1,27 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, IsNumber, IsUUID, IsDateString, IsOptional, IsEnum, IsBoolean } from 'class-validator';
+import { IsNotEmpty, IsString, IsNumber, IsUUID, IsDateString, IsOptional, IsEnum, IsBoolean, IsArray } from 'class-validator';
+
+export class TripStopInputDto {
+    @IsOptional()
+    @IsString()
+    id?: string;
+
+    @IsNotEmpty()
+    @IsString()
+    location: string;
+
+    @IsOptional()
+    @IsEnum(['dropoff', 'pickup', 'fuel', 'checkpoint'])
+    type?: 'dropoff' | 'pickup' | 'fuel' | 'checkpoint';
+
+    @IsOptional()
+    @IsString()
+    notes?: string;
+
+    @IsOptional()
+    @IsNumber()
+    plannedDwellMins?: number;
+}
 
 export class ScheduleTripDto {
     @ApiProperty({ description: 'The ID of the vehicle for the trip', example: 'uuid-of-vehicle' })
@@ -41,6 +63,11 @@ export class ScheduleTripDto {
     @IsOptional()
     @IsNumber()
     maxSpeed?: number;
+
+    @ApiProperty({ description: 'Optional ordered intermediate stops for multi-stop trips', required: false, type: [TripStopInputDto] })
+    @IsOptional()
+    @IsArray()
+    stops?: TripStopInputDto[];
 }
 
 export class UpdateTripDto {

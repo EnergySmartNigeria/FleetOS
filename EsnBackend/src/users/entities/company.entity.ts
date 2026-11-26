@@ -39,6 +39,10 @@ export class Company {
     @Column({ type: 'jsonb', nullable: true, default: {} })
     preferences: any;
 
+    @ApiProperty({ description: 'Configured operating regions/hubs for multi-region fleets', example: ['Lagos', 'Abuja / FCT', 'Port Harcourt'], required: false })
+    @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
+    regions: string[];
+
     @ApiProperty({ example: '/uploads/logos/logo-abc.png', description: 'URL path to the company logo', required: false })
     @Column({ nullable: true })
     logoUrl: string;

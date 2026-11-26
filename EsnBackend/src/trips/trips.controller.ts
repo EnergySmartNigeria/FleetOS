@@ -99,6 +99,19 @@ export class TripsController {
         return this.tripsService.updateTripStatus(user.id, id, body.action, user.companyId);
     }
 
+    @Patch('trips/:id/stops/:stopId')
+    @ApiOperation({ summary: 'Update status of an intermediate stop on a multi-stop trip' })
+    @ApiParam({ name: 'id', description: 'The unique identifier of the trip' })
+    @ApiParam({ name: 'stopId', description: 'The unique identifier of the stop' })
+    async updateTripStopStatus(
+        @CurrentUser() user: any,
+        @Param('id') id: string,
+        @Param('stopId') stopId: string,
+        @Body() body: { status: 'pending' | 'arrived' | 'completed' | 'skipped' },
+    ) {
+        return this.tripsService.updateTripStopStatus(user.id, id, stopId, body.status, user.companyId);
+    }
+
     @Delete('trips/:id')
     @ApiOperation({ summary: 'Delete a trip' })
     @ApiParam({ name: 'id', description: 'The unique identifier of the trip' })

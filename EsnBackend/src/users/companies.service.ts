@@ -1,19 +1,35 @@
-import { Inject, Injectable, forwardRef } from '@nestjs/common';
+import { Inject, Injectable, forwardRef, OnModuleInit, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, DataSource } from 'typeorm';
 import { Company } from './entities/company.entity';
 import { CreateCompanyDto } from './dto/create-company.dto';
 import { UsersService } from './users.service';
 import { UserStatus } from '../common/enums/user-status.enum';
 
 @Injectable()
-export class CompaniesService {
+export class CompaniesService implements OnModuleInit {
+    private readonly logger = new Logger(CompaniesService.name);
+
     constructor(
         @InjectRepository(Company)
         private readonly companyRepository: Repository<Company>,
         @Inject(forwardRef(() => UsersService))
         private readonly usersService: UsersService,
+        private readonly dataSource: DataSource,
     ) { }
+
+    async onModuleInit() {
+        try {
+            await this.dataSource.query(`
+                ALTER TABLE companies ADD COLUMN IF NOT EXISTS regions jsonb NOT NULL DEFAULT '[]'::jsonb;
+                ALTER TABLE users ADD COLUMN IF NOT EXISTS region varchar(80);
+                ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS region varchar(80);
+                ALTER TABLE reports ADD COLUMN IF NOT EXISTS region varchar(80);
+            `);
+        } catch (err: any) {
+            this.logger.warn(`Multi-region schema ensure warning: ${err?.message || err}`);
+        }
+    }
 
     private applyMaintenanceSetup(
         existingPreferences: any,
@@ -75,12 +91,17 @@ export class CompaniesService {
     async create(dto: CreateCompanyDto): Promise<Company> {
         const preferences = this.applyMaintenanceSetup({}, dto, dto.legalName);
 
+        const normalizedRegions = Array.isArray(dto.regions)
+            ? Array.from(new Set(dto.regions.map((r) => String(r || '').trim()).filter(Boolean)))
+            : [];
+
         // 1. Create the company
         const company = this.companyRepository.create({
             legalName: dto.legalName,
             contactEmail: dto.contactEmail,
             contactPhone: dto.contactPhone?.trim() || undefined,
             lowBalanceThreshold: dto.lowBalanceThreshold ?? 5000,
+            regions: normalizedRegions,
             preferences,
         });
         const savedCompany = await this.companyRepository.save(company);

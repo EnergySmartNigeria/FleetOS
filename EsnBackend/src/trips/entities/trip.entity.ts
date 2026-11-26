@@ -10,6 +10,23 @@ import {
 } from 'typeorm';
 import { Vehicle } from '../../fleet/entities/vehicle.entity';
 
+export interface TripStop {
+    id: string;
+    order: number;
+    location: string;
+    type: 'dropoff' | 'pickup' | 'fuel' | 'checkpoint';
+    notes?: string | null;
+    plannedDwellMins?: number;
+    lat?: number | null;
+    lng?: number | null;
+    legDistanceKm?: number | null;
+    eta?: string | null;
+    status: 'pending' | 'arrived' | 'completed' | 'skipped';
+    arrivedAt?: string | null;
+    completedAt?: string | null;
+    autoDetected?: boolean;
+}
+
 @Entity('trips')
 export class Trip {
     @ApiProperty({ description: 'The unique identifier of the trip' })
@@ -114,4 +131,8 @@ export class Trip {
     @ApiProperty({ description: 'Average speed during the trip in km/h', example: 65.2, required: false })
     @Column('decimal', { precision: 10, scale: 2, nullable: true })
     avgSpeed: number;
+
+    @ApiProperty({ description: 'Ordered intermediate stops along the trip route', required: false })
+    @Column({ type: 'jsonb', default: () => "'[]'::jsonb" })
+    stops: TripStop[];
 }

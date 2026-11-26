@@ -9,6 +9,7 @@ import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchFuelForecasts } from '@/store/slices/fuelForecastSlice';
 import { fetchVehiclePlayback, fetchFleetSummary } from '@/store/slices/vehiclesSlice';
 import { fetchTrips, fetchActiveTrips, fetchTripSummary, createTrip, updateTripStatus, deleteTrip, calculateTripFuelPlan } from '@/store/slices/tripManagementSlice';
+import { updateTripStopStatus, type TripStop } from '@/services/tripService';
 import { fetchDriverScorecard } from '@/store/slices/odometerSlice';
 import { format, subDays, startOfWeek, endOfWeek } from 'date-fns';
 
@@ -361,6 +362,51 @@ const TripManagementPage: React.FC = () => {
     speedLimit: '80',
   });
 
+  const [tripStops, setTripStops] = useState<Array<{
+    location: string;
+    type: 'dropoff' | 'pickup' | 'fuel' | 'checkpoint';
+    plannedDwellMins: string;
+    notes: string;
+  }>>([]);
+  const [busyStopKey, setBusyStopKey] = useState<string | null>(null);
+
+  const handleAddStop = () => {
+    setTripStops(prev => [...prev, { location: '', type: 'dropoff', plannedDwellMins: '15', notes: '' }]);
+  };
+
+  const handleUpdateStopField = (index: number, field: 'location' | 'type' | 'plannedDwellMins' | 'notes', value: string) => {
+    setTripStops(prev => prev.map((s, i) => (i === index ? { ...s, [field]: value } : s)));
+  };
+
+  const handleRemoveStop = (index: number) => {
+    setTripStops(prev => prev.filter((_, i) => i !== index));
+  };
+
+  const handleMoveStop = (index: number, dir: -1 | 1) => {
+    const next = index + dir;
+    if (next < 0 || next >= tripStops.length) return;
+    setTripStops(prev => {
+      const copy = [...prev];
+      const temp = copy[index];
+      copy[index] = copy[next]!;
+      copy[next] = temp!;
+      return copy;
+    });
+  };
+
+  const handleStopStatusChange = async (tripId: string, stopId: string, status: 'pending' | 'arrived' | 'completed' | 'skipped') => {
+    setBusyStopKey(`${tripId}:${stopId}`);
+    try {
+      await updateTripStopStatus(tripId, stopId, status);
+      dispatch(fetchActiveTrips());
+      dispatch(fetchTrips());
+    } catch (err: any) {
+      alert(err?.response?.data?.message || 'Failed to update stop status');
+    } finally {
+      setBusyStopKey(null);
+    }
+  };
+
   // Available vehicles and drivers from live fleet
   const availableVehicles = fleetSummary.map(v => {
     const pct = v.remainingFuelPercentage ?? v.fuelLevel ?? 0;
@@ -534,6 +580,15 @@ const TripManagementPage: React.FC = () => {
       return;
     }
     try {
+      const validStops = tripStops
+        .filter(s => s.location.trim().length > 0)
+        .map(s => ({
+          location: s.location.trim(),
+          type: s.type,
+          plannedDwellMins: Math.max(0, Number(s.plannedDwellMins) || 15),
+          ...(s.notes.trim() ? { notes: s.notes.trim() } : {}),
+        }));
+
       await dispatch(createTrip({
         tripName: tripForm.title || `Trip to ${tripForm.endLocation}`,
         vehicleId: tripForm.assignedVehicle,
@@ -542,8 +597,9 @@ const TripManagementPage: React.FC = () => {
         endLocation: tripForm.endLocation,
         ...(tripForm.assignedDriver.trim() ? { driverName: tripForm.assignedDriver.trim() } : {}),
         ...(Number(tripForm.speedLimit) > 0 ? { maxSpeed: Number(tripForm.speedLimit) } : {}),
+        ...(validStops.length > 0 ? { stops: validStops } : {}),
       })).unwrap();
-      alert('Trip scheduled successfully!');
+      alert(validStops.length > 0 ? `Multi-stop trip (${validStops.length} intermediate stop${validStops.length > 1 ? 's' : ''}) scheduled successfully!` : 'Trip scheduled successfully!');
       setTripForm({
         title: '',
         startLocation: '',
@@ -553,6 +609,7 @@ const TripManagementPage: React.FC = () => {
         assignedDriver: '',
         speedLimit: '80',
       });
+      setTripStops([]);
       dispatch(fetchTrips());
       dispatch(fetchTripSummary());
     } catch (err) {
@@ -737,6 +794,58 @@ const TripManagementPage: React.FC = () => {
                               <p className="text-sm font-medium text-gray-900">{trip.endLocation || 'N/A'}</p>
                             </div>
                           </div>
+                          {Array.isArray((trip as any).stops) && (trip as any).stops.length > 0 && (
+                            <div className="mt-3 p-3 rounded-lg bg-orange-50/60 border border-orange-100 space-y-2">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="font-semibold text-orange-900">
+                                  Intermediate Stops ({(trip as any).stops.filter((s: TripStop) => s.status === 'completed' || s.status === 'arrived').length}/{(trip as any).stops.length})
+                                </span>
+                                <span className="text-[10px] text-orange-700 font-medium">GPS auto-arrival active (300m)</span>
+                              </div>
+                              <div className="space-y-1.5">
+                                {(trip as any).stops.map((stop: TripStop) => {
+                                  const isBusy = busyStopKey === `${trip.id}:${stop.id}`;
+                                  return (
+                                    <div key={stop.id} className="flex items-center justify-between gap-2 bg-white px-2.5 py-2 rounded-md border border-gray-200 text-xs">
+                                      <div className="min-w-0">
+                                        <div className="font-semibold text-gray-900 truncate">
+                                          #{stop.order} · {stop.location}
+                                          <span className="ml-1.5 text-[10px] font-medium uppercase px-1.5 py-0.5 rounded bg-gray-100 text-gray-600">{stop.type}</span>
+                                        </div>
+                                        <div className="text-[11px] text-gray-500 flex flex-wrap gap-2">
+                                          {stop.legDistanceKm != null && <span>{stop.legDistanceKm} km</span>}
+                                          {stop.eta && <span>ETA {format(new Date(stop.eta), 'p')}</span>}
+                                          {stop.autoDetected && <span className="text-emerald-700 font-semibold">GPS Auto-Arrived</span>}
+                                          {stop.notes && <span className="truncate">· {stop.notes}</span>}
+                                        </div>
+                                      </div>
+                                      <div className="flex items-center gap-1 shrink-0">
+                                        <select
+                                          disabled={isBusy}
+                                          value={stop.status}
+                                          onChange={(e) => handleStopStatusChange(trip.id, stop.id, e.target.value as any)}
+                                          className={`text-[11px] font-semibold px-2 py-1 rounded border ${
+                                            stop.status === 'completed'
+                                              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                              : stop.status === 'arrived'
+                                                ? 'bg-blue-50 border-blue-200 text-blue-800'
+                                                : stop.status === 'skipped'
+                                                  ? 'bg-gray-100 border-gray-200 text-gray-600'
+                                                  : 'bg-amber-50 border-amber-200 text-amber-800'
+                                          }`}
+                                        >
+                                          <option value="pending">Pending</option>
+                                          <option value="arrived">Arrived</option>
+                                          <option value="completed">Completed</option>
+                                          <option value="skipped">Skipped</option>
+                                        </select>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
                         </div>
                         <div>
                           <div className="flex items-center justify-between mb-2">
@@ -1122,6 +1231,30 @@ const TripManagementPage: React.FC = () => {
                                     <span className="text-gray-900 font-medium">{trip.startLocation || 'Not recorded'}</span>
                                   </div>
                                 </div>
+                                {Array.isArray((trip as any).stops) && (trip as any).stops.length > 0 && (
+                                  <div className="pl-3 ml-1 border-l-2 border-orange-200 space-y-1.5 my-1">
+                                    {(trip as any).stops.map((stop: TripStop) => (
+                                      <div key={stop.id} className="flex items-center justify-between gap-2 text-xs bg-orange-50/50 px-2.5 py-1.5 rounded-md border border-orange-100">
+                                        <div className="min-w-0">
+                                          <span className="font-semibold text-orange-900">Stop #{stop.order}:</span>{' '}
+                                          <span className="text-gray-800">{stop.location}</span>
+                                          <span className="ml-1.5 text-[10px] uppercase text-gray-500">({stop.type})</span>
+                                        </div>
+                                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
+                                          stop.status === 'completed'
+                                            ? 'bg-emerald-100 text-emerald-800'
+                                            : stop.status === 'arrived'
+                                              ? 'bg-blue-100 text-blue-800'
+                                              : stop.status === 'skipped'
+                                                ? 'bg-gray-100 text-gray-600'
+                                                : 'bg-amber-100 text-amber-800'
+                                        }`}>
+                                          {stop.status}{stop.autoDetected ? ' · GPS' : ''}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
                                 <div className="flex items-start gap-2">
                                   <span className="w-2 h-2 rounded-full bg-red-500 mt-1.5 shrink-0" />
                                   <div className="text-xs">
@@ -1319,6 +1452,108 @@ const TripManagementPage: React.FC = () => {
                       />
                       <p className="text-xs text-gray-400 mt-1">Triggers an overspeeding alert if exceeded during this trip</p>
                     </div>
+                  </div>
+
+                  {/* Multi-Stop Route Builder */}
+                  <div className="mb-6 bg-gray-50 rounded-xl border border-gray-200 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h4 className="text-sm font-semibold text-gray-900">
+                          Intermediate Stops (Multi-Stop Route) {tripStops.length > 0 && <span className="text-orange-600">· {tripStops.length} Stop{tripStops.length > 1 ? 's' : ''}</span>}
+                        </h4>
+                        <p className="text-xs text-gray-500">
+                          Add delivery hubs, pickups, or fuel stops between Start and End Location. FleetOS calculates leg-by-leg distance, fuel, ETAs, and GPS auto-arrival.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleAddStop}
+                        className="px-3.5 py-1.5 rounded-lg bg-white border border-orange-300 text-orange-700 hover:bg-orange-50 text-xs font-semibold transition-colors"
+                      >
+                        + Add Stop
+                      </button>
+                    </div>
+
+                    {tripStops.length > 0 && (
+                      <div className="space-y-2.5 pt-1">
+                        {tripStops.map((stop, idx) => (
+                          <div key={idx} className="bg-white rounded-lg border border-gray-200 p-3 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center">
+                            <div className="md:col-span-4">
+                              <label className="block text-[11px] font-semibold text-gray-500 mb-1">Stop #{idx + 1} Location</label>
+                              <input
+                                type="text"
+                                placeholder="e.g. Apapa Depot, Ikeja Hub"
+                                value={stop.location}
+                                onChange={(e) => handleUpdateStopField(idx, 'location', e.target.value)}
+                                className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                              />
+                            </div>
+                            <div className="md:col-span-2">
+                              <label className="block text-[11px] font-semibold text-gray-500 mb-1">Stop Type</label>
+                              <select
+                                value={stop.type}
+                                onChange={(e) => handleUpdateStopField(idx, 'type', e.target.value)}
+                                className="w-full px-2.5 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                              >
+                                <option value="dropoff">Delivery / Drop-off</option>
+                                <option value="pickup">Pickup</option>
+                                <option value="fuel">Fuel Stop</option>
+                                <option value="checkpoint">Checkpoint</option>
+                              </select>
+                            </div>
+                            <div className="md:col-span-2">
+                              <label className="block text-[11px] font-semibold text-gray-500 mb-1">Dwell (mins)</label>
+                              <input
+                                type="number"
+                                min="0"
+                                max="240"
+                                value={stop.plannedDwellMins}
+                                onChange={(e) => handleUpdateStopField(idx, 'plannedDwellMins', e.target.value)}
+                                className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                              />
+                            </div>
+                            <div className="md:col-span-3">
+                              <label className="block text-[11px] font-semibold text-gray-500 mb-1">Notes (Optional)</label>
+                              <input
+                                type="text"
+                                placeholder="Gate / contact instructions"
+                                value={stop.notes}
+                                onChange={(e) => handleUpdateStopField(idx, 'notes', e.target.value)}
+                                className="w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                              />
+                            </div>
+                            <div className="md:col-span-1 flex items-end justify-end gap-1 pt-4 md:pt-5">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => handleMoveStop(idx, -1)}
+                                title="Move Up"
+                                className="px-1.5 py-1 rounded border border-gray-200 text-xs text-gray-600 hover:bg-gray-100 disabled:opacity-30"
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === tripStops.length - 1}
+                                onClick={() => handleMoveStop(idx, 1)}
+                                title="Move Down"
+                                className="px-1.5 py-1 rounded border border-gray-200 text-xs text-gray-600 hover:bg-gray-100 disabled:opacity-30"
+                              >
+                                ↓
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveStop(idx)}
+                                title="Remove Stop"
+                                className="px-2 py-1 rounded border border-red-200 text-xs text-red-600 hover:bg-red-50"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   {/* Action Buttons */}

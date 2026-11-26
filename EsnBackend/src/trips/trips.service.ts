@@ -1,7 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, OnModuleInit, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, MoreThanOrEqual } from 'typeorm';
-import { Trip } from './entities/trip.entity';
+import { Repository, MoreThanOrEqual, DataSource } from 'typeorm';
+import { Trip, TripStop } from './entities/trip.entity';
 import { OdometerReading } from './entities/odometer-reading.entity';
 import { Driver } from '../fleet/entities/driver.entity';
 import { Vehicle } from '../fleet/entities/vehicle.entity';
@@ -12,7 +12,9 @@ import { VehicleEfficiencyResponseDto, TripAnalyticsResponseDto } from './dto/tr
 import { PlanTripFuelDto, TripFuelPlanResponseDto } from './dto/trip.dto';
 
 @Injectable()
-export class TripsService {
+export class TripsService implements OnModuleInit {
+    private readonly logger = new Logger(TripsService.name);
+
     constructor(
         @InjectRepository(Trip)
         private readonly tripRepository: Repository<Trip>,
@@ -22,10 +24,61 @@ export class TripsService {
         private readonly driverRepository: Repository<Driver>,
         @InjectRepository(Vehicle)
         private readonly vehicleRepository: Repository<Vehicle>,
+        private readonly dataSource: DataSource,
         private readonly fleetService: FleetService,
         private readonly jimiSyncService: JimiSyncService,
         private readonly geocodingService: GeocodingService,
     ) { }
+
+    async onModuleInit() {
+        try {
+            await this.dataSource.query(
+                `ALTER TABLE trips ADD COLUMN IF NOT EXISTS stops jsonb NOT NULL DEFAULT '[]'::jsonb;`,
+            );
+        } catch (err: any) {
+            this.logger.warn(`trips.stops column ensure warning: ${err?.message || err}`);
+        }
+    }
+
+    private haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+        const R = 6371;
+        const dLat = ((lat2 - lat1) * Math.PI) / 180;
+        const dLon = ((lon2 - lon1) * Math.PI) / 180;
+        const a =
+            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos((lat1 * Math.PI) / 180) *
+                Math.cos((lat2 * Math.PI) / 180) *
+                Math.sin(dLon / 2) *
+                Math.sin(dLon / 2);
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    private async evaluateStopAutoArrival(trip: Trip): Promise<TripStop[]> {
+        const stops: TripStop[] = Array.isArray(trip.stops) ? [...trip.stops] : [];
+        if (trip.status !== 'in-progress' || stops.length === 0) return stops;
+        const vLat = Number(trip.vehicle?.lastLatitude);
+        const vLng = Number(trip.vehicle?.lastLongitude);
+        if (Number.isNaN(vLat) || Number.isNaN(vLng) || (vLat === 0 && vLng === 0)) return stops;
+
+        let changed = false;
+        const nowIso = new Date().toISOString();
+        for (const s of stops) {
+            if (s.status === 'pending' && s.lat != null && s.lng != null) {
+                const distKm = this.haversineKm(vLat, vLng, Number(s.lat), Number(s.lng));
+                if (distKm <= 0.3) {
+                    s.status = 'arrived';
+                    s.arrivedAt = nowIso;
+                    s.autoDetected = true;
+                    changed = true;
+                }
+            }
+        }
+        if (changed) {
+            await this.tripRepository.update(trip.id, { stops }).catch(() => {});
+            trip.stops = stops;
+        }
+        return stops;
+    }
 
     private async resolveOrCreateDriver(
         companyId: string | undefined,
@@ -72,7 +125,9 @@ export class TripsService {
             where: { vehicle: vehicleWhere },
             order: { startTime: 'DESC' },
         });
-        return trips.map((trip) => {
+        const enriched: any[] = [];
+        for (const trip of trips) {
+            const stops = await this.evaluateStopAutoArrival(trip);
             const startLoc = trip.startLocation && trip.startLocation !== 'Unknown Start' ? trip.startLocation : '';
             const endLoc = trip.endLocation && trip.endLocation !== 'Unknown Destination' ? trip.endLocation : '';
             const derivedName =
@@ -84,13 +139,15 @@ export class TripsService {
                     : startLoc
                     ? `Trip from ${startLoc.split(',')[0]}`
                     : 'Fleet Journey');
-            return {
+            enriched.push({
                 ...trip,
+                stops,
                 tripName: derivedName,
                 plateNumber: trip.vehicle?.plateNumber || 'Unknown Plate',
                 driverName: trip.driverName || trip.vehicle?.assignedDriver || 'Unassigned',
-            };
-        });
+            });
+        }
+        return enriched;
     }
 
     async scheduleTrip(userId: string, createDto: any, companyId?: string): Promise<Trip> {
@@ -111,27 +168,84 @@ export class TripsService {
             });
         }
 
-        const { driverId: _ignoredDriverId, ...tripPayload } = createDto;
+        const { driverId: _ignoredDriverId, stops: rawStops, ...tripPayload } = createDto;
         const plannedStart = tripPayload.scheduledStartTime
             ? new Date(tripPayload.scheduledStartTime)
             : (tripPayload.startTime ? new Date(tripPayload.startTime) : new Date());
 
-        let plannedDistance = Number(tripPayload.plannedDistance || 0);
-        if (!plannedDistance && tripPayload.startLocation && tripPayload.endLocation) {
-            const routedKm = await this.geocodingService
-                .estimateRoadDistanceKm(tripPayload.startLocation, tripPayload.endLocation)
-                .catch(() => null);
-            plannedDistance = routedKm || 25.0;
+        // Normalize & geocode intermediate stops (if any)
+        const normalizedStops: TripStop[] = Array.isArray(rawStops)
+            ? rawStops
+                .filter((s: any) => s && String(s.location || '').trim().length > 0)
+                .map((s: any, idx: number) => ({
+                    id: s.id || `stop-${idx + 1}-${Date.now().toString(36)}`,
+                    order: idx + 1,
+                    location: String(s.location).trim(),
+                    type: (['dropoff', 'pickup', 'fuel', 'checkpoint'].includes(s.type) ? s.type : 'dropoff') as TripStop['type'],
+                    notes: s.notes ? String(s.notes).trim() : null,
+                    plannedDwellMins: Math.max(0, Math.min(240, Number(s.plannedDwellMins ?? 15))),
+                    lat: null,
+                    lng: null,
+                    legDistanceKm: null,
+                    eta: null,
+                    status: 'pending' as const,
+                    arrivedAt: null,
+                    completedAt: null,
+                    autoDetected: false,
+                }))
+            : [];
+
+        // Geocode each stop for GPS auto-arrival
+        for (const stop of normalizedStops) {
+            const coords = await this.geocodingService.getCoordinates(stop.location).catch(() => null);
+            if (coords) {
+                stop.lat = coords.lat;
+                stop.lng = coords.lng;
+            }
         }
+
+        // Compute multi-leg planned distance & cumulative ETAs (Origin -> Stop 1 -> ... -> Destination)
+        let plannedDistance = Number(tripPayload.plannedDistance || 0);
+        let cursorTimeMs = plannedStart.getTime();
+        if (!plannedDistance && tripPayload.startLocation && tripPayload.endLocation) {
+            const waypoints = [
+                tripPayload.startLocation,
+                ...normalizedStops.map((s) => s.location),
+                tripPayload.endLocation,
+            ];
+            let totalKm = 0;
+            for (let i = 0; i < waypoints.length - 1; i++) {
+                const legKm =
+                    (await this.geocodingService
+                        .estimateRoadDistanceKm(waypoints[i], waypoints[i + 1])
+                        .catch(() => null)) || 12.0;
+                totalKm += legKm;
+                const legDriveMins = Math.max(8, Math.round((legKm / 40) * 60));
+                cursorTimeMs += legDriveMins * 60000;
+                if (i < normalizedStops.length) {
+                    normalizedStops[i].legDistanceKm = Number(legKm.toFixed(1));
+                    normalizedStops[i].eta = new Date(cursorTimeMs).toISOString();
+                    cursorTimeMs += (normalizedStops[i].plannedDwellMins || 15) * 60000;
+                }
+            }
+            plannedDistance = Number(totalKm.toFixed(1));
+        }
+
         const effL100km = Number(vehicle.fuelBaseline) > 0 ? Number(vehicle.fuelBaseline) : 12;
         const estimatedFuel = plannedDistance > 0 ? Number(((plannedDistance * effL100km) / 100).toFixed(2)) : undefined;
         const estimatedCost = estimatedFuel != null ? Math.round(estimatedFuel * 1350) : undefined;
-        const eta = plannedDistance > 0
-            ? new Date(plannedStart.getTime() + Math.max(15, Math.round((plannedDistance / 40) * 60)) * 60000)
-            : undefined;
+        const eta =
+            plannedDistance > 0
+                ? new Date(
+                    normalizedStops.length > 0 && cursorTimeMs > plannedStart.getTime()
+                        ? cursorTimeMs
+                        : plannedStart.getTime() + Math.max(15, Math.round((plannedDistance / 40) * 60)) * 60000,
+                )
+                : undefined;
 
         const trip = this.tripRepository.create({
             ...tripPayload,
+            stops: normalizedStops,
             startTime: plannedStart,
             scheduledStartTime: plannedStart,
             ...(plannedDistance > 0 ? { plannedDistance } : {}),
@@ -143,6 +257,46 @@ export class TripsService {
             status: 'scheduled',
         });
         return this.tripRepository.save(trip) as unknown as Promise<Trip>;
+    }
+
+    async updateTripStopStatus(
+        userId: string,
+        tripId: string,
+        stopId: string,
+        status: 'pending' | 'arrived' | 'completed' | 'skipped',
+        companyId?: string,
+    ): Promise<Trip> {
+        const allowed = ['pending', 'arrived', 'completed', 'skipped'];
+        if (!allowed.includes(status)) {
+            throw new BadRequestException(`Invalid stop status: ${status}`);
+        }
+        const vehicleWhere: any = companyId ? { companyId } : { userId };
+        const trip = await this.tripRepository.findOne({
+            where: { id: tripId, vehicle: vehicleWhere },
+            relations: ['vehicle'],
+        });
+        if (!trip) throw new NotFoundException('Trip not found');
+
+        const stops: TripStop[] = Array.isArray(trip.stops) ? [...trip.stops] : [];
+        const target = stops.find((s) => s.id === stopId);
+        if (!target) throw new NotFoundException('Stop not found on this trip');
+
+        const nowIso = new Date().toISOString();
+        target.status = status;
+        if (status === 'arrived' && !target.arrivedAt) {
+            target.arrivedAt = nowIso;
+            target.autoDetected = false;
+        } else if (status === 'completed') {
+            if (!target.arrivedAt) target.arrivedAt = nowIso;
+            target.completedAt = nowIso;
+        } else if (status === 'pending') {
+            target.arrivedAt = null;
+            target.completedAt = null;
+            target.autoDetected = false;
+        }
+
+        trip.stops = stops;
+        return this.tripRepository.save(trip);
     }
 
     async updateTrip(userId: string, id: string, updateDto: any, companyId?: string): Promise<Trip> {
@@ -735,8 +889,11 @@ export class TripsService {
             const rawPct = plannedKm > 0 ? Math.round((coveredKm / plannedKm) * 100) : 0;
             const progressPct = coveredKm > 0 ? Math.max(2, Math.min(100, rawPct)) : (!awaitingMovement && liveSpeed > 0 ? 2 : 0);
 
+            const evaluatedStops = await this.evaluateStopAutoArrival(trip);
+
             results.push({
                 id: trip.id,
+                stops: evaluatedStops,
                 tripName: trip.tripName || `${trip.startLocation} to ${trip.endLocation}`,
                 vehicleId: trip.vehicleId,
                 plateNumber: vehicle?.plateNumber,

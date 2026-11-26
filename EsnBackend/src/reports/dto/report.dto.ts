@@ -31,4 +31,9 @@ export class GenerateReportDto {
     @IsOptional()
     @IsISO8601()
     scheduledAt?: string;
+
+    @ApiProperty({ description: 'Optional operating region to scope this report to (e.g. Abuja / FCT)', required: false })
+    @IsOptional()
+    @IsString()
+    region?: string;
 }

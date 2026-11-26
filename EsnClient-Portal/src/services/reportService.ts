@@ -12,6 +12,7 @@ export interface Report {
     fileSizeBytes: number;
     dateFrom: string;
     dateTo: string;
+    region?: string | null;
     scheduledAt: string;
     userId: string;
     createdAt: string;
@@ -80,6 +81,7 @@ export interface GenerateReportDto {
     format?: string;
     dateFrom?: string;
     dateTo?: string;
+    region?: string;
     scheduledAt?: string;
 }
 

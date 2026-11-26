@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsNumber, IsOptional, IsString, Min, MinLength } from 'class-validator';
+import { IsArray, IsEmail, IsNotEmpty, IsNumber, IsOptional, IsString, Min, MinLength } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 
@@ -60,4 +60,10 @@ export class CreateCompanyDto {
     @IsOptional()
     @IsString()
     preferredMaintenancePartnerAddress?: string;
+
+    @ApiProperty({ example: ['Lagos', 'Abuja / FCT', 'Port Harcourt'], description: 'Operating regions/hubs for this client company', required: false })
+    @IsOptional()
+    @IsArray()
+    @IsString({ each: true })
+    regions?: string[];
 }

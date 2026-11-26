@@ -49,4 +49,9 @@ export class CreateUserDto {
   @IsEnum(UserStatus)
   @IsOptional()
   status?: UserStatus;
+
+  @ApiPropertyOptional({ example: 'Abuja / FCT', description: 'Optional regional hub scope (omit for All Regions / HQ)' })
+  @IsString()
+  @IsOptional()
+  region?: string;
 }

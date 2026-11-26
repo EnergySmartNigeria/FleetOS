@@ -107,9 +107,11 @@ export class ReportsService {
         });
     }
 
-    async findAllByCompany(companyId: string): Promise<Report[]> {
+    async findAllByCompany(companyId: string, region?: string | null): Promise<Report[]> {
+        const where: any = { companyId };
+        if (region) where.region = region;
         return this.reportRepository.find({
-            where: { companyId },
+            where,
             order: { createdAt: 'DESC' },
         });
     }
@@ -123,9 +125,10 @@ export class ReportsService {
         const dateFrom = dto.dateFrom || new Date(new Date().setDate(1)).toISOString().split('T')[0];
         const dateTo = dto.dateTo || new Date().toISOString().split('T')[0];
         const format = dto.format || ReportFormat.PDF;
+        const effectiveRegion = dto.region && dto.region !== 'ALL' ? dto.region.trim() : null;
 
-        // Generate report data directly
-        const data = await this.buildReportData(dto.templateId, companyId, dateFrom, dateTo);
+        // Generate report data directly (scoped to region when set)
+        const data = await this.buildReportData(dto.templateId, companyId, dateFrom, dateTo, effectiveRegion);
 
         // Calculate REAL byte size using the CSV serializer to avoid "demo" dummy size estimations
         let fileSizeBytes = 0;
@@ -136,16 +139,18 @@ export class ReportsService {
             fileSizeBytes = 50; // minimal size for empty report
         }
 
+        const regionTag = effectiveRegion ? ` (${effectiveRegion})` : '';
         const report = this.reportRepository.create({
             userId,
             companyId,
-            title: `${template.name} - ${dateFrom} to ${dateTo}`,
+            title: `${template.name}${regionTag} - ${dateFrom} to ${dateTo}`,
             type: dto.templateId,
             category: template.category,
             format,
             status: ReportStatus.COMPLETED,
             dateFrom,
             dateTo,
+            region: effectiveRegion,
             fileSizeBytes,
             downloadCount: 0,
             url: `reports/${companyId}/${dto.templateId}-${Date.now()}.${format.toLowerCase()}`,
@@ -163,8 +168,8 @@ export class ReportsService {
         report.downloadCount += 1;
         await this.reportRepository.save(report);
 
-        // Return the actual report data
-        const data = await this.buildReportData(report.type, report.companyId, report.dateFrom, report.dateTo);
+        // Return the actual report data (preserving regional scope)
+        const data = await this.buildReportData(report.type, report.companyId, report.dateFrom, report.dateTo, report.region || null);
         return { report, data };
     }
 
@@ -331,23 +336,55 @@ export class ReportsService {
 
     // ── Data Builders ─────────────────────────────────────────────────────────
 
-    private async buildReportData(type: string, companyId: string, dateFrom: string, dateTo: string) {
+    private async buildReportData(type: string, companyId: string, dateFrom: string, dateTo: string, region?: string | null) {
         const start = new Date(dateFrom);
         const end = new Date(dateTo);
         end.setHours(23, 59, 59, 999);
 
+        let result: any;
         switch (type) {
-            case 'fleet-overview':      return this.buildFleetOverview(companyId);
-            case 'fuel-consumption':    return this.buildFuelConsumption(companyId, start, end);
-            case 'vehicle-performance': return this.buildVehiclePerformance(companyId, start, end);
-            case 'transaction-history': return this.buildTransactionHistory(companyId, start, end);
-            case 'trip-management':     return this.buildTripManagement(companyId, start, end);
-            case 'maintenance':         return this.buildMaintenance(companyId);
-            case 'fuel-forecast':       return this.buildFuelForecast(companyId);
-            case 'fuel-cards':          return this.buildFuelCards(companyId, start, end);
-            case 'driver-behaviour':    return this.buildDriverBehaviour(companyId, start, end);
-            default:                    return { rows: [] };
+            case 'fleet-overview':      result = await this.buildFleetOverview(companyId); break;
+            case 'fuel-consumption':    result = await this.buildFuelConsumption(companyId, start, end); break;
+            case 'vehicle-performance': result = await this.buildVehiclePerformance(companyId, start, end); break;
+            case 'transaction-history': result = await this.buildTransactionHistory(companyId, start, end); break;
+            case 'trip-management':     result = await this.buildTripManagement(companyId, start, end); break;
+            case 'maintenance':         result = await this.buildMaintenance(companyId); break;
+            case 'fuel-forecast':       result = await this.buildFuelForecast(companyId); break;
+            case 'fuel-cards':          result = await this.buildFuelCards(companyId, start, end); break;
+            case 'driver-behaviour':    result = await this.buildDriverBehaviour(companyId, start, end); break;
+            default:                    result = { rows: [] };
         }
+
+        // If scoped to a specific operating region, filter rows to vehicles in that region
+        if (region && Array.isArray(result?.rows)) {
+            const regionVehicles = await this.vehicleRepository.find({ where: { companyId, region } });
+            const allowedPlates = new Set(regionVehicles.map((v) => String(v.plateNumber || '').toUpperCase().trim()).filter(Boolean));
+            const allowedIds = new Set(regionVehicles.map((v) => v.id));
+            const allowedDrivers = new Set(regionVehicles.map((v) => String(v.assignedDriver || '').toLowerCase().trim()).filter(Boolean));
+
+            const filteredRows = result.rows.filter((row: any) => {
+                const plate = String(row.plateNumber || row.vehiclePlate || row.plate || row.vehicle || '').toUpperCase().trim();
+                const vid = row.vehicleId || row.id;
+                const drv = String(row.driverName || row.assignedDriver || row.driver || '').toLowerCase().trim();
+                if (plate && allowedPlates.has(plate)) return true;
+                if (vid && allowedIds.has(vid)) return true;
+                if (!plate && drv && allowedDrivers.has(drv)) return true;
+                return false;
+            });
+
+            return {
+                ...result,
+                summary: {
+                    ...(result.summary || {}),
+                    region,
+                    regionalVehicleCount: regionVehicles.length,
+                    totalRows: filteredRows.length,
+                },
+                rows: filteredRows,
+            };
+        }
+
+        return result;
     }
 
     private async buildFleetOverview(companyId: string) {

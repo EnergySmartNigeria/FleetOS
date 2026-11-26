@@ -48,6 +48,7 @@ const blankForm = (): CreateAdminVehicleRequest => ({
   cameraImei: '',
   contractId: '',
   department: '',
+  region: '',
   assignedDriver: '',
   tankCapacity: 0,
   baseOdometer: 0,
@@ -276,6 +277,7 @@ const VehicleManagementPage: React.FC = () => {
       cameraImei: v.cameraImei || '',
       contractId: v.contractId || '',
       department: v.department || '',
+      region: (v as any).region || '',
       assignedDriver: v.assignedDriver || '',
       tankCapacity: v.tankCapacity || 0,
       baseOdometer: v.baseOdometer || 0,
@@ -308,6 +310,7 @@ const VehicleManagementPage: React.FC = () => {
         vin: form.vin,
         contractId: form.contractId,
         department: form.department,
+        region: (form as any).region?.trim() || '',
         assignedDriver: form.assignedDriver,
         tankCapacity: Number(form.tankCapacity),
         baseOdometer: Number(form.baseOdometer),
@@ -537,6 +540,30 @@ const VehicleManagementPage: React.FC = () => {
             value={form.department}
             onChange={e => setField('department', e.target.value)}
           />
+        </div>
+
+        {/* Operating Region / Hub */}
+        <div className="veh-form-group">
+          <label className="veh-form-label">Operating Region / Hub</label>
+          <input
+            id="veh-region-input"
+            type="text"
+            list="veh-region-presets"
+            className="veh-form-input"
+            placeholder="e.g. Lagos, Abuja / FCT, Port Harcourt"
+            value={(form as any).region || ''}
+            onChange={e => setField('region' as any, e.target.value)}
+          />
+          <datalist id="veh-region-presets">
+            <option value="Lagos" />
+            <option value="South-West" />
+            <option value="Abuja / FCT" />
+            <option value="Port Harcourt / South-South" />
+            <option value="North-West (Kano/Kaduna)" />
+            <option value="South-East (Enugu/Onitsha)" />
+            <option value="North-Central" />
+            <option value="North-East" />
+          </datalist>
         </div>
 
         {/* Assigned Driver */}

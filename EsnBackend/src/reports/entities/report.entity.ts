@@ -74,6 +74,10 @@ export class Report {
     @Column({ nullable: true })
     dateTo: string;
 
+    @ApiProperty({ example: 'Abuja / FCT', description: 'Optional region this report is scoped to (null = All Regions)', nullable: true })
+    @Column({ type: 'varchar', length: 80, nullable: true })
+    region: string | null;
+
     @ApiProperty({ nullable: true, description: 'Set if this is a scheduled report' })
     @Column({ nullable: true })
     scheduledAt: Date;

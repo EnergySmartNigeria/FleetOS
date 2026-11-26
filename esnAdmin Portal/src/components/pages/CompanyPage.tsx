@@ -157,13 +157,26 @@ const CompanyPage: React.FC = () => {
   const [isLoadingSummary, setIsLoadingSummary] = useState(true);
   const [esnVendors, setEsnVendors] = useState<AdminMaintenanceVendorRecord[]>([]);
 
-  const [newCompanyForm, setNewCompanyForm] = useState<CreateAdminCompanyRequest & { confirmPassword?: string }>({
+  const NIGERIA_REGION_PRESETS = [
+    'Lagos',
+    'South-West',
+    'Abuja / FCT',
+    'Port Harcourt / South-South',
+    'North-West (Kano/Kaduna)',
+    'South-East (Enugu/Onitsha)',
+    'North-Central',
+    'North-East',
+  ];
+  const [customRegionInput, setCustomRegionInput] = useState('');
+
+  const [newCompanyForm, setNewCompanyForm] = useState<CreateAdminCompanyRequest & { confirmPassword?: string; regions?: string[] }>({
     legalName: '',
     contactEmail: '',
     contactPhone: '',
     password: '',
     confirmPassword: '',
     lowBalanceThreshold: 5000,
+    regions: ['Lagos'],
     maintenanceMode: 'esn_partner',
     preferredMaintenanceVendorId: '',
     preferredMaintenancePartnerName: '',
@@ -176,12 +189,13 @@ const CompanyPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const [editCompanyForm, setEditCompanyForm] = useState<UpdateAdminCompanyRequest & { id: string; currentLogoUrl?: string }>({
+  const [editCompanyForm, setEditCompanyForm] = useState<UpdateAdminCompanyRequest & { id: string; currentLogoUrl?: string; regions?: string[] }>({
     id: '',
     legalName: '',
     contactEmail: '',
     contactPhone: '',
     lowBalanceThreshold: 5000,
+    regions: [],
     currentLogoUrl: undefined,
     maintenanceMode: 'esn_partner',
     preferredMaintenanceVendorId: '',
@@ -190,6 +204,20 @@ const CompanyPage: React.FC = () => {
     preferredMaintenancePartnerEmail: '',
     preferredMaintenancePartnerAddress: '',
   });
+
+  const toggleRegion = (formType: 'new' | 'edit', region: string) => {
+    const trimmed = region.trim();
+    if (!trimmed) return;
+    if (formType === 'new') {
+      const cur = newCompanyForm.regions || [];
+      const next = cur.includes(trimmed) ? cur.filter((r) => r !== trimmed) : [...cur, trimmed];
+      setNewCompanyForm({ ...newCompanyForm, regions: next });
+    } else {
+      const cur = editCompanyForm.regions || [];
+      const next = cur.includes(trimmed) ? cur.filter((r) => r !== trimmed) : [...cur, trimmed];
+      setEditCompanyForm({ ...editCompanyForm, regions: next });
+    }
+  };
   const [editCompanyLogo, setEditCompanyLogo] = useState<File | null>(null);
 
   useEffect(() => {
@@ -361,6 +389,7 @@ const CompanyPage: React.FC = () => {
       contactEmail: company.contactEmail,
       contactPhone: company.contactPhone || '',
       lowBalanceThreshold: company.lowBalanceThreshold ?? 5000,
+      regions: Array.isArray((company as any).regions) ? (company as any).regions : [],
       currentLogoUrl: company.logoUrl,
       maintenanceMode: ms.mode || 'esn_partner',
       preferredMaintenanceVendorId: ms.vendorId || '',
@@ -1078,6 +1107,54 @@ const CompanyPage: React.FC = () => {
                 />
               </div>
               <div className="form-group full-width">
+                <label>Operating Regions / Hubs (Multi-Region Fleet)</label>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                  {Array.from(new Set([...NIGERIA_REGION_PRESETS, ...(editCompanyForm.regions || [])])).map((reg) => {
+                    const active = (editCompanyForm.regions || []).includes(reg);
+                    return (
+                      <button
+                        key={reg}
+                        type="button"
+                        onClick={() => toggleRegion('edit', reg)}
+                        style={{
+                          padding: '5px 10px',
+                          borderRadius: 99,
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          border: active ? '1px solid #ea580c' : '1px solid #d1d5db',
+                          background: active ? '#fff7ed' : '#ffffff',
+                          color: active ? '#c2410c' : '#4b5563',
+                        }}
+                      >
+                        {active ? '✓ ' : '+ '}{reg}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    type="text"
+                    value={customRegionInput}
+                    onChange={(e) => setCustomRegionInput(e.target.value)}
+                    placeholder="Add custom hub (e.g. Warri Depot, Lekki Hub)"
+                    style={{ flex: 1 }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (customRegionInput.trim()) {
+                        toggleRegion('edit', customRegionInput.trim());
+                        setCustomRegionInput('');
+                      }
+                    }}
+                    style={{ padding: '0 14px', borderRadius: 8, border: '1px solid #d1d5db', background: '#f8fafc', fontWeight: 600, fontSize: 12, cursor: 'pointer' }}
+                  >
+                    Add Hub
+                  </button>
+                </div>
+              </div>
+              <div className="form-group full-width">
                 <label><Camera size={16} /> Update Company Logo (syncs to Client Portal)</label>
                 <input
                   type="file"
@@ -1543,6 +1620,54 @@ const CompanyPage: React.FC = () => {
                 onChange={(e) => setNewCompanyForm({ ...newCompanyForm, lowBalanceThreshold: Number(e.target.value) })}
                 placeholder="e.g. 5000"
               />
+            </div>
+            <div className="form-group full-width">
+              <label>Operating Regions / Hubs (Select all regions this client operates in)</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                {Array.from(new Set([...NIGERIA_REGION_PRESETS, ...(newCompanyForm.regions || [])])).map((reg) => {
+                  const active = (newCompanyForm.regions || []).includes(reg);
+                  return (
+                    <button
+                      key={reg}
+                      type="button"
+                      onClick={() => toggleRegion('new', reg)}
+                      style={{
+                        padding: '5px 10px',
+                        borderRadius: 99,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        border: active ? '1px solid #ea580c' : '1px solid #d1d5db',
+                        background: active ? '#fff7ed' : '#ffffff',
+                        color: active ? '#c2410c' : '#4b5563',
+                      }}
+                    >
+                      {active ? '✓ ' : '+ '}{reg}
+                    </button>
+                  );
+                })}
+              </div>
+              <div style={{ display: 'flex', gap: 6 }}>
+                <input
+                  type="text"
+                  value={customRegionInput}
+                  onChange={(e) => setCustomRegionInput(e.target.value)}
+                  placeholder="Add custom hub (e.g. IHS North Hub, Apapa)"
+                  style={{ flex: 1 }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (customRegionInput.trim()) {
+                      toggleRegion('new', customRegionInput.trim());
+                      setCustomRegionInput('');
+                    }
+                  }}
+                  style={{ padding: '0 14px', borderRadius: 8, border: '1px solid #d1d5db', background: '#f8fafc', fontWeight: 600, fontSize: 12, cursor: 'pointer' }}
+                >
+                  Add Hub
+                </button>
+              </div>
             </div>
             <div className="form-group full-width">
               <label><Camera size={16} /> Company Logo (displays on Client Portal)</label>

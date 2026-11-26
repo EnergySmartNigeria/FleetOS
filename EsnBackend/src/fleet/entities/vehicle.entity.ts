@@ -56,6 +56,10 @@ export class Vehicle {
     @Column({ nullable: true })
     department: string;
 
+    @ApiProperty({ description: 'The operating region/hub this vehicle belongs to', example: 'Abuja / FCT', required: false })
+    @Column({ type: 'varchar', length: 80, nullable: true })
+    region: string | null;
+
     @ApiProperty({ description: 'The name of the driver assigned to this vehicle', example: 'John Doe', required: false })
     @Column({ nullable: true })
     assignedDriver: string;
