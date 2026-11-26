@@ -368,21 +368,35 @@ const VendorPortalPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Right Sign-In Form Panel */}
-        <div className="lg:w-1/2 flex items-center justify-center p-6 sm:p-12 lg:p-16 bg-gray-50">
-          <div className="w-full max-w-md bg-white rounded-2xl border border-gray-200 shadow-sm p-8 sm:p-10">
+        {/* Right Glassmorphism Sign-In Form Panel */}
+        <div
+          className="relative lg:w-1/2 flex items-start justify-center p-6 pt-10 sm:p-12 sm:pt-14 lg:px-16 lg:pt-20 overflow-hidden bg-slate-100"
+          style={{
+            backgroundImage:
+              'radial-gradient(520px 420px at 18% 12%, rgba(234, 88, 12, 0.16), transparent 60%), radial-gradient(480px 400px at 88% 82%, rgba(226, 181, 80, 0.22), transparent 62%), linear-gradient(145deg, #f8fafc 0%, #eef2f7 55%, #f1f5f9 100%)',
+          }}
+        >
+          <div
+            className="relative z-10 w-full max-w-md rounded-3xl p-8 sm:p-10 backdrop-blur-2xl border border-white/75"
+            style={{
+              background:
+                'linear-gradient(145deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.56) 100%)',
+              boxShadow:
+                '0 28px 64px -24px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.92)',
+            }}
+          >
             <div className="mb-7">
-              <div className="text-xs font-semibold uppercase tracking-wider text-orange-600">
+              <div className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider text-orange-700 bg-orange-500/10 border border-orange-500/20 backdrop-blur-md">
                 Partner Workshop Access
               </div>
-              <h2 className="text-2xl font-bold text-gray-900 mt-1.5">Sign in to your account</h2>
-              <p className="text-sm text-gray-500 mt-1.5">
+              <h2 className="text-2xl font-bold text-gray-900 mt-3">Sign in to your account</h2>
+              <p className="text-sm text-gray-600 mt-1.5">
                 Enter the credentials provisioned by Energy Smart Nigeria.
               </p>
             </div>
 
             {loginError && (
-              <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700">
+              <div className="mb-5 p-3.5 rounded-xl bg-red-500/10 backdrop-blur-md border border-red-300/60 text-xs font-medium text-red-700">
                 {loginError}
               </div>
             )}
@@ -399,7 +413,7 @@ const VendorPortalPage: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="fleet@workshop.com"
-                  className="w-full px-4 py-3 text-sm text-gray-900 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition"
+                  className="w-full px-4 py-3 text-sm text-gray-900 bg-white/65 backdrop-blur-md border border-white/90 shadow-inner rounded-xl focus:outline-none focus:bg-white/90 focus:ring-2 focus:ring-orange-500/50 focus:border-orange-400 transition"
                 />
               </div>
 
@@ -415,13 +429,13 @@ const VendorPortalPage: React.FC = () => {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Enter your password"
-                    className="w-full px-4 py-3 pr-11 text-sm text-gray-900 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition"
+                    className="w-full px-4 py-3 pr-11 text-sm text-gray-900 bg-white/65 backdrop-blur-md border border-white/90 shadow-inner rounded-xl focus:outline-none focus:bg-white/90 focus:ring-2 focus:ring-orange-500/50 focus:border-orange-400 transition"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-800 p-1"
                   >
                     {showPassword ? (
                       <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -440,14 +454,20 @@ const VendorPortalPage: React.FC = () => {
               <button
                 type="submit"
                 disabled={loginLoading}
-                className="w-full py-3 rounded-xl bg-orange-600 text-white text-sm font-semibold hover:bg-orange-700 disabled:opacity-60 shadow-sm transition cursor-pointer"
+                className="w-full py-3.5 rounded-xl text-white text-sm font-semibold backdrop-blur-xl border border-white/35 disabled:opacity-60 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer"
+                style={{
+                  background:
+                    'linear-gradient(135deg, rgba(234, 88, 12, 0.88) 0%, rgba(220, 38, 38, 0.84) 100%)',
+                  boxShadow:
+                    '0 14px 32px -10px rgba(234, 88, 12, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
+                }}
               >
                 {loginLoading ? 'Signing In...' : 'Sign In to Partner Portal'}
               </button>
             </form>
 
-            <div className="mt-7 pt-6 border-t border-gray-100 text-center">
-              <p className="text-xs text-gray-500">
+            <div className="mt-7 pt-6 border-t border-slate-200/70 text-center">
+              <p className="text-xs text-gray-600">
                 Not yet a verified ESN maintenance partner?{' '}
                 <a
                   href="mailto:support@energysmartng.com?subject=ESN%20Maintenance%20Partner%20Portal%20Access"
