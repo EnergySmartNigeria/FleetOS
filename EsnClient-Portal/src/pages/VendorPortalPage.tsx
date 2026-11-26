@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import esnLogo from '@/assets/esn.jpeg';
 
 interface QuoteItem {
   description: string;
@@ -77,6 +78,7 @@ const VendorPortalPage: React.FC = () => {
   const [token, setToken] = useState<string>(() => localStorage.getItem(TOKEN_KEY) || '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [loginError, setLoginError] = useState('');
 
@@ -273,54 +275,189 @@ const VendorPortalPage: React.FC = () => {
     [quoteItems],
   );
 
-  // ── Login Screen ──────────────────────────────────────────────────────────
+  // ── Split-Screen Login ────────────────────────────────────────────────────
   if (!token) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
-        <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-gray-200 p-8">
-          <div className="mb-6">
-            <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-semibold bg-orange-50 text-orange-700 border border-orange-200">
-              Energy Smart Nigeria • Partner Workshop Portal
-            </span>
-            <h1 className="text-2xl font-bold text-gray-900 mt-3">Maintenance Service Provider Sign In</h1>
-            <p className="text-sm text-gray-500 mt-1">
-              Manage dispatched fleet work orders, submit itemized quotes, upload inspection photos, and track payouts.
-            </p>
+      <div className="min-h-screen flex flex-col lg:flex-row bg-white">
+        {/* Left Brand / Value Showcase Panel */}
+        <div
+          className="relative lg:w-1/2 bg-[#0b0e14] text-white flex flex-col justify-between p-8 sm:p-12 lg:p-16 overflow-hidden"
+          style={{
+            backgroundImage:
+              'radial-gradient(640px 480px at 12% 8%, rgba(234, 88, 12, 0.22), transparent 62%), radial-gradient(560px 460px at 90% 92%, rgba(226, 181, 80, 0.16), transparent 60%)',
+          }}
+        >
+          {/* Top Brand Lockup */}
+          <div className="relative z-10 flex items-center gap-3.5">
+            <img
+              src={esnLogo}
+              alt="Energy Smart Nigeria"
+              className="h-11 w-auto rounded-lg bg-white p-1.5 shadow-md object-contain"
+            />
+            <div>
+              <div className="text-sm font-bold tracking-tight text-white">Energy Smart Nigeria</div>
+              <div className="text-xs text-amber-300 font-medium tracking-wide uppercase">
+                FleetOS Partner Network
+              </div>
+            </div>
           </div>
-          {loginError && (
-            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">{loginError}</div>
-          )}
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Workshop Email</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="fleet@workshop.com"
-                className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-              />
+
+          {/* Center Pitch & Pillars */}
+          <div className="relative z-10 my-12 lg:my-0 max-w-lg">
+            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-amber-300 border border-white/15 mb-5">
+              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              Verified Maintenance Service Provider Portal
+            </span>
+            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight text-white">
+              Manage Corporate Fleet Repairs &amp; Settlements in One Place.
+            </h1>
+            <p className="mt-4 text-sm sm:text-base text-slate-300 leading-relaxed">
+              Receive dispatched work orders from Nigeria&apos;s leading corporate fleets, submit transparent itemized quotes, upload bay inspection photos, and track payouts effortlessly.
+            </p>
+
+            <div className="mt-8 space-y-4">
+              <div className="flex items-start gap-3.5 p-3.5 rounded-xl bg-white/[0.04] border border-white/10">
+                <div className="w-9 h-9 rounded-lg bg-orange-500/20 border border-orange-400/30 text-orange-300 flex items-center justify-center shrink-0">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                </div>
+                <div>
+                  <div className="text-sm font-semibold text-white">Digital Job Cards &amp; Itemized Quoting</div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    Build transparent Parts &amp; Labor quotes and get 1-click approval from client fleet managers.
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3.5 p-3.5 rounded-xl bg-white/[0.04] border border-white/10">
+                <div className="w-9 h-9 rounded-lg bg-amber-500/20 border border-amber-400/30 text-amber-300 flex items-center justify-center shrink-0">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                </div>
+                <div>
+                  <div className="text-sm font-semibold text-white">Inspection Photos &amp; Odometer Proof</div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    Attach check-in, diagnostic, and completed-repair photos directly from your workshop bay.
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-3.5 p-3.5 rounded-xl bg-white/[0.04] border border-white/10">
+                <div className="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-400/30 text-emerald-300 flex items-center justify-center shrink-0">
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                  </svg>
+                </div>
+                <div>
+                  <div className="text-sm font-semibold text-white">Fast Hybrid Payout Tracking</div>
+                  <div className="text-xs text-slate-400 mt-0.5">
+                    Real-time invoice status across both Direct Client and ESN Managed corporate settlements.
+                  </div>
+                </div>
+              </div>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-gray-700 mb-1">Password</label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Enter your ESN-provisioned password"
-                className="w-full px-3.5 py-2.5 text-sm border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
-              />
+          </div>
+
+          {/* Bottom Trust Footer */}
+          <div className="relative z-10 pt-6 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+            <span>ESN Certified Workshop Network</span>
+            <span>Lagos • Abuja • Port Harcourt • Nationwide</span>
+          </div>
+        </div>
+
+        {/* Right Sign-In Form Panel */}
+        <div className="lg:w-1/2 flex items-center justify-center p-6 sm:p-12 lg:p-16 bg-gray-50">
+          <div className="w-full max-w-md bg-white rounded-2xl border border-gray-200 shadow-sm p-8 sm:p-10">
+            <div className="mb-7">
+              <div className="text-xs font-semibold uppercase tracking-wider text-orange-600">
+                Partner Workshop Access
+              </div>
+              <h2 className="text-2xl font-bold text-gray-900 mt-1.5">Sign in to your account</h2>
+              <p className="text-sm text-gray-500 mt-1.5">
+                Enter the credentials provisioned by Energy Smart Nigeria.
+              </p>
             </div>
-            <button
-              type="submit"
-              disabled={loginLoading}
-              className="w-full py-2.5 rounded-lg bg-orange-600 text-white text-sm font-semibold hover:bg-orange-700 disabled:opacity-60 transition"
-            >
-              {loginLoading ? 'Signing In...' : 'Sign In to Vendor Portal'}
-            </button>
-          </form>
+
+            {loginError && (
+              <div className="mb-5 p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs font-medium text-red-700">
+                {loginError}
+              </div>
+            )}
+
+            <form onSubmit={handleLogin} className="space-y-5">
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                  Workshop Email Address
+                </label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="fleet@workshop.com"
+                  className="w-full px-4 py-3 text-sm text-gray-900 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition"
+                />
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-gray-700">Password</label>
+                </div>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="w-full px-4 py-3 pr-11 text-sm text-gray-900 bg-white border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-orange-500 transition"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1"
+                  >
+                    {showPassword ? (
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+                      </svg>
+                    ) : (
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loginLoading}
+                className="w-full py-3 rounded-xl bg-orange-600 text-white text-sm font-semibold hover:bg-orange-700 disabled:opacity-60 shadow-sm transition cursor-pointer"
+              >
+                {loginLoading ? 'Signing In...' : 'Sign In to Partner Portal'}
+              </button>
+            </form>
+
+            <div className="mt-7 pt-6 border-t border-gray-100 text-center">
+              <p className="text-xs text-gray-500">
+                Not yet a verified ESN maintenance partner?{' '}
+                <a
+                  href="mailto:support@energysmartng.com?subject=ESN%20Maintenance%20Partner%20Portal%20Access"
+                  className="font-semibold text-orange-600 hover:text-orange-700"
+                >
+                  Contact ESN Operations
+                </a>
+              </p>
+            </div>
+          </div>
         </div>
       </div>
     );
