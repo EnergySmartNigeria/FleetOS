@@ -281,7 +281,7 @@ const VendorPortalPage: React.FC = () => {
       <div className="min-h-screen flex flex-col lg:flex-row bg-white">
         {/* Left Brand / Value Showcase Panel */}
         <div
-          className="relative lg:w-1/2 bg-[#0b0e14] text-white flex flex-col justify-between p-8 sm:p-12 lg:p-16 overflow-hidden"
+          className="relative lg:w-1/2 bg-[#0b0e14] text-white flex flex-col justify-between gap-10 p-8 sm:p-12 lg:p-16 overflow-hidden"
           style={{
             backgroundImage:
               'radial-gradient(640px 480px at 12% 8%, rgba(234, 88, 12, 0.22), transparent 62%), radial-gradient(560px 460px at 90% 92%, rgba(226, 181, 80, 0.16), transparent 60%)',
@@ -303,7 +303,7 @@ const VendorPortalPage: React.FC = () => {
           </div>
 
           {/* Center Pitch & Pillars */}
-          <div className="relative z-10 my-12 lg:my-0 max-w-lg">
+          <div className="relative z-10 my-6 lg:my-auto py-4 max-w-lg">
             <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold bg-white/10 text-amber-300 border border-white/15 mb-5">
               <span className="w-2 h-2 rounded-full bg-emerald-400" />
               Verified Maintenance Service Provider Portal
