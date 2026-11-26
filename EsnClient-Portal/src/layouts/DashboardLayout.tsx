@@ -90,6 +90,14 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
       ),
     },
     {
+      id: 'fraud-center',
+      label: 'Fraud Center',
+      path: '/fraud-center',
+      icon: (
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3l7 4v5c0 5-3.5 7.5-7 9-3.5-1.5-7-4-7-9V7l7-4zm0 5v4m0 4h.01" />
+      ),
+    },
+    {
       id: 'fuel-forecast-ml',
       label: 'Fuel Forecast',
       path: '/fuel-forecast-ml',
@@ -118,11 +126,27 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
       ),
     },
     {
+      id: 'driver-profiles',
+      label: 'Driver Profiles',
+      path: '/drivers',
+      icon: (
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+      ),
+    },
+    {
       id: 'driver-intelligence',
       label: 'Driver Intelligence',
       path: '/driver-intelligence',
       icon: (
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+      ),
+    },
+    {
+      id: 'compliance-documents',
+      label: 'Compliance & Documents',
+      path: '/compliance',
+      icon: (
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
       ),
     },
     {
@@ -167,6 +191,18 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
     },
   ];
 
+  const accessRole: string | null = (user as any)?.accessRole || null;
+  const ROLE_ALLOWED_IDS: Record<string, string[]> = {
+    FINANCE: ['overview', 'cards', 'transactions', 'fuel-activity', 'fuel-forecast-ml', 'reports', 'profile'],
+    COMPLIANCE_SAFETY: ['overview', 'compliance-documents', 'driver-profiles', 'driver-intelligence', 'vehicle-maintenance', 'geofences-security', 'fraud-center', 'driver-camera', 'reports', 'profile'],
+    OPERATIONS: ['overview', 'command-center', 'vehicles', 'trip-mgt', 'fuel-activity', 'fuel-stations', 'driver-profiles', 'compliance-documents', 'vehicle-maintenance', 'reports', 'profile'],
+    EXECUTIVE_VIEWER: ['overview', 'vehicles', 'compliance-documents', 'driver-profiles', 'fraud-center', 'reports', 'profile'],
+  };
+  const visibleSidebarItems =
+    accessRole && ROLE_ALLOWED_IDS[accessRole]
+      ? sidebarItems.filter((item) => ROLE_ALLOWED_IDS[accessRole]!.includes(item.id))
+      : sidebarItems;
+
   const isActive = (path: string) => location.pathname === path;
 
   return (
@@ -184,7 +220,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
 
         {/* Navigation */}
         <nav className='flex-1 py-2 px-2 overflow-y-auto' style={{ colorScheme: 'dark' }}>
-          {sidebarItems.map(item => (
+          {visibleSidebarItems.map(item => (
             <button
               key={item.id}
               onClick={() => navigate(item.path)}
