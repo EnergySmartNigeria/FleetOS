@@ -342,24 +342,7 @@ const MaintenanceVendorsPage: React.FC = () => {
           </p>
         </div>
         <div className="mv-header-actions">
-          <button
-            type="button"
-            className={viewMode === 'vendors' ? 'mv-btn-primary' : 'mv-btn-secondary'}
-            onClick={() => setViewMode('vendors')}
-          >
-            Workshops ({vendors.length})
-          </button>
-          <button
-            type="button"
-            className={viewMode === 'payouts' ? 'mv-btn-primary' : 'mv-btn-secondary'}
-            onClick={() => {
-              setViewMode('payouts');
-              loadPayouts();
-            }}
-          >
-            ESN Wallet Payouts Queue
-          </button>
-          <button type="button" className="mv-btn-secondary" onClick={loadVendors} disabled={loading}>
+          <button type="button" className="mv-btn-secondary" onClick={() => { loadVendors(); if (viewMode === 'payouts') loadPayouts(); }} disabled={loading}>
             <RefreshCw size={15} className={loading ? 'mv-spin' : ''} />
             Refresh
           </button>
@@ -408,6 +391,27 @@ const MaintenanceVendorsPage: React.FC = () => {
             <div className="mv-kpi-value">{withEmailCount}</div>
           </div>
         </div>
+      </div>
+
+      {/* View Tabs */}
+      <div className="mv-view-tabs">
+        <button
+          type="button"
+          className={`mv-view-tab ${viewMode === 'vendors' ? 'active' : ''}`}
+          onClick={() => setViewMode('vendors')}
+        >
+          Partner Workshops ({vendors.length})
+        </button>
+        <button
+          type="button"
+          className={`mv-view-tab ${viewMode === 'payouts' ? 'active' : ''}`}
+          onClick={() => {
+            setViewMode('payouts');
+            loadPayouts();
+          }}
+        >
+          ESN Wallet Payouts Queue
+        </button>
       </div>
 
       {/* ESN Managed Maintenance Wallet Payouts Queue */}
