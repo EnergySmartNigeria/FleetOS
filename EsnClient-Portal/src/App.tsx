@@ -59,18 +59,27 @@ const AuthGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 };
 
 // App Routes Component
+const isVendorHost = typeof window !== 'undefined' && /^(staging-)?vendor\./i.test(window.location.hostname);
+
 const AppRoutes: React.FC = () => {
   const dispatch = useAppDispatch();
   const { token } = useAppSelector((state) => state.auth);
 
   useEffect(() => {
-    // Check if user is already logged in on app start
-    // We always call getCurrentUser if token exists to ensure state is fresh
-    if (token) {
+    // Check if user is already logged in on app start (skip on Vendor Portal host)
+    if (token && !isVendorHost) {
       dispatch(getCurrentUser());
       dispatch(fetchWalletBalance());
     }
   }, [dispatch, token]);
+
+  if (isVendorHost) {
+    return (
+      <Routes>
+        <Route path="*" element={<VendorPortalPage />} />
+      </Routes>
+    );
+  }
 
   return (
     <Routes>

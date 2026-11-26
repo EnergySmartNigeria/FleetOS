@@ -544,7 +544,7 @@ const MaintenanceVendorsPage: React.FC = () => {
             </div>
             <form onSubmit={handleSavePortalAccount} style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
               <p style={{ margin: 0, fontSize: 12.5, color: '#6b7280' }}>
-                Workshops sign in at <strong>/vendor/login</strong> on the Client Portal to view all assigned jobs, submit itemized quotes, upload before/after photos, and track payouts.
+                Workshops sign in at <strong>https://vendor.energysmartng.com</strong> (Staging: <strong>https://staging-vendor.energysmartng.com</strong>) to view all assigned jobs, submit itemized quotes, upload before/after photos, and track payouts.
               </p>
               <div>
                 <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Login Email *</label>
