@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchFuelForecasts } from '@/store/slices/fuelForecastSlice';
+import { fetchWalletBalance } from '@/store/slices/walletSlice';
 import { fetchMaintenanceOverview, fetchAnalyticsSummary, fetchPredictiveAnalytics, fetchWorkOrders, createWorkOrderThunk, updateWorkOrderThunk } from '@/store/slices/vehicleMaintenanceSlice';
 import { fetchVehicles, fetchVehicleDashboard } from '@/store/slices/vehiclesSlice';
 import VehicleDashboardModal from '@/components/VehicleDashboardModal';
@@ -29,6 +31,7 @@ const VehicleMaintenancePage: React.FC = () => {
   const { data: forecastData } = useAppSelector((state) => state.fuelForecast);
   const { overview, analyticsSummary, predictiveAnalytics, isPredictiveLoading, workOrders: realWorkOrders } = useAppSelector((state) => state.vehicleMaintenance);
   const { vehicles: fleetVehicles } = useAppSelector((state) => state.vehicles);
+  const walletBalance = useAppSelector((state) => state.wallet.balance);
   const [activeTab, setActiveTab] = useState('overview');
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [showDashboardModal, setShowDashboardModal] = useState(false);
@@ -76,6 +79,7 @@ const VehicleMaintenancePage: React.FC = () => {
         ...(note ? { note } : {}),
       });
       dispatch(fetchWorkOrders());
+      dispatch(fetchWalletBalance());
     } catch (err: any) {
       alert(err?.response?.data?.message || 'Failed to update quote decision.');
     } finally {
@@ -84,6 +88,9 @@ const VehicleMaintenancePage: React.FC = () => {
   };
 
   const pendingVendorQuotes = (realWorkOrders || []).filter((wo: any) => wo?.quoteStatus === 'PENDING_APPROVAL');
+  const maintenanceEscrowTotal = (realWorkOrders || [])
+    .filter((wo: any) => wo?.walletDebited && wo?.paymentStatus !== 'PAID')
+    .reduce((sum: number, wo: any) => sum + Number(wo?.walletDebitedAmount || wo?.vendorQuotedCost || 0), 0);
 
   // Scheduling Form State
   const [scheduleVehicleId, setScheduleVehicleId] = useState('');
@@ -504,25 +511,48 @@ const VehicleMaintenancePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Maintenance Due SMS & Email Alert Bar + Pending Vendor Quotes */}
-          <div className="bg-white border border-gray-200 rounded-lg p-4 mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div>
-              <div className="text-sm font-semibold text-gray-900">Automated Maintenance Due Alerts (SMS &amp; Email)</div>
-              <div className="text-xs text-gray-500">
-                Fleet managers, regional managers &amp; stakeholders receive automatic daily 8:00 AM SMS &amp; email alerts when vehicles are due or overdue for service.
+          {/* Maintenance Wallet Balance & Escrow Bar + Automated Maintenance Due Alerts */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+            <div className="bg-white border border-gray-200 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-6">
+                <div>
+                  <div className="text-xs font-medium text-gray-500 uppercase tracking-wide">Maintenance Wallet Balance</div>
+                  <div className="text-xl font-bold text-gray-900 mt-0.5">₦{Number(walletBalance || 0).toLocaleString()}</div>
+                  <div className="text-[11px] text-gray-500">Available for ESN-Managed repairs</div>
+                </div>
+                <div className="sm:border-l sm:border-gray-200 sm:pl-6">
+                  <div className="text-xs font-medium text-gray-500 uppercase tracking-wide">Reserved in Escrow</div>
+                  <div className="text-xl font-bold text-indigo-600 mt-0.5">₦{maintenanceEscrowTotal.toLocaleString()}</div>
+                  <div className="text-[11px] text-gray-500">Active funded work orders</div>
+                </div>
               </div>
-              {dueAlertNotice && (
-                <div className="mt-1.5 text-xs font-medium text-emerald-700">{dueAlertNotice}</div>
-              )}
+              <Link
+                to="/wallet"
+                className="px-3.5 py-2 rounded-lg border border-gray-300 bg-white text-gray-700 text-xs font-semibold hover:bg-gray-50 shrink-0 text-center"
+              >
+                Top Up Wallet →
+              </Link>
             </div>
-            <button
-              type="button"
-              disabled={sendingDueAlerts}
-              onClick={handleSendMaintenanceDueAlerts}
-              className="px-4 py-2 rounded-lg bg-orange-600 text-white text-xs font-semibold hover:bg-orange-700 disabled:opacity-60 shrink-0"
-            >
-              {sendingDueAlerts ? 'Checking & Sending...' : 'Send Due Alerts Now (SMS & Email)'}
-            </button>
+
+            <div className="bg-white border border-gray-200 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div>
+                <div className="text-sm font-semibold text-gray-900">Automated Maintenance Due Alerts (SMS &amp; Email)</div>
+                <div className="text-xs text-gray-500">
+                  Daily 8:00 AM SMS &amp; email alerts to fleet managers &amp; stakeholders when service is due.
+                </div>
+                {dueAlertNotice && (
+                  <div className="mt-1.5 text-xs font-medium text-emerald-700">{dueAlertNotice}</div>
+                )}
+              </div>
+              <button
+                type="button"
+                disabled={sendingDueAlerts}
+                onClick={handleSendMaintenanceDueAlerts}
+                className="px-4 py-2 rounded-lg bg-orange-600 text-white text-xs font-semibold hover:bg-orange-700 disabled:opacity-60 shrink-0"
+              >
+                {sendingDueAlerts ? 'Checking...' : 'Send Due Alerts Now'}
+              </button>
+            </div>
           </div>
 
           {pendingVendorQuotes.length > 0 && (
