@@ -326,39 +326,74 @@ export class OnafriqService implements OnModuleInit {
     return this.getAccessToken();
   }
 
+  private readonly invalidTxHistoryAccountUntil = new Map<string, number>();
+
+  private formatOnafriqDate(date: Date): string {
+    const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+    const d = date.getDate().toString().padStart(2, '0');
+    const m = months[date.getMonth()];
+    const y = date.getFullYear();
+    return `${d}-${m}-${y}`;
+  }
+
+  private isTransientNetworkError(error: any): boolean {
+    const code = String(error?.code || error?.cause?.code || '').toUpperCase();
+    const msg = String(error?.message || '').toLowerCase();
+    const status: number | undefined = error?.response?.status ?? error?.status;
+    if (status && [502, 503, 504].includes(status)) return true;
+    return (
+      ['ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ECONNABORTED', 'EAI_AGAIN', 'ENOTFOUND', 'ERR_NETWORK'].includes(code) ||
+      msg.includes('socket hang up') ||
+      msg.includes('econnreset') ||
+      msg.includes('etimedout') ||
+      msg.includes('network error')
+    );
+  }
+
   /**
-   * Wrap any Onafriq API call with automatic token-refresh-and-retry logic.
-   *
-   * If the call fails due to a 401 (unauthorized) or a ServiceUnavailableException
-   * (token could not be fetched), this method:
-   *   1. Forces a new token fetch (clears the cache)
-   *   2. Retries the original call once with the new token
-   *
-   * Any other error is re-thrown immediately.
+   * Wrap any Onafriq API call with automatic token-refresh (401) and transient
+   * socket/network retry logic (socket hang up / ECONNRESET / 502-504).
    */
-  private async withRetry<T>(fn: () => Promise<T>): Promise<T> {
-    try {
-      return await fn();
-    } catch (error) {
-      const status: number | undefined = error.response?.status ?? error.status;
-      const isAuthError = status === 401;
+  private async withRetry<T>(fn: () => Promise<T>, maxNetworkRetries = 2): Promise<T> {
+    let networkAttempt = 0;
+    let authRetried = false;
 
-      if (!isAuthError) throw error; // Not an auth problem — surface immediately
-
-      this.logger.warn('🔁 Auth error detected — forcing token refresh and retrying request...');
+    while (true) {
       try {
-        // Refresh token before the retry
-        await this.forceRefreshToken();
-        this.isConnected = true;
-      } catch (refreshError) {
-        this.isConnected = false;
-        this.logger.error(`❌ Token refresh failed during retry: ${refreshError.response?.data ? JSON.stringify(refreshError.response.data) : refreshError.message}`);
-        throw new ServiceUnavailableException(
-          'Unable to re-authenticate with Onafriq. Please try again later.',
-        );
+        return await fn();
+      } catch (error: any) {
+        const status: number | undefined = error?.response?.status ?? error?.status;
+
+        if (status === 401 && !authRetried) {
+          authRetried = true;
+          this.logger.warn('🔁 Auth error detected — forcing token refresh and retrying request...');
+          try {
+            await this.forceRefreshToken();
+            this.isConnected = true;
+          } catch (refreshError: any) {
+            this.isConnected = false;
+            this.logger.error(
+              `❌ Token refresh failed during retry: ${refreshError?.response?.data ? JSON.stringify(refreshError.response.data) : refreshError?.message}`,
+            );
+            throw new ServiceUnavailableException(
+              'Unable to re-authenticate with Onafriq. Please try again later.',
+            );
+          }
+          continue;
+        }
+
+        if (this.isTransientNetworkError(error) && networkAttempt < maxNetworkRetries) {
+          networkAttempt += 1;
+          const backoffMs = networkAttempt === 1 ? 1000 : 2500;
+          this.logger.warn(
+            `🔁 Transient Onafriq network error (${error?.code || error?.message || status}) — retry ${networkAttempt}/${maxNetworkRetries} in ${backoffMs}ms...`,
+          );
+          await this.delay(backoffMs);
+          continue;
+        }
+
+        throw error;
       }
-      // One more attempt with the fresh token
-      return fn();
     }
   }
 
@@ -430,7 +465,7 @@ export class OnafriqService implements OnModuleInit {
         );
         return response.data;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         this.logError('ping', error);
         throw new ServiceUnavailableException('Payment provider connectivity test failed. The service may be temporarily unavailable.');
       }
@@ -446,13 +481,32 @@ export class OnafriqService implements OnModuleInit {
       this.logger.warn(`Skipping getTransactionHistory: invalid non-numeric Onafriq AccountId "${accountId}" (input: "${id}")`);
       return { transactionActivities: [] } as any;
     }
+
+    const cooldownUntil = this.invalidTxHistoryAccountUntil.get(accountId);
+    if (cooldownUntil && Date.now() < cooldownUntil) {
+      this.logger.debug(`Skipping getTransactionHistory for account ${accountId} (HTTP 400 invalid-account cooldown active).`);
+      return { transactionActivities: [] } as any;
+    }
+
+    // Ensure required Onafriq date params (DD-MMM-YYYY) are always populated so empty {} queries never trigger HTTP 400
+    const today = new Date();
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setMonth(today.getMonth() - 1);
+    const normalizedQuery: TransactionHistoryQueryDto = {
+      StartDate: query?.StartDate || this.formatOnafriqDate(thirtyDaysAgo),
+      EndDate: query?.EndDate || this.formatOnafriqDate(today),
+      ExtendedData: query?.ExtendedData ?? true,
+      NumberOfTrans: query?.NumberOfTrans ?? 100,
+      ...(query || {}),
+    };
+
     const fetch = async (isGlobal = false) => {
       this.logger.log(`Retrieving transaction history for account: ${accountId} (Global: ${isGlobal})`);
       const headers = await this.getHeaders(isGlobal);
       const response = await firstValueFrom(
         this.httpService.get(
           `${this.apiUrl}/api/v1/accounts/${accountId}/transactions`,
-          { headers, params: query },
+          { headers, params: normalizedQuery },
         ),
       );
       return response.data;
@@ -461,25 +515,38 @@ export class OnafriqService implements OnModuleInit {
     return this.withRetry(async () => {
       try {
         return await fetch(false);
-      } catch (error) {
+      } catch (error: any) {
         const status = error.response?.status;
+
+        // Re-throw transient socket/network errors so withRetry can retry them cleanly
+        if (this.isTransientNetworkError(error)) {
+          throw error;
+        }
 
         // If 403 or 401, try a global lookup without subCompanyId headers
         if (status === 403 || status === 401) {
           this.logger.warn(`⚠️ Access denied for account ${accountId} (Status: ${status}), attempting Global lookup (no subCompany headers)...`);
           try {
             return await fetch(true);
-          } catch (globalErr) {
-            // If the global lookup also fails, we re-throw the original 401 if it was one, 
-            // to trigger withRetry's token refresh, or just log and fail.
-            if (status === 401) throw error; 
-            
+          } catch (globalErr: any) {
+            if (status === 401) throw error;
+            if (this.isTransientNetworkError(globalErr)) throw globalErr;
             this.logError('getTransactionHistory (Global)', globalErr, { accountId });
             throw globalErr;
           }
         }
 
-        this.logError('getTransactionHistory', error, { accountId, query });
+        // If Onafriq rejects the AccountId with HTTP 400, cool down for 6 hours instead of spamming errors every sync cycle
+        if (status === 400) {
+          const errorData = error.response?.data;
+          this.invalidTxHistoryAccountUntil.set(accountId, Date.now() + 6 * 60 * 60 * 1000);
+          this.logger.warn(
+            `⚠️ Onafriq returned HTTP 400 for account ${accountId} (${typeof errorData === 'object' ? JSON.stringify(errorData) : errorData || error.message}). Cooling down for 6h and returning empty activity.`,
+          );
+          return { transactionActivities: [] } as any;
+        }
+
+        this.logError('getTransactionHistory', error, { accountId, query: normalizedQuery });
         const errorData = error.response?.data;
         throw new BadGatewayException(`Failed to retrieve transaction history: ${errorData?.detail || errorData?.title || 'Payment provider is not responding.'}`);
       }
@@ -507,7 +574,7 @@ export class OnafriqService implements OnModuleInit {
 
         return response.data;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         this.logError('transferFunds', error, { accountId, data });
         const errorData = error.response?.data;
         throw new BadGatewayException(`Fund transfer failed: ${errorData?.detail || errorData?.title || 'Payment provider is not responding.'}`);
@@ -535,7 +602,7 @@ export class OnafriqService implements OnModuleInit {
 
         return response.data;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         this.logError('reverseTransaction', error, { data });
         const errorData = error.response?.data;
         throw new BadGatewayException(`Transaction reversal failed: ${errorData?.detail || errorData?.title || 'Payment provider is not responding.'}`);
@@ -584,7 +651,7 @@ export class OnafriqService implements OnModuleInit {
 
         return response.data;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         this.logError('replaceCard', error, { accountId, data });
         const errorData = error.response?.data;
         throw new BadGatewayException(`Card replacement failed: ${errorData?.detail || errorData?.title || 'Payment provider is not responding.'}`);
@@ -613,7 +680,7 @@ export class OnafriqService implements OnModuleInit {
 
         return response.data;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         this.logError('updateOnafriqCardStatus', error, { accountId, data });
         const errorData = error.response?.data;
         throw new BadGatewayException(`Card status update failed: ${errorData?.detail || errorData?.title || 'Payment provider is not responding.'}`);
@@ -791,7 +858,7 @@ export class OnafriqService implements OnModuleInit {
 
         return responseData;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         this.logError('registerInstantCard', error, { data, localCardId });
         const errorData = error.response?.data;
         throw new BadGatewayException(`Card registration failed: ${errorData?.detail || errorData?.title || 'Payment provider is not responding.'}`);
@@ -845,7 +912,7 @@ export class OnafriqService implements OnModuleInit {
 
         return balanceData;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         this.logError('getCardBalance', error, { accountId });
         const errorData = error.response?.data;
         throw new BadGatewayException(`Failed to retrieve card balance: ${errorData?.detail || errorData?.title || 'Payment provider is not responding.'}`);
@@ -1022,7 +1089,7 @@ export class OnafriqService implements OnModuleInit {
 
         return details;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         this.logError('getAccountDetails', error, { accountId, companyId, contractId });
         const errorData = error.response?.data;
         throw new BadGatewayException(`Failed to retrieve account details: ${errorData?.detail || errorData?.title || 'Payment provider is not responding.'}`);
@@ -1223,7 +1290,7 @@ export class OnafriqService implements OnModuleInit {
 
         return response.data;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         const errorData = error.response?.data as OnafriqErrorResponse;
         this.logger.error('Card PIN change failed:', errorData || error.message);
         throw new BadGatewayException(`PIN change failed: ${errorData?.detail || errorData?.title || 'Payment provider is not responding.'}`);
@@ -1251,7 +1318,7 @@ export class OnafriqService implements OnModuleInit {
 
         return response.data;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         this.logError('getCardData', error, { data });
         const errorData = error.response?.data;
         throw new BadGatewayException(`Failed to retrieve card data: ${errorData?.detail || errorData?.title || 'Payment provider is not responding.'}`);
@@ -1280,7 +1347,7 @@ export class OnafriqService implements OnModuleInit {
 
         return response.data;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         this.logError('getMerchantWallets', error, { merchantId });
         const status = error.response?.status;
         const errorData = error.response?.data;
@@ -1321,7 +1388,7 @@ export class OnafriqService implements OnModuleInit {
 
         return response.data;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         this.logError('getSensitiveCardInfo', error, { accountId, data });
         const errorData = error.response?.data;
         throw new BadGatewayException(`Failed to retrieve sensitive card info: ${errorData?.detail || errorData?.title || 'Payment provider is not responding.'}`);
@@ -1446,7 +1513,7 @@ export class OnafriqService implements OnModuleInit {
 
         return this.cardRepository.findOne({ where: { id: cardId } }) as Promise<OnafriqCard>;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         
         // Log the actual payload that failed for easier debugging
         const errorData = error.response?.data;
@@ -1517,7 +1584,7 @@ export class OnafriqService implements OnModuleInit {
           metadata: statusData.metadata,
         };
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         this.logError('checkCardStatus', error, { cardRef });
         throw new BadGatewayException('Failed to check card status. The payment provider is not responding.');
       }
@@ -1618,7 +1685,7 @@ export class OnafriqService implements OnModuleInit {
 
         return response.data;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         this.logError('updateCardStatus', error, { cardRef, action });
         throw new BadGatewayException('Failed to update card status. The payment provider is not responding.');
       }
@@ -1923,7 +1990,7 @@ export class OnafriqService implements OnModuleInit {
         );
         return response.data;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         this.logger.error(`Failed to fetch card usage for ${cardRef}:`, error.message);
         return [];
       }
@@ -1948,7 +2015,7 @@ export class OnafriqService implements OnModuleInit {
 
         return response.data;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         this.logger.error(`Top-up initiation failed for user ${userId}:`, error.message);
         throw new Error(`Failed to initiate top-up: ${error.message}`);
       }
@@ -2018,7 +2085,7 @@ export class OnafriqService implements OnModuleInit {
           reference: `LOAD-${response.data?.transactionId || Date.now()}`,
         };
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         const errorData = error.response?.data as OnafriqErrorResponse;
         this.logger.error(`Card load failed for account ${accountId}:`, errorData || error.message);
         throw new BadGatewayException(`Failed to load card: ${errorData?.detail || errorData?.title || 'Payment provider is not responding.'}`);
@@ -2044,7 +2111,7 @@ export class OnafriqService implements OnModuleInit {
 
         return response.data;
       } catch (error) {
-        if (error.response?.status === 401) throw error;
+        if (error.response?.status === 401 || this.isTransientNetworkError(error)) throw error;
         const errorData = error.response?.data as OnafriqErrorResponse;
         this.logger.error(`Withdrawal initiation failed for user ${userId}:`, errorData || error.message);
         throw new BadGatewayException(`Failed to initiate withdrawal: ${errorData?.detail || errorData?.title || 'Payment provider is not responding.'}`);

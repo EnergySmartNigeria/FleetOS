@@ -1090,6 +1090,8 @@ export class JimiSyncService {
         }
     }
 
+    private readonly unknownWebhookImeiLoggedAt = new Map<string, number>();
+
     /**
      * Handle a single real-time alarm pushed via Tracksolid Pro Chapter 7.1 Webhook (jimi.push.device.alarm).
      */
@@ -1097,9 +1099,19 @@ export class JimiSyncService {
         const imei = String(alarm.imei || '').trim();
         if (!imei) return false;
 
-        const vehicle = await this.vehicleRepository.findOne({ where: { imei } });
+        // Match either primary tracker IMEI or secondary JC181 dashcam cameraImei
+        const vehicle = await this.vehicleRepository.findOne({
+            where: [{ imei }, { cameraImei: imei } as any],
+        });
         if (!vehicle) {
-            this.logger.warn(`⚠️ Jimi webhook alarm ignored: unknown IMEI ${imei}`);
+            const now = Date.now();
+            const lastLogged = this.unknownWebhookImeiLoggedAt.get(imei) || 0;
+            if (now - lastLogged > 6 * 60 * 60 * 1000) {
+                this.unknownWebhookImeiLoggedAt.set(imei, now);
+                this.logger.warn(`⚠️ Jimi webhook alarm ignored: unregistered IMEI ${imei} (suppressing repeat warnings for 6h)`);
+            } else {
+                this.logger.debug(`Jimi webhook alarm ignored: unregistered IMEI ${imei}`);
+            }
             return false;
         }
 

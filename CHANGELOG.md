@@ -4,6 +4,15 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.8.1] — 2026-11-26 *(Staging)*
+### Onafriq & Jimi Reliability Hardening (Dozzle Cloud Findings)
+- **Onafriq Socket Hangup Retries (`onafriq.service.ts`):** Extended `withRetry()` across all 19 Onafriq API methods to automatically retry transient socket/network drops (`socket hang up`, `ECONNRESET`, `ETIMEDOUT`, `EPIPE`, `502/503/504`) up to 2 times with exponential backoff (`1s`, `2.5s`).
+- **Onafriq Transaction History HTTP 400 Fix (`onafriq.service.ts`):** Populated default `StartDate` / `EndDate` (`DD-MMM-YYYY`, last 30 days) whenever omitted (fixing `getCardUsage` passing `{}`), and added a 6-hour negative cooldown cache for HTTP 400 invalid-account responses to stop repetitive error spam.
+- **Jimi Webhook Unknown IMEI Fix (`jimi-sync.service.ts`):** Updated `handlePushAlarm()` to match vehicles by either primary tracker `imei` OR dashcam `cameraImei`, and throttled warnings for genuinely unregistered IMEIs to once every 6 hours.
+- **Jimi Live-Stream Illegal Device Handling (`driver-camera.service.ts`):** Short-circuited `illegal device` / `not bound` errors before calling `getLivePageUrl`, added a 15-minute cooldown cache per unauthorized IMEI, and surfaced a clear Fleet Settings message.
+
+---
+
 ## [v1.8.0] — 2026-11-26 *(Staging)*
 ### Hybrid Corporate Wallet Funding (Bank Transfer + Paystack Instant Checkout)
 - **Replaced Broken Onafriq Top-Up Call:** Removed the unsupported `POST /payments/top-up` Onafriq call that was returning HTTP 404 on wallet top-up.

@@ -188,6 +188,8 @@ export class DriverCameraService implements OnModuleInit {
     return { success: true, message: saved };
   }
 
+  private readonly illegalCameraImeiUntil = new Map<string, number>();
+
   /**
    * Start a live JC181 dashcam stream via Tracksolid Pro Open API.
    * JC181 uses 1-based JT808/1078 channels: "1" = Front/Road, "2" = In-Cabin/Driver.
@@ -233,6 +235,20 @@ export class DriverCameraService implements OnModuleInit {
       };
     }
 
+    const illegalUntil = this.illegalCameraImeiUntil.get(imei);
+    if (illegalUntil && Date.now() < illegalUntil) {
+      return {
+        available: false,
+        mode: 'none',
+        channel: ch,
+        appId: null,
+        streamUrl: null,
+        pageUrl: null,
+        imei,
+        reason: `Device IMEI ${imei} is not authorized as a live-streaming dashcam in Jimi TrackSolid Pro. Please verify the camera IMEI in Fleet Settings.`,
+      };
+    }
+
     let primaryError = '';
     try {
       const live = await this.jimiClient.getLiveStreamAddress(imei, ch);
@@ -249,6 +265,21 @@ export class DriverCameraService implements OnModuleInit {
       }
     } catch (err: any) {
       primaryError = err?.message || 'Live stream request failed';
+      const lowerErr = primaryError.toLowerCase();
+      if (lowerErr.includes('illegal device') || lowerErr.includes('device does not exist') || lowerErr.includes('not bound')) {
+        this.illegalCameraImeiUntil.set(imei, Date.now() + 15 * 60 * 1000);
+        this.logger.warn(`Jimi dashcam IMEI ${imei} rejected as illegal/unbound device — skipping live.page.url fallback and cooling down 15m.`);
+        return {
+          available: false,
+          mode: 'none',
+          channel: ch,
+          appId: null,
+          streamUrl: null,
+          pageUrl: null,
+          imei,
+          reason: `Device IMEI ${imei} is not authorized as a live-streaming dashcam in Jimi TrackSolid Pro. Please verify the camera IMEI in Fleet Settings.`,
+        };
+      }
       this.logger.warn(`Jimi media.live.stream failed for ${imei} CH${ch}: ${primaryError}`);
     }
 
