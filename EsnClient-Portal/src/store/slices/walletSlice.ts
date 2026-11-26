@@ -110,19 +110,39 @@ export const fetchWalletTransactions = createAsyncThunk(
       // Map the generic data to WalletTransaction if necessary, 
       // or assume the API returns the correct shape.
       // For now, we use a simple mapper if the API returns snake_case
-      const transactions: WalletTransaction[] = data.data.map((t: any) => ({
-        id: t.id || t.reference,
-        type: t.type || 'debit',
-        category: t.category || 'fuel_purchase',
-        amount: Number(t.amount || 0),
-        balance: Number(t.balance || 0),
-        description: t.description || 'Transaction',
-        reference: t.reference || '',
-        status: t.status || 'completed',
-        paymentMethod: t.payment_method || t.paymentMethod,
-        metadata: t.metadata,
-        createdAt: new Date(t.created_at || t.createdAt || Date.now()),
-      }));
+      const transactions: WalletTransaction[] = (data.data || []).map((t: any) => {
+        const rawType = String(t.type || '').toUpperCase();
+        const isCredit =
+          rawType === 'CREDIT' ||
+          rawType === 'WALLET_FUNDING' ||
+          rawType === 'TOP_UP' ||
+          rawType === 'REFUND';
+        const rawStatus = String(t.status || 'completed').toLowerCase();
+        const status: 'completed' | 'pending' | 'failed' =
+          rawStatus === 'completed' || rawStatus === 'success' || rawStatus === 'approved'
+            ? 'completed'
+            : rawStatus === 'pending'
+              ? 'pending'
+              : 'failed';
+        return {
+          id: t.id || t.reference,
+          type: isCredit ? 'credit' : 'debit',
+          category:
+            rawType === 'WALLET_FUNDING'
+              ? 'top_up'
+              : rawType === 'CARD_LOAD' || rawType === 'CARD_FUNDING'
+                ? 'card_load'
+                : t.category || 'fuel_purchase',
+          amount: Number(t.amount || 0),
+          balance: Number(t.balance || 0),
+          description: t.description || 'Transaction',
+          reference: t.reference || '',
+          status,
+          paymentMethod: t.payment_method || t.paymentMethod,
+          metadata: t.metadata,
+          createdAt: new Date(t.created_at || t.createdAt || Date.now()),
+        };
+      });
 
       return {
         transactions,

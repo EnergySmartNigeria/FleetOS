@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards, Post, Body } from '@nestjs/common';
+import { Controller, Get, UseGuards, Post, Body, Param } from '@nestjs/common';
 import { Wallet } from '../../wallet/entities/wallet.entity';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiBody } from '@nestjs/swagger';
 import { WalletService } from '../../wallet/wallet.service';
@@ -59,29 +59,41 @@ export class ClientWalletController {
   })
   @ApiResponse({ status: 401, description: 'Unauthorized' })
   async getWalletTransactions(@CurrentUser() user: any) {
-    return { data: [], total: 0, page: 1, limit: 10 };
+    return this.walletService.getWalletTransactionsList(user.id);
+  }
+
+  @Get('funding-config')
+  @ApiOperation({ summary: 'Get hybrid wallet funding options (ESN bank details & Paystack status)' })
+  getFundingConfig() {
+    return this.walletService.getFundingConfig();
+  }
+
+  @Get('funding-requests')
+  @ApiOperation({ summary: 'List current client wallet funding requests' })
+  getMyFundingRequests(@CurrentUser() user: any) {
+    return this.walletService.listMyFundingRequests(user.id);
+  }
+
+  @Get('verify-paystack/:reference')
+  @ApiOperation({ summary: 'Verify Paystack top-up callback and credit wallet idempotently' })
+  verifyPaystack(@Param('reference') reference: string) {
+    return this.walletService.verifyPaystackReference(reference);
   }
 
   @Post('top-up')
-  @ApiOperation({ summary: 'Top up the wallet' })
+  @ApiOperation({ summary: 'Hybrid wallet top-up (Corporate Bank Transfer or Paystack instant checkout)' })
   @ApiBody({ type: TopUpDto })
-  @ApiResponse({
-    status: 201,
-    description: 'Wallet topped up successfully',
-    schema: {
-      type: 'object',
-      properties: {
-        message: { type: 'string', example: 'Top-up successful' },
-        balance: { type: 'number', example: 100.50 },
-        reference: { type: 'string', example: 'REF123456' },
-      },
-    },
-  })
-  @ApiResponse({ status: 400, description: 'Amount must be greater than 0' })
-  @ApiResponse({ status: 401, description: 'Unauthorized' })
-  @ApiResponse({ status: 404, description: 'Wallet not found' })
   async topUp(@CurrentUser() user: any, @Body() dto: TopUpDto) {
-    return this.walletService.topUp(user.id, dto.amount);
+    return this.walletService.topUp(user.id, dto.amount, {
+      method: dto.method,
+      transferReference: dto.transferReference,
+      bankName: dto.bankName,
+      receiptDataUrl: dto.receiptDataUrl,
+      receiptFileName: dto.receiptFileName,
+      notes: dto.notes,
+      email: user.email,
+      companyId: user.companyId,
+    });
   }
 
   @Post('load-card')

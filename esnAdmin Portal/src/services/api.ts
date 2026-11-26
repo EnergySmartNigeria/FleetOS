@@ -956,6 +956,28 @@ class ApiService {
     });
   }
 
+  async listWalletFundingRequests(): Promise<any[]> {
+    return this.request<any[]>({
+      method: 'GET',
+      url: 'admin/billing/funding-requests',
+    });
+  }
+
+  async approveWalletFundingRequest(id: string): Promise<{ success: boolean; balance: number; reference: string }> {
+    return this.request<{ success: boolean; balance: number; reference: string }>({
+      method: 'POST',
+      url: `admin/billing/funding-requests/${id}/approve`,
+    });
+  }
+
+  async rejectWalletFundingRequest(id: string, reason: string): Promise<{ success: boolean }> {
+    return this.request<{ success: boolean }>({
+      method: 'POST',
+      url: `admin/billing/funding-requests/${id}/reject`,
+      data: { reason },
+    });
+  }
+
   // Analytics methods
   async getAnalytics(params?: any): Promise<AdminDashboardAnalytics> {
     return this.request<AdminDashboardAnalytics>({

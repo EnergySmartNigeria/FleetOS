@@ -4,6 +4,20 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.8.0] — 2026-11-26 *(Staging)*
+### Hybrid Corporate Wallet Funding (Bank Transfer + Paystack Instant Checkout)
+- **Replaced Broken Onafriq Top-Up Call:** Removed the unsupported `POST /payments/top-up` Onafriq call that was returning HTTP 404 on wallet top-up.
+- **Hybrid Wallet Funding Engine (`EsnBackend`):**
+  - Auto-migrated `wallet_funding_requests` table (`OnModuleInit`) with `GET /api/v1/client/wallet/funding-config`, `GET /api/v1/client/wallet/funding-requests`, `GET /api/v1/client/wallet/verify-paystack/:reference`, and `POST /api/v1/public/webhooks/paystack` (HMAC-SHA512 verified).
+  - **Corporate Bank Transfer (₦0 Fees):** Clients view ESN's collection bank details, enter amount + transfer reference + optional receipt upload (PDF/PNG/JPG up to 5 MB), and submit a `PENDING` funding request.
+  - **Instant Paystack Checkout:** Initializes `https://api.paystack.co/transaction/initialize` when `PAYSTACK_SECRET_KEY` is configured and atomically credits the wallet upon webhook or callback verification.
+- **Client Portal Wallet UI (`EsnClient-Portal`):**
+  - Upgraded `WalletPage.tsx` with Hybrid funding selector cards, ESN collection bank card with 1-click Copy, receipt upload, automatic `?paystack_ref=...` callback verification, and a live **Recent Funding Requests** status table.
+- **Admin Portal Wallet Funding Approvals (`esnAdmin Portal`):**
+  - Added **Wallet Funding Approvals** tab inside Billing & Invoices (`InvoicePage.tsx`) backed by `GET/POST /api/v1/admin/billing/funding-requests/:id/{approve,reject}` with receipt inspection and atomic 1-click **Approve & Credit** / **Reject**.
+
+---
+
 ## [v1.7.0] — 2026-11-26 *(Staging)*
 ### ESN Managed Maintenance Wallet Escrow, Workshop Bank Details & Admin Payouts Queue
 - **Automatic Corporate Wallet Escrow Debit:** Approving an `ESN_MANAGED` workshop quote atomically checks & debits the client's FleetOS Corporate Wallet, logs a `MNT-ESC-*` ledger transaction, calculates ESN's configurable service fee (default `5%`), and marks the job `ESCROW_FUNDED`.

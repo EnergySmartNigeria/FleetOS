@@ -1,10 +1,33 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { FileText, Download, Plus, Search, MoreVertical, Calendar, DollarSign, Clock, TrendingUp, RefreshCw, Printer, FileDown } from 'lucide-react';
+import { FileText, Download, Plus, Search, MoreVertical, Calendar, DollarSign, Clock, TrendingUp, RefreshCw, Printer, FileDown, Wallet, CheckCircle2, XCircle, ExternalLink } from 'lucide-react';
 import { StatsCard, Modal } from '../ui';
 import Button from '../ui/Button';
 import apiService from '../../services/api';
 import type { AdminCompanyRecord } from '../../services/api';
 import './InvoicePage.css';
+
+interface WalletFundingRequestRow {
+  id: string;
+  userId: string;
+  companyId?: string | null;
+  companyName?: string | null;
+  userEmail?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  amount: number | string;
+  method: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | string;
+  reference: string;
+  transferReference?: string | null;
+  bankName?: string | null;
+  receiptUrl?: string | null;
+  receiptFileName?: string | null;
+  notes?: string | null;
+  rejectionReason?: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  createdAt: string;
+}
 
 interface Invoice {
   id: string;
@@ -80,6 +103,10 @@ const InvoicePage: React.FC = () => {
   const [companies, setCompanies] = useState<AdminCompanyRecord[]>([]);
 
   // State for UI
+  const [activeTab, setActiveTab] = useState<'invoices' | 'funding'>('invoices');
+  const [fundingRequests, setFundingRequests] = useState<WalletFundingRequestRow[]>([]);
+  const [loadingFunding, setLoadingFunding] = useState(false);
+  const [processingFundingId, setProcessingFundingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingStats, setLoadingStats] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -158,14 +185,62 @@ const InvoicePage: React.FC = () => {
     }
   }, []);
 
+  const fetchFundingRequests = useCallback(async () => {
+    try {
+      setLoadingFunding(true);
+      const data = await apiService.listWalletFundingRequests();
+      setFundingRequests(Array.isArray(data) ? data : []);
+    } catch (error) {
+      console.error('Failed to fetch wallet funding requests:', error);
+    } finally {
+      setLoadingFunding(false);
+    }
+  }, []);
+
   useEffect(() => {
     fetchStats();
     fetchCompanies();
-  }, [fetchStats, fetchCompanies]);
+    fetchFundingRequests();
+  }, [fetchStats, fetchCompanies, fetchFundingRequests]);
 
   useEffect(() => {
     fetchInvoices();
   }, [fetchInvoices]);
+
+  const handleApproveFunding = async (req: WalletFundingRequestRow) => {
+    const label = `${req.companyName || req.userEmail || 'Client'} — ${formatCurrency(req.amount)}`;
+    if (!window.confirm(`Approve and credit wallet for ${label}?\nRef: ${req.transferReference || req.reference}`)) return;
+    try {
+      setProcessingFundingId(req.id);
+      setBanner(null);
+      const res = await apiService.approveWalletFundingRequest(req.id);
+      setBanner({
+        type: 'success',
+        text: `Approved ${req.reference} (${formatCurrency(req.amount)}). Client wallet credited (New balance: ${formatCurrency(res.balance)}).`,
+      });
+      await fetchFundingRequests();
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to approve wallet funding request.' });
+    } finally {
+      setProcessingFundingId(null);
+    }
+  };
+
+  const handleRejectFunding = async (req: WalletFundingRequestRow) => {
+    const reason = window.prompt(`Reason for rejecting funding request ${req.reference}:`, 'Bank transfer not found in ESN collection account');
+    if (reason === null) return;
+    try {
+      setProcessingFundingId(req.id);
+      setBanner(null);
+      await apiService.rejectWalletFundingRequest(req.id, reason || 'Transfer could not be verified.');
+      setBanner({ type: 'success', text: `Rejected funding request ${req.reference}.` });
+      await fetchFundingRequests();
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to reject wallet funding request.' });
+    } finally {
+      setProcessingFundingId(null);
+    }
+  };
 
   const handleGenerateInvoices = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -306,7 +381,11 @@ const InvoicePage: React.FC = () => {
   const handleRefresh = () => {
     fetchInvoices();
     fetchStats();
+    fetchFundingRequests();
   };
+
+  const pendingFundingCount = fundingRequests.filter((r) => r.status === 'PENDING').length;
+  const apiOrigin = (import.meta.env.VITE_API_URL || '').replace(/\/api\/v1\/?$/, '');
 
   const handlePrint = () => {
     window.print();
@@ -429,6 +508,212 @@ const InvoicePage: React.FC = () => {
         />
       </div>
 
+      <div style={{ display: 'flex', gap: '10px', marginBottom: '18px' }}>
+        <button
+          type="button"
+          onClick={() => setActiveTab('invoices')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '10px 18px',
+            borderRadius: '10px',
+            fontSize: '13.5px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            border: activeTab === 'invoices' ? '1px solid #f97316' : '1px solid #e2e8f0',
+            background: activeTab === 'invoices' ? '#fff7ed' : '#ffffff',
+            color: activeTab === 'invoices' ? '#c2410c' : '#475569',
+          }}
+        >
+          <FileText size={16} />
+          Invoices ({total})
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('funding')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '10px 18px',
+            borderRadius: '10px',
+            fontSize: '13.5px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            border: activeTab === 'funding' ? '1px solid #f97316' : '1px solid #e2e8f0',
+            background: activeTab === 'funding' ? '#fff7ed' : '#ffffff',
+            color: activeTab === 'funding' ? '#c2410c' : '#475569',
+          }}
+        >
+          <Wallet size={16} />
+          Wallet Funding Approvals
+          {pendingFundingCount > 0 && (
+            <span
+              style={{
+                background: '#f97316',
+                color: '#ffffff',
+                borderRadius: '999px',
+                padding: '1px 8px',
+                fontSize: '11px',
+                fontWeight: 700,
+              }}
+            >
+              {pendingFundingCount} Pending
+            </span>
+          )}
+        </button>
+      </div>
+
+      {activeTab === 'funding' ? (
+        <div className="invoice-content">
+          <div className="invoice-management-section">
+            <div className="section-header">
+              <div className="section-title">
+                <h2>Corporate Wallet Funding Queue</h2>
+              </div>
+              <Button variant="secondary" size="sm" onClick={fetchFundingRequests}>
+                <RefreshCw size={14} /> Refresh Queue
+              </Button>
+            </div>
+
+            <div className="invoices-table">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Reference</th>
+                    <th>Company / Client</th>
+                    <th>Method</th>
+                    <th>Transfer Details</th>
+                    <th>Amount</th>
+                    <th>Receipt</th>
+                    <th>Status</th>
+                    <th>Submitted</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loadingFunding ? (
+                    <tr><td colSpan={9} className="empty-table">Loading wallet funding requests...</td></tr>
+                  ) : fundingRequests.length === 0 ? (
+                    <tr><td colSpan={9} className="empty-table">No wallet funding requests yet.</td></tr>
+                  ) : (
+                    fundingRequests.map((req) => (
+                      <tr key={req.id}>
+                        <td><span className="invoice-id">{req.reference}</span></td>
+                        <td>
+                          <div className="company-name">{req.companyName || 'Corporate Client'}</div>
+                          <div style={{ fontSize: '12px', color: '#64748b' }}>
+                            {[req.firstName, req.lastName].filter(Boolean).join(' ') || req.userEmail || ''}
+                          </div>
+                        </td>
+                        <td>
+                          <span style={{ fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+                            {req.method === 'PAYSTACK' ? 'Paystack Instant' : 'Bank Transfer'}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ fontSize: '12.5px', fontWeight: 600, color: '#0f172a' }}>
+                            {req.transferReference || '—'}
+                          </div>
+                          {req.bankName && (
+                            <div style={{ fontSize: '11.5px', color: '#64748b' }}>{req.bankName}</div>
+                          )}
+                          {req.notes && (
+                            <div style={{ fontSize: '11.5px', color: '#64748b' }}>{req.notes}</div>
+                          )}
+                        </td>
+                        <td><span className="amount-value">{formatCurrency(req.amount)}</span></td>
+                        <td>
+                          {req.receiptUrl ? (
+                            <a
+                              href={`${apiOrigin}${req.receiptUrl}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#ea580c', fontWeight: 600, fontSize: '12.5px', textDecoration: 'none' }}
+                            >
+                              View <ExternalLink size={12} />
+                            </a>
+                          ) : (
+                            <span style={{ fontSize: '12px', color: '#94a3b8' }}>None</span>
+                          )}
+                        </td>
+                        <td>
+                          <span
+                            className={`status-badge ${
+                              req.status === 'APPROVED' ? 'paid' : req.status === 'REJECTED' ? 'overdue' : 'pending'
+                            }`}
+                          >
+                            {req.status}
+                          </span>
+                          {req.status === 'REJECTED' && req.rejectionReason && (
+                            <div style={{ fontSize: '11px', color: '#b91c1c', marginTop: '3px' }}>{req.rejectionReason}</div>
+                          )}
+                        </td>
+                        <td><span className="due-date">{formatDate(req.createdAt)}</span></td>
+                        <td>
+                          {req.status === 'PENDING' ? (
+                            <div style={{ display: 'flex', gap: '6px' }}>
+                              <button
+                                type="button"
+                                disabled={processingFundingId === req.id}
+                                onClick={() => handleApproveFunding(req)}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '6px 10px',
+                                  borderRadius: '8px',
+                                  border: 'none',
+                                  background: '#16a34a',
+                                  color: '#ffffff',
+                                  fontSize: '12px',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                  opacity: processingFundingId === req.id ? 0.6 : 1,
+                                }}
+                              >
+                                <CheckCircle2 size={13} />
+                                Approve &amp; Credit
+                              </button>
+                              <button
+                                type="button"
+                                disabled={processingFundingId === req.id}
+                                onClick={() => handleRejectFunding(req)}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '6px 10px',
+                                  borderRadius: '8px',
+                                  border: '1px solid #fecaca',
+                                  background: '#fef2f2',
+                                  color: '#b91c1c',
+                                  fontSize: '12px',
+                                  fontWeight: 600,
+                                  cursor: 'pointer',
+                                  opacity: processingFundingId === req.id ? 0.6 : 1,
+                                }}
+                              >
+                                <XCircle size={13} />
+                                Reject
+                              </button>
+                            </div>
+                          ) : (
+                            <span style={{ fontSize: '11.5px', color: '#64748b' }}>
+                              {req.reviewedBy ? `By ${req.reviewedBy}` : 'Processed'}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="invoice-content">
         <div className="invoice-management-section">
           <div className="section-header">
@@ -565,6 +850,7 @@ const InvoicePage: React.FC = () => {
           </div>
         </div>
       </div>
+      )}
 
       <Modal
         isOpen={isModalOpen}

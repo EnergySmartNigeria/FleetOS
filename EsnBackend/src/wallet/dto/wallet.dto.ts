@@ -1,12 +1,42 @@
-import { IsNumber, IsPositive, IsObject, IsNotEmpty, IsString, ValidateNested } from 'class-validator';
+import { IsNumber, IsPositive, IsObject, IsNotEmpty, IsString, IsOptional, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class TopUpDto {
-    @ApiProperty({ example: 100.50, description: 'The amount to top up the wallet' })
+    @ApiProperty({ example: 50000, description: 'The amount to top up the wallet (NGN)' })
     @IsNumber()
     @IsPositive()
     amount: number;
+
+    @ApiProperty({ example: 'BANK_TRANSFER', required: false, description: 'BANK_TRANSFER or PAYSTACK' })
+    @IsString()
+    @IsOptional()
+    method?: string;
+
+    @ApiProperty({ example: 'NIP-20261126-88321', required: false })
+    @IsString()
+    @IsOptional()
+    transferReference?: string;
+
+    @ApiProperty({ example: 'GTBank', required: false })
+    @IsString()
+    @IsOptional()
+    bankName?: string;
+
+    @ApiProperty({ required: false })
+    @IsString()
+    @IsOptional()
+    receiptDataUrl?: string;
+
+    @ApiProperty({ required: false })
+    @IsString()
+    @IsOptional()
+    receiptFileName?: string;
+
+    @ApiProperty({ required: false })
+    @IsString()
+    @IsOptional()
+    notes?: string;
 }
 
 export class LoadCardDto {
