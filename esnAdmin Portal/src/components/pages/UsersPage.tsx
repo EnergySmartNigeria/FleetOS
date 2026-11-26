@@ -3,7 +3,7 @@ import { useAppDispatch, useAppSelector } from '../../store';
 import { fetchUsers, fetchPendingUsers, approveUser, rejectUser, fetchUserById, clearSelectedUser, createUser, updateUser, deleteUser, selectUsers, selectUsersLoading, selectUsersError, selectSelectedUser } from '../../store/slices/usersSlice';
 import { fetchCompanies, selectCompanies } from '../../store/slices/companiesSlice';
 import type { AdminUserRecord } from '../../services/api';
-import { Users, AlertCircle, Plus, X } from 'lucide-react';
+import { Users, AlertCircle, Plus, X, Eye, EyeOff } from 'lucide-react';
 import Button from '../ui/Button';
 import './UsersPage.css';
 import '../ui/Modal.css';
@@ -22,12 +22,14 @@ const UsersPage: React.FC = () => {
         password: '',
         role: 'client',
         companyId: '',
+        region: '',
         firstName: '',
         lastName: '',
         phoneNumber: ''
     });
     const [createError, setCreateError] = React.useState<string | null>(null);
     const [isCreating, setIsCreating] = React.useState(false);
+    const [showPassword, setShowPassword] = React.useState(false);
 
     const [isEditUserModalOpen, setIsEditUserModalOpen] = React.useState(false);
     const [editUserForm, setEditUserForm] = React.useState({
@@ -35,10 +37,28 @@ const UsersPage: React.FC = () => {
         email: '',
         role: 'client',
         companyId: '',
+        region: '',
         firstName: '',
         lastName: '',
         phoneNumber: '',
     });
+
+    const NIGERIA_REGION_PRESETS = [
+        'Lagos',
+        'South-West',
+        'Abuja / FCT',
+        'Port Harcourt / South-South',
+        'North-West (Kano/Kaduna)',
+        'South-East (Enugu/Onitsha)',
+        'North-Central',
+        'North-East',
+    ];
+
+    const getRegionOptions = (companyId: string) => {
+        const company: any = companies.find(c => c.id === companyId);
+        const configured: string[] = Array.isArray(company?.regions) ? company.regions : [];
+        return configured.length > 0 ? configured : NIGERIA_REGION_PRESETS;
+    };
     const [editError, setEditError] = React.useState<string | null>(null);
     const [isUpdating, setIsUpdating] = React.useState(false);
 
@@ -96,13 +116,19 @@ const UsersPage: React.FC = () => {
         setIsCreating(true);
 
         try {
-            await dispatch(createUser(newUserForm)).unwrap();
+            const payload: any = { ...newUserForm };
+            if (!payload.companyId) delete payload.companyId;
+            if (!payload.phoneNumber) delete payload.phoneNumber;
+            if (!payload.region) delete payload.region;
+            await dispatch(createUser(payload)).unwrap();
             setIsAddUserModalOpen(false);
+            setShowPassword(false);
             setNewUserForm({
                 email: '',
                 password: '',
                 role: 'client',
                 companyId: '',
+                region: '',
                 firstName: '',
                 lastName: '',
                 phoneNumber: ''
@@ -120,6 +146,7 @@ const UsersPage: React.FC = () => {
             email: user.email,
             role: user.role,
             companyId: user.companyId || '',
+            region: (user as any).region || '',
             firstName: user.firstName,
             lastName: user.lastName,
             phoneNumber: user.phoneNumber || '',
@@ -242,7 +269,14 @@ const UsersPage: React.FC = () => {
                                         </span>
                                     </td>
                                     <td>
-                                        <div className="company-cell">{getCompanyName(user.companyId)}</div>
+                                        <div className="company-cell">
+                                            {getCompanyName(user.companyId)}
+                                            {(user as any).region && (
+                                                <div style={{ fontSize: 11, color: '#ea580c', fontWeight: 600 }}>
+                                                    {(user as any).region}
+                                                </div>
+                                            )}
+                                        </div>
                                     </td>
                                     <td>{user.phoneNumber || '—'}</td>
                                     <td>
@@ -305,67 +339,111 @@ const UsersPage: React.FC = () => {
             </div>
 
             {isAddUserModalOpen && (
-                <div className="modal-overlay">
-                    <div className="modal-container modal-lg">
+                <div className="modal-overlay" onClick={() => !isCreating && setIsAddUserModalOpen(false)}>
+                    <div className="modal-container modal-md" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
-                            <h2>Add New User</h2>
-                            <button className="modal-close-btn" onClick={() => setIsAddUserModalOpen(false)}>
-                                <X size={20} />
+                            <div>
+                                <h2 className="modal-title">Add New User</h2>
+                                <p className="users-modal-subtitle">Create a FleetOS admin or client portal account</p>
+                            </div>
+                            <button type="button" className="modal-close" aria-label="Close" onClick={() => setIsAddUserModalOpen(false)}>
+                                <X size={18} />
                             </button>
                         </div>
-                        <form onSubmit={handleCreateUser} className="modal-form">
-                            {createError && (
-                                <div className="error-alert">
-                                    <AlertCircle size={16} />
-                                    <span>{createError}</span>
-                                </div>
-                            )}
+                        <form onSubmit={handleCreateUser} className="modal-form users-modal-form">
+                            <div className="modal-body">
+                                {createError && (
+                                    <div className="error-alert">
+                                        <AlertCircle size={16} />
+                                        <span>{createError}</span>
+                                    </div>
+                                )}
 
-                            <div className="form-grid">
-                                <div className="form-group">
-                                    <label htmlFor="firstName">First Name</label>
-                                    <input type="text" id="firstName" name="firstName" required value={newUserForm.firstName} onChange={handleInputChange} placeholder="e.g. John" />
-                                </div>
-                                <div className="form-group">
-                                    <label htmlFor="lastName">Last Name</label>
-                                    <input type="text" id="lastName" name="lastName" required value={newUserForm.lastName} onChange={handleInputChange} placeholder="e.g. Doe" />
-                                </div>
-                                <div className="form-group full-width">
-                                    <label htmlFor="email">Email Address</label>
-                                    <input type="email" id="email" name="email" required value={newUserForm.email} onChange={handleInputChange} placeholder="e.g. john.doe@example.com" />
-                                </div>
-                                <div className="form-group full-width">
-                                    <label htmlFor="password">Password</label>
-                                    <input type="password" id="password" name="password" required value={newUserForm.password} onChange={handleInputChange} placeholder="Minimum 8 characters" />
-                                </div>
-                                <div className="form-group full-width">
-                                    <label htmlFor="phoneNumber">Phone Number</label>
-                                    <input type="tel" id="phoneNumber" name="phoneNumber" value={newUserForm.phoneNumber} onChange={handleInputChange} placeholder="e.g +234 800 000 0000" />
-                                </div>
-                                <div className="form-group">
-                                    <label htmlFor="role">User Role</label>
-                                    <select id="role" name="role" required value={newUserForm.role} onChange={handleInputChange}>
-                                        <option value="client">Client</option>
-                                        <option value="admin">Admin</option>
-                                        <option value="company_admin">Company Admin</option>
-                                    </select>
-                                </div>
-                                <div className="form-group">
-                                    <label htmlFor="companyId">Company</label>
-                                    <select
-                                        id="companyId"
-                                        name="companyId"
-                                        required
-                                        value={newUserForm.companyId}
-                                        onChange={handleInputChange}
-                                    >
-                                        <option value="" disabled>Select a company</option>
-                                        {companies.map(company => (
-                                            <option key={company.id} value={company.id}>
-                                                {company.legalName}
-                                            </option>
-                                        ))}
-                                    </select>
+                                <div className="form-grid">
+                                    <div className="form-group">
+                                        <label htmlFor="firstName">First Name</label>
+                                        <input type="text" id="firstName" name="firstName" required value={newUserForm.firstName} onChange={handleInputChange} placeholder="e.g. John" />
+                                    </div>
+                                    <div className="form-group">
+                                        <label htmlFor="lastName">Last Name</label>
+                                        <input type="text" id="lastName" name="lastName" required value={newUserForm.lastName} onChange={handleInputChange} placeholder="e.g. Doe" />
+                                    </div>
+                                    <div className="form-group full-width">
+                                        <label htmlFor="email">Email Address</label>
+                                        <input type="email" id="email" name="email" required value={newUserForm.email} onChange={handleInputChange} placeholder="e.g. john.doe@company.com" />
+                                    </div>
+                                    <div className="form-group full-width">
+                                        <label htmlFor="password">Password</label>
+                                        <div className="password-input-wrap">
+                                            <input
+                                                type={showPassword ? 'text' : 'password'}
+                                                id="password"
+                                                name="password"
+                                                required
+                                                minLength={8}
+                                                value={newUserForm.password}
+                                                onChange={handleInputChange}
+                                                placeholder="Minimum 8 characters"
+                                            />
+                                            <button
+                                                type="button"
+                                                className="password-toggle-btn"
+                                                onClick={() => setShowPassword(prev => !prev)}
+                                                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                                            >
+                                                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div className="form-group full-width">
+                                        <label htmlFor="phoneNumber">Phone Number</label>
+                                        <input type="tel" id="phoneNumber" name="phoneNumber" value={newUserForm.phoneNumber} onChange={handleInputChange} placeholder="e.g. +234 800 000 0000" />
+                                    </div>
+                                    <div className="form-group">
+                                        <label htmlFor="role">User Role</label>
+                                        <select id="role" name="role" required value={newUserForm.role} onChange={handleInputChange}>
+                                            <option value="client">Client</option>
+                                            <option value="company_admin">Company Admin</option>
+                                            <option value="admin">ESN Admin</option>
+                                        </select>
+                                    </div>
+                                    <div className="form-group">
+                                        <label htmlFor="companyId">
+                                            Company {newUserForm.role === 'admin' && <span className="optional-tag">(Optional)</span>}
+                                        </label>
+                                        <select
+                                            id="companyId"
+                                            name="companyId"
+                                            required={newUserForm.role !== 'admin'}
+                                            value={newUserForm.companyId}
+                                            onChange={handleInputChange}
+                                        >
+                                            <option value="">{newUserForm.role === 'admin' ? 'None (ESN Internal)' : 'Select a company'}</option>
+                                            {companies.map(company => (
+                                                <option key={company.id} value={company.id}>
+                                                    {company.legalName}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    {newUserForm.role !== 'admin' && (
+                                        <div className="form-group full-width">
+                                            <label htmlFor="region">
+                                                Region Access Scope <span className="optional-tag">(Leave as All Regions for HQ / National access)</span>
+                                            </label>
+                                            <select
+                                                id="region"
+                                                name="region"
+                                                value={newUserForm.region}
+                                                onChange={handleInputChange}
+                                            >
+                                                <option value="">All Regions (HQ / National)</option>
+                                                {getRegionOptions(newUserForm.companyId).map(r => (
+                                                    <option key={r} value={r}>{r}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
@@ -383,15 +461,15 @@ const UsersPage: React.FC = () => {
             )}
 
             {selectedUser && (
-                <div className="modal-overlay">
-                    <div className="modal-container modal-md">
+                <div className="modal-overlay" onClick={() => dispatch(clearSelectedUser())}>
+                    <div className="modal-container modal-md" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
-                            <h2>User Profile</h2>
-                            <button className="modal-close-btn" onClick={() => dispatch(clearSelectedUser())}>
-                                <X size={20} />
+                            <h2 className="modal-title">User Profile</h2>
+                            <button type="button" className="modal-close" aria-label="Close" onClick={() => dispatch(clearSelectedUser())}>
+                                <X size={18} />
                             </button>
                         </div>
-                        <div className="details-modal-container">
+                        <div className="modal-body details-modal-container">
                             <div className="details-hero">
                                 <div className="details-avatar-large">
                                     <Users size={32} />
@@ -440,63 +518,88 @@ const UsersPage: React.FC = () => {
             )}
 
             {isEditUserModalOpen && (
-                <div className="modal-overlay">
-                    <div className="modal-container modal-lg">
+                <div className="modal-overlay" onClick={() => !isUpdating && setIsEditUserModalOpen(false)}>
+                    <div className="modal-container modal-md" onClick={(e) => e.stopPropagation()}>
                         <div className="modal-header">
-                            <h2>Edit User</h2>
-                            <button className="modal-close-btn" onClick={() => setIsEditUserModalOpen(false)}>
-                                <X size={20} />
+                            <div>
+                                <h2 className="modal-title">Edit User</h2>
+                                <p className="users-modal-subtitle">Update user details, role, or company assignment</p>
+                            </div>
+                            <button type="button" className="modal-close" aria-label="Close" onClick={() => setIsEditUserModalOpen(false)}>
+                                <X size={18} />
                             </button>
                         </div>
-                        <form onSubmit={handleUpdateUser} className="modal-form">
-                            {editError && (
-                                <div className="error-alert">
-                                    <AlertCircle size={16} />
-                                    <span>{editError}</span>
-                                </div>
-                            )}
+                        <form onSubmit={handleUpdateUser} className="modal-form users-modal-form">
+                            <div className="modal-body">
+                                {editError && (
+                                    <div className="error-alert">
+                                        <AlertCircle size={16} />
+                                        <span>{editError}</span>
+                                    </div>
+                                )}
 
-                            <div className="form-grid">
-                                <div className="form-group">
-                                    <label htmlFor="editFirstName">First Name</label>
-                                    <input type="text" id="editFirstName" name="firstName" required value={editUserForm.firstName} onChange={handleEditInputChange} placeholder="e.g. John" />
-                                </div>
-                                <div className="form-group">
-                                    <label htmlFor="editLastName">Last Name</label>
-                                    <input type="text" id="editLastName" name="lastName" required value={editUserForm.lastName} onChange={handleEditInputChange} placeholder="e.g. Doe" />
-                                </div>
-                                <div className="form-group full-width">
-                                    <label htmlFor="editEmail">Email Address</label>
-                                    <input type="email" id="editEmail" name="email" required value={editUserForm.email} onChange={handleEditInputChange} placeholder="e.g. john.doe@example.com" />
-                                </div>
-                                <div className="form-group full-width">
-                                    <label htmlFor="editPhoneNumber">Phone Number</label>
-                                    <input type="tel" id="editPhoneNumber" name="phoneNumber" value={editUserForm.phoneNumber} onChange={handleEditInputChange} placeholder="e.g +234 800 000 0000" />
-                                </div>
-                                <div className="form-group">
-                                    <label htmlFor="editRole">User Role</label>
-                                    <select id="editRole" name="role" required value={editUserForm.role} onChange={handleEditInputChange}>
-                                        <option value="client">Client</option>
-                                        <option value="admin">Admin</option>
-                                        <option value="company_admin">Company Admin</option>
-                                    </select>
-                                </div>
-                                <div className="form-group">
-                                    <label htmlFor="editCompanyId">Company</label>
-                                    <select
-                                        id="editCompanyId"
-                                        name="companyId"
-                                        required
-                                        value={editUserForm.companyId}
-                                        onChange={handleEditInputChange}
-                                    >
-                                        <option value="" disabled>Select a company</option>
-                                        {companies.map(company => (
-                                            <option key={company.id} value={company.id}>
-                                                {company.legalName}
-                                            </option>
-                                        ))}
-                                    </select>
+                                <div className="form-grid">
+                                    <div className="form-group">
+                                        <label htmlFor="editFirstName">First Name</label>
+                                        <input type="text" id="editFirstName" name="firstName" required value={editUserForm.firstName} onChange={handleEditInputChange} placeholder="e.g. John" />
+                                    </div>
+                                    <div className="form-group">
+                                        <label htmlFor="editLastName">Last Name</label>
+                                        <input type="text" id="editLastName" name="lastName" required value={editUserForm.lastName} onChange={handleEditInputChange} placeholder="e.g. Doe" />
+                                    </div>
+                                    <div className="form-group full-width">
+                                        <label htmlFor="editEmail">Email Address</label>
+                                        <input type="email" id="editEmail" name="email" required value={editUserForm.email} onChange={handleEditInputChange} placeholder="e.g. john.doe@company.com" />
+                                    </div>
+                                    <div className="form-group full-width">
+                                        <label htmlFor="editPhoneNumber">Phone Number</label>
+                                        <input type="tel" id="editPhoneNumber" name="phoneNumber" value={editUserForm.phoneNumber} onChange={handleEditInputChange} placeholder="e.g. +234 800 000 0000" />
+                                    </div>
+                                    <div className="form-group">
+                                        <label htmlFor="editRole">User Role</label>
+                                        <select id="editRole" name="role" required value={editUserForm.role} onChange={handleEditInputChange}>
+                                            <option value="client">Client</option>
+                                            <option value="company_admin">Company Admin</option>
+                                            <option value="admin">ESN Admin</option>
+                                        </select>
+                                    </div>
+                                    <div className="form-group">
+                                        <label htmlFor="editCompanyId">
+                                            Company {editUserForm.role === 'admin' && <span className="optional-tag">(Optional)</span>}
+                                        </label>
+                                        <select
+                                            id="editCompanyId"
+                                            name="companyId"
+                                            required={editUserForm.role !== 'admin'}
+                                            value={editUserForm.companyId}
+                                            onChange={handleEditInputChange}
+                                        >
+                                            <option value="">{editUserForm.role === 'admin' ? 'None (ESN Internal)' : 'Select a company'}</option>
+                                            {companies.map(company => (
+                                                <option key={company.id} value={company.id}>
+                                                    {company.legalName}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                    {editUserForm.role !== 'admin' && (
+                                        <div className="form-group full-width">
+                                            <label htmlFor="editRegion">
+                                                Region Access Scope <span className="optional-tag">(Leave as All Regions for HQ / National access)</span>
+                                            </label>
+                                            <select
+                                                id="editRegion"
+                                                name="region"
+                                                value={editUserForm.region}
+                                                onChange={handleEditInputChange}
+                                            >
+                                                <option value="">All Regions (HQ / National)</option>
+                                                {getRegionOptions(editUserForm.companyId).map(r => (
+                                                    <option key={r} value={r}>{r}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
