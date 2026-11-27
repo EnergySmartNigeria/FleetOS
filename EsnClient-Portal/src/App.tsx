@@ -357,10 +357,12 @@ const AppRoutes: React.FC = () => {
   );
 };
 import NotificationContainer from '@/components/ui/NotificationContainer';
+import AppUpdateBanner from '@/components/AppUpdateBanner';
 
 const App: React.FC = () => {
   return (
     <Router>
+      <AppUpdateBanner />
       <AppRoutes />
       <NotificationContainer />
     </Router>

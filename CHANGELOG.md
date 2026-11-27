@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.9.0] — 2026-11-27 *(Staging)*
+### Automatic FleetOS Update Notification Banner
+- **Build-Time `version.json` Generation (`vite.config.ts`):** Every Vite build automatically embeds a unique `__APP_BUILD_ID__` and outputs `dist/version.json` (`{ buildId, builtAt }`) served with `Cache-Control: no-store`.
+- **Live Update Prompt (`AppUpdateBanner.tsx`):** Mounted globally in `App.tsx` (covering both Client Portal and Vendor Portal). Polls `/version.json` every 60s, on tab return/focus, and on `vite:preloadError`; when a new build is deployed, displays a clean top banner prompting **"FleetOS has been updated — Please refresh your browser to apply the latest changes"** with **Refresh Now** (clears Cache Storage + reloads) and **Later** (15-min snooze).
+
+---
+
 ## [v1.8.2] — 2026-11-26 *(Staging)*
 ### Inline Maintenance Wallet Top-Up (Removed Separate `/wallet` Page)
 - **Inline Hybrid Top-Up Modal (`MaintenanceWalletTopUpModal.tsx`):** Moved Corporate Bank Transfer (zero fees + ESN collection bank card + Copy button + receipt upload), Paystack Instant Checkout, and **Funding Requests** history directly into **Vehicle Maintenance** (`VehicleMaintenancePage.tsx`).
