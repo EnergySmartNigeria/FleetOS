@@ -4,6 +4,7 @@ import { PersistGate } from 'redux-persist/integration/react';
 import { store, persistor } from './store';
 import AppRouter from './routes/AppRouter';
 import ErrorBoundary from './components/ErrorBoundary';
+import AppUpdateBanner from './components/AppUpdateBanner';
 import { useAuth } from './hooks/useAuth';
 import './App.css';
 
@@ -18,6 +19,7 @@ const AppContent: React.FC = () => {
 
   return (
     <ErrorBoundary>
+      <AppUpdateBanner />
       <AppRouter />
     </ErrorBoundary>
   );

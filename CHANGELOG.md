@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.9.1] — 2026-11-27 *(Staging & Production)*
+### FleetOS Update Notification Banner Across All Portals (Client, Vendor & Admin)
+- **Admin Portal Update Banner (`esnAdmin Portal`):** Added `AppUpdateBanner.tsx` and build-time `version.json` generation (`vite.config.ts` + `no-store` in `nginx.conf`) on both Staging (`staging-admin.energysmartng.com`) and Production (`cardadmin.energysmartng.com`).
+- **Promoted to Production Client & Vendor Portals:** Surgically promoted `AppUpdateBanner.tsx` and `version.json` to Production (`client.energysmartng.com` & `vendor.energysmartng.com`) with zero backend or Onafriq changes.
+
+---
+
 ## [v1.9.0] — 2026-11-27 *(Staging)*
 ### Automatic FleetOS Update Notification Banner
 - **Build-Time `version.json` Generation (`vite.config.ts`):** Every Vite build automatically embeds a unique `__APP_BUILD_ID__` and outputs `dist/version.json` (`{ buildId, builtAt }`) served with `Cache-Control: no-store`.
