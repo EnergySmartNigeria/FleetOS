@@ -4,6 +4,14 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.9.2] — 2026-11-27 *(Staging)*
+### Automated Fleet Manager Maintenance-Due SMS & Vendor New Work Order Alerts
+- **Fleet Manager Maintenance-Due SMS (`maintenance-alerts.service.ts`):** Refined per-vehicle automated daily 8:00 AM WAT Termii SMS alert clearly naming the due/overdue vehicle plate, model, reason, and current odometer.
+- **Vendor New Work Order SMS & Email (`maintenance-vendors.service.ts`, `fleet.service.ts`):** Automatically triggers a Termii SMS and Email to the assigned workshop whenever a new work order is created or dispatched, calling their attention to log in to the **Vendor Portal** to **Accept or Reject** the job.
+- **Vendor Portal Accept/Reject Actions (`VendorPortalPage.tsx`):** Added a dedicated **Accept Job** button alongside **Reject Job** on incoming work orders.
+
+---
+
 ## [v1.9.1] — 2026-11-27 *(Staging & Production)*
 ### FleetOS Update Notification Banner Across All Portals (Client, Vendor & Admin)
 - **Admin Portal Update Banner (`esnAdmin Portal`):** Added `AppUpdateBanner.tsx` and build-time `version.json` generation (`vite.config.ts` + `no-store` in `nginx.conf`) on both Staging (`staging-admin.energysmartng.com`) and Production (`cardadmin.energysmartng.com`).

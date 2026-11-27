@@ -225,7 +225,8 @@ export class MaintenanceAlertsService implements OnModuleInit {
           }
         }
 
-        const smsText = `FleetOS Maintenance ${tag}: ${item.plateNumber} (${label}${item.region ? ', ' + item.region : ''}) — ${item.reason}. Odo: ${item.currentMileage.toLocaleString()} km. Schedule service in FleetOS.`;
+        const duePhrase = item.tier === 'OVERDUE' ? 'OVERDUE for maintenance' : 'DUE for maintenance';
+        const smsText = `FleetOS Alert: Vehicle ${item.plateNumber} (${label}${item.region ? ', ' + item.region : ''}) is ${duePhrase} (${item.reason}). Odometer: ${item.currentMileage.toLocaleString()} km. Please schedule service on FleetOS.`;
         if (preferences.smsEnabled !== false && this.alertNotificationService.isSmsConfigured()) {
           for (const phone of recipientPhones) {
             const res = await this.alertNotificationService.sendSms(phone, smsText);

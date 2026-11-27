@@ -977,17 +977,22 @@ const VendorPortalPage: React.FC = () => {
                   className="w-full px-3 py-2 text-xs border border-gray-300 rounded-lg"
                 />
                 <div className="flex flex-wrap gap-2">
+                  {(!activeJob.vendorStatus || activeJob.vendorStatus === 'DISPATCHED' || activeJob.vendorStatus === 'DECLINED') && (
+                    <button type="button" disabled={actionBusy} onClick={() => handleStatusAction('ACCEPT')} className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">
+                      Accept Job
+                    </button>
+                  )}
                   <button type="button" disabled={actionBusy} onClick={() => handleStatusAction('START')} className="px-3.5 py-2 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">
                     Start Repair
                   </button>
                   <button type="button" disabled={actionBusy} onClick={() => handleStatusAction('READY_FOR_PICKUP')} className="px-3.5 py-2 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700">
                     Ready for Pickup
                   </button>
-                  <button type="button" disabled={actionBusy} onClick={() => handleStatusAction('COMPLETE')} className="px-3.5 py-2 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">
+                  <button type="button" disabled={actionBusy} onClick={() => handleStatusAction('COMPLETE')} className="px-3.5 py-2 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800">
                     Mark Completed &amp; Submit Invoice
                   </button>
                   <button type="button" disabled={actionBusy} onClick={() => handleStatusAction('DECLINE')} className="px-3.5 py-2 rounded-lg border border-red-200 text-red-600 text-xs font-semibold hover:bg-red-50">
-                    Decline Job
+                    Reject Job
                   </button>
                 </div>
               </div>

@@ -14,6 +14,7 @@ import { WorkOrder, WorkOrderStatus } from './entities/work-order.entity';
 import { Company } from '../users/entities/company.entity';
 import { SupabaseStorageService } from '../common/services/supabase-storage.service';
 import { EmailService } from '../email/email.service';
+import { AlertNotificationService } from '../email/alert-notification.service';
 
 export interface CreateMaintenanceVendorDto {
   name: string;
@@ -171,6 +172,7 @@ export class MaintenanceVendorsService implements OnModuleInit {
     private readonly dataSource: DataSource,
     private readonly storageService: SupabaseStorageService,
     private readonly emailService: EmailService,
+    private readonly alertNotificationService: AlertNotificationService,
   ) {}
 
   async onModuleInit() {
@@ -327,6 +329,168 @@ export class MaintenanceVendorsService implements OnModuleInit {
     return { logoUrl, vendor };
   }
 
+  private getVendorPortalUrl(): string {
+    if (process.env.VENDOR_PORTAL_URL) {
+      return process.env.VENDOR_PORTAL_URL.replace(/\/$/, '');
+    }
+    const fe = (process.env.FRONTEND_URL || process.env.CLIENT_PORTAL_URL || '').toLowerCase();
+    return fe.includes('staging')
+      ? 'https://staging-vendor.energysmartng.com'
+      : 'https://vendor.energysmartng.com';
+  }
+
+  /**
+   * Automatically alert a maintenance vendor (SMS + Email) whenever a new work order
+   * is created or assigned to them, calling their attention to Accept or Reject on the Vendor Portal.
+   */
+  async notifyVendorNewWorkOrder(
+    companyId: string,
+    workOrderId: string,
+    opts?: { sendEmail?: boolean; sendSms?: boolean },
+  ): Promise<{ smsSent: boolean; emailSent: boolean; vendorPhone: string | null; vendorEmail: string | null }> {
+    const wo = await this.workOrderRepo.findOne({
+      where: { id: workOrderId, companyId },
+      relations: ['vehicle'],
+    });
+    if (!wo) return { smsSent: false, emailSent: false, vendorPhone: null, vendorEmail: null };
+
+    const targetName = (wo.serviceCenter || '').trim();
+    if (!targetName && !wo.vendorId && !wo.vendorEmail && !wo.vendorPhone) {
+      return { smsSent: false, emailSent: false, vendorPhone: null, vendorEmail: null };
+    }
+
+    const company = await this.companyRepo.findOne({ where: { id: companyId } });
+    let resolvedEmail = wo.vendorEmail?.trim() || null;
+    let resolvedPhone = wo.vendorPhone?.trim() || null;
+    let resolvedVendorId = (wo as any).vendorId || null;
+
+    // Match against global maintenance_vendors directory
+    let matchedVendor: MaintenanceVendor | null = null;
+    if (resolvedVendorId) {
+      matchedVendor = await this.vendorRepo.findOne({ where: { id: resolvedVendorId } });
+    }
+    if (!matchedVendor && targetName) {
+      const globalVendors = await this.vendorRepo.find({ where: { isActive: true } });
+      matchedVendor =
+        globalVendors.find((v) => v.name.trim().toLowerCase() === targetName.toLowerCase()) || null;
+    }
+    if (matchedVendor) {
+      resolvedVendorId = matchedVendor.id;
+      if (!resolvedEmail && matchedVendor.email) resolvedEmail = matchedVendor.email.trim();
+      if (!resolvedPhone && matchedVendor.phone) resolvedPhone = matchedVendor.phone.trim();
+    }
+
+    // Fallback to company's saved maintenanceVendors preferences
+    if ((!resolvedEmail || !resolvedPhone) && targetName) {
+      const savedVendors: any[] = Array.isArray((company?.preferences as any)?.maintenanceVendors)
+        ? (company?.preferences as any).maintenanceVendors
+        : [];
+      const companyMatch = savedVendors.find(
+        (v) => (v?.name || '').trim().toLowerCase() === targetName.toLowerCase(),
+      );
+      if (companyMatch) {
+        if (!resolvedEmail && companyMatch.email) resolvedEmail = String(companyMatch.email).trim();
+        if (!resolvedPhone && companyMatch.phone) resolvedPhone = String(companyMatch.phone).trim();
+      }
+    }
+
+    // Also collect any active vendor_portal_accounts emails for this vendorId
+    const emailTargets = new Set<string>();
+    if (resolvedEmail) emailTargets.add(resolvedEmail.toLowerCase());
+    if (resolvedVendorId) {
+      const accRows = await this.dataSource
+        .query(`SELECT email FROM "vendor_portal_accounts" WHERE "vendorId" = $1 AND "isActive" = true`, [resolvedVendorId])
+        .catch(() => []);
+      for (const r of accRows) {
+        if (r?.email) emailTargets.add(String(r.email).trim().toLowerCase());
+      }
+    }
+
+    // Persist resolved vendorId / contact & mark DISPATCHED if new
+    let dirty = false;
+    if (resolvedVendorId && !(wo as any).vendorId) {
+      (wo as any).vendorId = resolvedVendorId;
+      dirty = true;
+    }
+    if (resolvedEmail && !wo.vendorEmail) {
+      wo.vendorEmail = resolvedEmail;
+      dirty = true;
+    }
+    if (resolvedPhone && !wo.vendorPhone) {
+      wo.vendorPhone = resolvedPhone;
+      dirty = true;
+    }
+    if (!wo.vendorStatus) {
+      wo.vendorStatus = 'DISPATCHED';
+      wo.vendorDispatchedAt = new Date();
+      dirty = true;
+    }
+    if (dirty) {
+      await this.workOrderRepo.save(wo);
+    }
+
+    const vendorPortalUrl = this.getVendorPortalUrl();
+    const plate = wo.vehicle?.plateNumber || 'Fleet Vehicle';
+    const vehicleDesc = [wo.vehicle?.make, wo.vehicle?.model, wo.vehicle?.year].filter(Boolean).join(' ');
+    const clientName = company?.legalName || 'An ESN FleetOS Client';
+
+    // 1. Send SMS alert via Termii calling vendor's attention to Accept or Reject on Vendor Portal
+    let smsSent = false;
+    if (resolvedPhone && opts?.sendSms !== false && this.alertNotificationService.isSmsConfigured()) {
+      const smsBody = `FleetOS New Work Order: ${clientName} assigned "${wo.title}" for ${plate}${vehicleDesc ? ` (${vehicleDesc})` : ''}. Log in to the Vendor Portal to Accept or Reject: ${vendorPortalUrl}`;
+      const smsRes = await this.alertNotificationService.sendSms(resolvedPhone, smsBody);
+      smsSent = Boolean(smsRes?.ok);
+      if (!smsSent) {
+        this.logger.warn(`Vendor work order SMS failed for ${resolvedPhone}: ${smsRes?.detail || 'unknown error'}`);
+      }
+    }
+
+    // 2. Send Email alert directing vendor to Accept or Reject on Vendor Portal
+    let emailSent = false;
+    if (emailTargets.size > 0 && opts?.sendEmail !== false) {
+      const sched = wo.scheduledDate
+        ? new Date(wo.scheduledDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
+        : 'As soon as possible';
+      const html = `
+        <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #ffffff;">
+          <div style="background: #0f172a; padding: 24px 28px; color: #ffffff;">
+            <p style="margin: 0 0 4px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #fb923c; font-weight: 700;">ESN FleetOS • Vendor Portal Alert</p>
+            <h1 style="margin: 0; font-size: 20px; font-weight: 700;">New Work Order — Action Required</h1>
+          </div>
+          <div style="padding: 28px; color: #334155; line-height: 1.6;">
+            <p style="margin-top: 0;">Hello <strong>${targetName || matchedVendor?.name || 'Workshop Partner'}</strong>,</p>
+            <p><strong>${clientName}</strong> has assigned a new vehicle maintenance work order to your workshop. Please review and <strong>Accept or Reject</strong> it on the Vendor Portal.</p>
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 20px; margin: 20px 0;">
+              <p style="margin: 4px 0;"><strong>Work Order:</strong> ${wo.title}</p>
+              <p style="margin: 4px 0;"><strong>Type:</strong> ${wo.type}</p>
+              <p style="margin: 4px 0;"><strong>Vehicle:</strong> ${plate}${vehicleDesc ? ` (${vehicleDesc})` : ''}</p>
+              <p style="margin: 4px 0;"><strong>Scheduled Date:</strong> ${sched}</p>
+              ${wo.description ? `<p style="margin: 8px 0 0 0;"><strong>Details:</strong> ${wo.description}</p>` : ''}
+            </div>
+            <div style="text-align: center; margin: 28px 0;">
+              <a href="${vendorPortalUrl}" style="background: #ea580c; color: #ffffff; padding: 13px 28px; border-radius: 8px; text-decoration: none; font-weight: 700; display: inline-block;">Open Vendor Portal to Accept / Reject</a>
+            </div>
+            <p style="font-size: 12px; color: #64748b; word-break: break-all;">Vendor Portal: <a href="${vendorPortalUrl}" style="color: #ea580c;">${vendorPortalUrl}</a></p>
+          </div>
+        </div>
+      `;
+      for (const email of emailTargets) {
+        try {
+          await this.emailService.sendMail(
+            email,
+            `[New Work Order] Accept or Reject: ${wo.title} — ${plate} (${clientName})`,
+            html,
+          );
+          emailSent = true;
+        } catch (err: any) {
+          this.logger.warn(`Failed to send new work order alert email to ${email}: ${err?.message}`);
+        }
+      }
+    }
+
+    return { smsSent, emailSent, vendorPhone: resolvedPhone, vendorEmail: resolvedEmail };
+  }
+
   // ── Magic-Link Work Order Dispatch ──────────────────────────────────────────
 
   async dispatchWorkOrder(companyId: string, workOrderId: string, dto: DispatchWorkOrderDto) {
@@ -343,7 +507,7 @@ export class MaintenanceVendorsService implements OnModuleInit {
     let resolvedPhone = dto.vendorPhone?.trim() || wo.vendorPhone || null;
 
     // Auto-resolve vendor contact from company's saved vendors or ESN global directory
-    if ((!resolvedEmail || !resolvedPhone) && targetName) {
+    if ((!resolvedEmail || !resolvedPhone || !(wo as any).vendorId) && targetName) {
       const savedVendors: any[] = Array.isArray((company?.preferences as any)?.maintenanceVendors)
         ? (company?.preferences as any).maintenanceVendors
         : [];
@@ -355,15 +519,14 @@ export class MaintenanceVendorsService implements OnModuleInit {
         if (!resolvedPhone && companyMatch.phone) resolvedPhone = companyMatch.phone;
       }
 
-      if (!resolvedEmail || !resolvedPhone) {
-        const globalVendors = await this.vendorRepo.find({ where: { isActive: true } });
-        const globalMatch = globalVendors.find(
-          (v) => v.name.trim().toLowerCase() === targetName.toLowerCase(),
-        );
-        if (globalMatch) {
-          if (!resolvedEmail && globalMatch.email) resolvedEmail = globalMatch.email;
-          if (!resolvedPhone && globalMatch.phone) resolvedPhone = globalMatch.phone;
-        }
+      const globalVendors = await this.vendorRepo.find({ where: { isActive: true } });
+      const globalMatch = globalVendors.find(
+        (v) => v.name.trim().toLowerCase() === targetName.toLowerCase(),
+      );
+      if (globalMatch) {
+        (wo as any).vendorId = globalMatch.id;
+        if (!resolvedEmail && globalMatch.email) resolvedEmail = globalMatch.email;
+        if (!resolvedPhone && globalMatch.phone) resolvedPhone = globalMatch.phone;
       }
     }
 
@@ -386,57 +549,20 @@ export class MaintenanceVendorsService implements OnModuleInit {
     const clientBase = (process.env.CLIENT_PORTAL_URL || 'https://client.energysmartng.com').replace(/\/$/, '');
     const magicLink = `${clientBase}/vendor-job/${saved.vendorToken}`;
 
-    let emailSent = false;
-    if (resolvedEmail && dto.sendEmail !== false) {
-      try {
-        const plate = wo.vehicle?.plateNumber || 'Fleet Vehicle';
-        const vehicleDesc = [wo.vehicle?.make, wo.vehicle?.model, wo.vehicle?.year].filter(Boolean).join(' ');
-        const sched = wo.scheduledDate
-          ? new Date(wo.scheduledDate).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' })
-          : 'As soon as possible';
-
-        const html = `
-          <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; background: #ffffff;">
-            <div style="background: #0f172a; padding: 24px 28px; color: #ffffff;">
-              <p style="margin: 0 0 4px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #fb923c; font-weight: 700;">ESN FleetOS • Maintenance Job Card</p>
-              <h1 style="margin: 0; font-size: 20px; font-weight: 700;">New Work Order Assigned</h1>
-            </div>
-            <div style="padding: 28px; color: #334155; line-height: 1.6;">
-              <p style="margin-top: 0;">Hello <strong>${targetName || 'Workshop Partner'}</strong>,</p>
-              <p><strong>${company?.legalName || 'An ESN FleetOS Client'}</strong> has assigned a vehicle maintenance work order to your workshop.</p>
-              <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 20px; margin: 20px 0;">
-                <p style="margin: 4px 0;"><strong>Work Order:</strong> ${wo.title}</p>
-                <p style="margin: 4px 0;"><strong>Type:</strong> ${wo.type}</p>
-                <p style="margin: 4px 0;"><strong>Vehicle:</strong> ${plate}${vehicleDesc ? ` (${vehicleDesc})` : ''}</p>
-                <p style="margin: 4px 0;"><strong>Scheduled Date:</strong> ${sched}</p>
-                ${wo.description ? `<p style="margin: 8px 0 0 0;"><strong>Details:</strong> ${wo.description}</p>` : ''}
-              </div>
-              <p>Click the button below to <strong>Accept, Quote, Update Progress, or Mark Completed</strong> — no login required:</p>
-              <div style="text-align: center; margin: 28px 0;">
-                <a href="${magicLink}" style="background: #ea580c; color: #ffffff; padding: 13px 28px; border-radius: 8px; text-decoration: none; font-weight: 700; display: inline-block;">Open Job Card</a>
-              </div>
-              <p style="font-size: 12px; color: #64748b; word-break: break-all;">Direct link: <a href="${magicLink}" style="color: #ea580c;">${magicLink}</a></p>
-              ${company?.contactPhone || company?.contactEmail ? `<p style="font-size: 13px; color: #475569; border-top: 1px solid #f1f5f9; padding-top: 16px; margin-top: 20px;"><strong>Client Contact:</strong> ${company?.legalName || ''}${company?.contactPhone ? ` • ${company.contactPhone}` : ''}${company?.contactEmail ? ` • ${company.contactEmail}` : ''}</p>` : ''}
-            </div>
-          </div>
-        `;
-        await this.emailService.sendMail(
-          resolvedEmail,
-          `[Job Card] ${wo.title} — ${plate} (${company?.legalName || 'ESN FleetOS'})`,
-          html,
-        );
-        emailSent = true;
-      } catch (err) {
-        this.logger.warn(`Failed to send vendor job card email to ${resolvedEmail}: ${err?.message}`);
-      }
-    }
+    // Send SMS + Email calling vendor's attention to Accept or Reject on Vendor Portal
+    const alertRes = await this.notifyVendorNewWorkOrder(companyId, saved.id, {
+      sendEmail: dto.sendEmail !== false,
+      sendSms: true,
+    });
 
     return {
       workOrder: saved,
       magicLink,
-      emailSent,
-      vendorEmail: resolvedEmail,
-      vendorPhone: resolvedPhone,
+      vendorPortalUrl: this.getVendorPortalUrl(),
+      emailSent: alertRes.emailSent,
+      smsSent: alertRes.smsSent,
+      vendorEmail: alertRes.vendorEmail || resolvedEmail,
+      vendorPhone: alertRes.vendorPhone || resolvedPhone,
     };
   }
 

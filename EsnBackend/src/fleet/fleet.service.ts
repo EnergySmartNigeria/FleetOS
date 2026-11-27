@@ -31,6 +31,7 @@ import { VehiclePlaybackResponseDto } from './dto/vehicle-playback-response.dto'
 import { WorkOrder, WorkOrderStatus, WorkOrderType } from './entities/work-order.entity';
 import { CreateWorkOrderDto, UpdateWorkOrderDto } from './dto/work-order.dto';
 import { GeocodingService } from './geocoding.service';
+import { MaintenanceVendorsService } from './maintenance-vendors.service';
 
 @Injectable()
 export class FleetService {
@@ -59,6 +60,7 @@ export class FleetService {
         private readonly jimiClient: JimiClient,
         private readonly geocodingService: GeocodingService,
         @Inject(forwardRef(() => OnafriqService)) private readonly onafriqService: OnafriqService,
+        @Inject(forwardRef(() => MaintenanceVendorsService)) private readonly maintenanceVendorsService: MaintenanceVendorsService,
         @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
     ) { }
 
@@ -2284,7 +2286,16 @@ export class FleetService {
             companyId,
             scheduledDate: dto.scheduledDate ? new Date(dto.scheduledDate) : null,
         });
-        return this.workOrderRepository.save(wo);
+        const saved = await this.workOrderRepository.save(wo);
+        // Automatically alert assigned vendor via SMS & Email to Accept or Reject on Vendor Portal
+        if (saved.serviceCenter || (saved as any).vendorId || saved.vendorPhone || saved.vendorEmail) {
+            this.maintenanceVendorsService
+                .notifyVendorNewWorkOrder(companyId, saved.id, { sendEmail: true, sendSms: true })
+                .catch((err) =>
+                    this.logger.warn(`Auto vendor alert failed for work order ${saved.id}: ${err?.message}`),
+                );
+        }
+        return saved;
     }
 
     async getWorkOrders(companyId: string): Promise<WorkOrder[]> {
