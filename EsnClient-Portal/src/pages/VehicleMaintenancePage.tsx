@@ -81,25 +81,7 @@ const VehicleMaintenancePage: React.FC = () => {
   const [selectedWorkOrderForUpdate, setSelectedWorkOrderForUpdate] = useState<WorkOrder | null>(null);
   const [selectedWorkOrderForDetails, setSelectedWorkOrderForDetails] = useState<WorkOrder | null>(null);
   const [showCompletedOrders, setShowCompletedOrders] = useState(false);
-  const [sendingDueAlerts, setSendingDueAlerts] = useState(false);
-  const [dueAlertNotice, setDueAlertNotice] = useState<string | null>(null);
   const [quoteBusyId, setQuoteBusyId] = useState<string | null>(null);
-
-  const handleSendMaintenanceDueAlerts = async () => {
-    setSendingDueAlerts(true);
-    setDueAlertNotice(null);
-    try {
-      const res = await api.post('/client/vehicles/maintenance/check-alerts', { force: true });
-      const d = res.data || {};
-      setDueAlertNotice(
-        `Scanned fleet: ${d.vehiclesDue ?? 0} vehicle(s) due/overdue • ${d.emailsSent ?? 0} email(s) & ${d.smsSent ?? 0} SMS sent to fleet managers & stakeholders.`,
-      );
-    } catch (err: any) {
-      setDueAlertNotice(err?.response?.data?.message || 'Could not dispatch maintenance due alerts.');
-    } finally {
-      setSendingDueAlerts(false);
-    }
-  };
 
   const handleQuoteDecision = async (
     workOrderId: string,
@@ -552,8 +534,8 @@ const VehicleMaintenancePage: React.FC = () => {
             </div>
           </div>
 
-          {/* Maintenance Wallet Balance & Escrow Bar + Automated Maintenance Due Alerts */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+          {/* Maintenance Wallet Balance & Escrow Bar */}
+          <div className="mb-6">
             <div className="bg-white border border-gray-200 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div className="flex flex-wrap items-center gap-6">
                 <div>
@@ -584,26 +566,6 @@ const VehicleMaintenancePage: React.FC = () => {
                   </div>
                 )}
               </div>
-            </div>
-
-            <div className="bg-white border border-gray-200 rounded-lg p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div>
-                <div className="text-sm font-semibold text-gray-900">Automated Maintenance Due Alerts (SMS &amp; Email)</div>
-                <div className="text-xs text-gray-500">
-                  Daily 8:00 AM SMS &amp; email alerts to fleet managers &amp; stakeholders when service is due.
-                </div>
-                {dueAlertNotice && (
-                  <div className="mt-1.5 text-xs font-medium text-emerald-700">{dueAlertNotice}</div>
-                )}
-              </div>
-              <button
-                type="button"
-                disabled={sendingDueAlerts}
-                onClick={handleSendMaintenanceDueAlerts}
-                className="px-4 py-2 rounded-lg bg-orange-600 text-white text-xs font-semibold hover:bg-orange-700 disabled:opacity-60 shrink-0"
-              >
-                {sendingDueAlerts ? 'Checking...' : 'Send Due Alerts Now'}
-              </button>
             </div>
           </div>
 
