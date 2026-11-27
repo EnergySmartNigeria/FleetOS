@@ -3,9 +3,9 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 declare const __APP_BUILD_ID__: string | undefined;
 
 const CURRENT_BUILD_ID = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_ID__ : 'dev';
-const POLL_INTERVAL_MS = 60 * 1000; // Check every 60 seconds
-const FOCUS_THROTTLE_MS = 20 * 1000; // At most once every 20s on tab focus
-const SNOOZE_MS = 15 * 60 * 1000; // Snooze for 15 minutes when user clicks Later
+const POLL_INTERVAL_MS = 60 * 1000;
+const FOCUS_THROTTLE_MS = 20 * 1000;
+const SNOOZE_MS = 15 * 60 * 1000;
 
 const AppUpdateBanner: React.FC = () => {
   const [updateAvailable, setUpdateAvailable] = useState(false);
@@ -35,7 +35,6 @@ const AppUpdateBanner: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    // Initial check after short delay, then poll every 60s
     const initialTimer = window.setTimeout(() => checkForUpdate(true), 15_000);
     const intervalId = window.setInterval(() => checkForUpdate(false), POLL_INTERVAL_MS);
 
@@ -61,6 +60,7 @@ const AppUpdateBanner: React.FC = () => {
   }, [checkForUpdate]);
 
   const handleRefresh = async () => {
+    if (reloading) return;
     setReloading(true);
     try {
       if ('caches' in window) {
@@ -81,45 +81,53 @@ const AppUpdateBanner: React.FC = () => {
     <div
       role="status"
       aria-live="polite"
-      className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] w-[calc(100%-2rem)] max-w-xl"
+      className="fixed bottom-4 left-4 z-[9999] w-[calc(100%-2rem)] max-w-[336px]"
     >
-      <div className="bg-slate-900 text-white border border-slate-700/80 rounded-xl shadow-2xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-start sm:items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-orange-500/20 text-orange-400 flex items-center justify-center shrink-0">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-              />
-            </svg>
+      <div
+        onClick={handleRefresh}
+        className="relative cursor-pointer rounded-2xl bg-[#103629] hover:bg-[#134232] border border-[#1d5a45] text-white shadow-xl px-4 py-3.5 pr-9 flex items-center gap-3.5 transition-colors"
+      >
+        <div className="shrink-0 text-[#25d366]">
+          <svg
+            className={`w-6 h-6 ${reloading ? 'animate-spin' : ''}`}
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2.2}
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+            />
+          </svg>
+        </div>
+
+        <div className="min-w-0">
+          <div className="text-[14px] font-semibold leading-snug text-white">
+            Refresh to update
           </div>
-          <div>
-            <div className="text-sm font-semibold text-white">FleetOS has been updated</div>
-            <div className="text-xs text-slate-300 mt-0.5">
-              Please refresh your browser to apply the latest changes.
-            </div>
+          <div className="text-[12.5px] leading-snug text-emerald-100/90 mt-0.5">
+            A new version of FleetOS is available.{' '}
+            <span className="font-semibold text-[#25d366] hover:underline">
+              {reloading ? 'Refreshing...' : 'Refresh'}
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-          <button
-            type="button"
-            onClick={() => setSnoozedUntil(Date.now() + SNOOZE_MS)}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-colors"
-          >
-            Later
-          </button>
-          <button
-            type="button"
-            disabled={reloading}
-            onClick={handleRefresh}
-            className="px-3.5 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-xs font-semibold transition-colors disabled:opacity-60"
-          >
-            {reloading ? 'Refreshing...' : 'Refresh Now'}
-          </button>
-        </div>
+        <button
+          type="button"
+          aria-label="Dismiss update notification"
+          onClick={(e) => {
+            e.stopPropagation();
+            setSnoozedUntil(Date.now() + SNOOZE_MS);
+          }}
+          className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full flex items-center justify-center text-emerald-200/70 hover:text-white hover:bg-white/10 transition-colors"
+        >
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
       </div>
     </div>
   );

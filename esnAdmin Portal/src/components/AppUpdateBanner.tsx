@@ -60,6 +60,7 @@ const AppUpdateBanner: React.FC = () => {
   }, [checkForUpdate]);
 
   const handleRefresh = async () => {
+    if (reloading) return;
     setReloading(true);
     try {
       if ('caches' in window) {
@@ -82,98 +83,79 @@ const AppUpdateBanner: React.FC = () => {
       aria-live="polite"
       style={{
         position: 'fixed',
-        top: '16px',
-        left: '50%',
-        transform: 'translateX(-50%)',
+        bottom: '16px',
+        left: '16px',
         zIndex: 99999,
         width: 'calc(100% - 32px)',
-        maxWidth: '580px',
+        maxWidth: '336px',
       }}
     >
       <div
+        onClick={handleRefresh}
         style={{
-          background: '#0f172a',
+          position: 'relative',
+          cursor: 'pointer',
+          borderRadius: '16px',
+          background: '#103629',
+          border: '1px solid #1d5a45',
           color: '#ffffff',
-          border: '1px solid rgba(71, 85, 105, 0.8)',
-          borderRadius: '12px',
-          boxShadow: '0 20px 45px rgba(15, 23, 42, 0.35)',
-          padding: '14px 16px',
+          boxShadow: '0 16px 36px rgba(15, 23, 42, 0.28)',
+          padding: '14px 36px 14px 16px',
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'wrap',
+          gap: '14px',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div
-            style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '8px',
-              background: 'rgba(249, 115, 22, 0.18)',
-              color: '#fb923c',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-              />
-            </svg>
+        <div style={{ color: '#25d366', flexShrink: 0, display: 'flex' }}>
+          <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth={2.2}
+              d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+            />
+          </svg>
+        </div>
+
+        <div>
+          <div style={{ fontSize: '14px', fontWeight: 600, lineHeight: 1.3, color: '#ffffff' }}>
+            Refresh to update
           </div>
-          <div>
-            <div style={{ fontSize: '14px', fontWeight: 600, color: '#ffffff' }}>
-              FleetOS Admin has been updated
-            </div>
-            <div style={{ fontSize: '12px', color: '#cbd5e1', marginTop: '2px' }}>
-              Please refresh your browser to apply the latest changes.
-            </div>
+          <div style={{ fontSize: '12.5px', lineHeight: 1.35, color: 'rgba(209, 250, 229, 0.9)', marginTop: '2px' }}>
+            A new version of FleetOS is available.{' '}
+            <span style={{ fontWeight: 600, color: '#25d366' }}>
+              {reloading ? 'Refreshing...' : 'Refresh'}
+            </span>
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-          <button
-            type="button"
-            onClick={() => setSnoozedUntil(Date.now() + SNOOZE_MS)}
-            style={{
-              padding: '6px 12px',
-              borderRadius: '8px',
-              border: 'none',
-              background: 'transparent',
-              color: '#cbd5e1',
-              fontSize: '12px',
-              fontWeight: 500,
-              cursor: 'pointer',
-            }}
-          >
-            Later
-          </button>
-          <button
-            type="button"
-            disabled={reloading}
-            onClick={handleRefresh}
-            style={{
-              padding: '7px 14px',
-              borderRadius: '8px',
-              border: 'none',
-              background: '#f97316',
-              color: '#ffffff',
-              fontSize: '12px',
-              fontWeight: 600,
-              cursor: reloading ? 'wait' : 'pointer',
-              opacity: reloading ? 0.7 : 1,
-            }}
-          >
-            {reloading ? 'Refreshing...' : 'Refresh Now'}
-          </button>
-        </div>
+        <button
+          type="button"
+          aria-label="Dismiss update notification"
+          onClick={(e) => {
+            e.stopPropagation();
+            setSnoozedUntil(Date.now() + SNOOZE_MS);
+          }}
+          style={{
+            position: 'absolute',
+            top: '10px',
+            right: '10px',
+            width: '24px',
+            height: '24px',
+            borderRadius: '999px',
+            border: 'none',
+            background: 'transparent',
+            color: 'rgba(167, 243, 208, 0.75)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            cursor: 'pointer',
+          }}
+        >
+          <svg width="14" height="14" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
       </div>
     </div>
   );
