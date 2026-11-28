@@ -870,6 +870,7 @@ const FuelActivityPage: React.FC = () => {
                           <th className="px-5 py-3.5">Vehicle / Driver</th>
                           <th className="px-5 py-3.5">Product</th>
                           <th className="px-5 py-3.5 text-right">Cost</th>
+                          <th className="px-5 py-3.5 text-right">KM Before Next Fill</th>
                           <th className="px-5 py-3.5">Location</th>
                           <th className="px-5 py-3.5 text-center">Status</th>
                         </tr>
@@ -884,13 +885,14 @@ const FuelActivityPage: React.FC = () => {
                                 <td className="px-5 py-4"><div className="h-4 bg-gray-100 rounded w-32" /></td>
                                 <td className="px-5 py-4"><div className="h-5 bg-gray-100 rounded-full w-14" /></td>
                                 <td className="px-5 py-4"><div className="h-4 bg-gray-100 rounded w-20 ml-auto" /></td>
+                                <td className="px-5 py-4"><div className="h-4 bg-gray-100 rounded w-20 ml-auto" /></td>
                                 <td className="px-5 py-4"><div className="h-4 bg-gray-100 rounded w-36" /></td>
                                 <td className="px-5 py-4"><div className="h-5 bg-gray-100 rounded-full w-16 mx-auto" /></td>
                               </tr>
                             ))
                         ) : logs.length === 0 ? (
                           <tr>
-                            <td colSpan={6} className="px-5 py-12 text-center text-sm text-gray-500">
+                            <td colSpan={7} className="px-5 py-12 text-center text-sm text-gray-500">
                               No fuel transactions found matching your filters.
                             </td>
                           </tr>
@@ -923,6 +925,29 @@ const FuelActivityPage: React.FC = () => {
                               </td>
                               <td className="px-5 py-3.5 text-right text-sm font-bold text-gray-900">
                                 ₦{Math.abs(Number(log.cost || 0)).toLocaleString()}
+                              </td>
+                              <td className="px-5 py-3.5 text-right whitespace-nowrap">
+                                {log.kmBeforeNextFill != null ? (
+                                  <div>
+                                    <p className="text-sm font-bold text-gray-900">
+                                      {Number(log.kmBeforeNextFill).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}{' '}
+                                      <span className="text-xs font-semibold text-gray-500">km</span>
+                                    </p>
+                                    <p className="text-[11px] text-gray-500">
+                                      {log.isOngoingPeriod ? (
+                                        <span className="text-emerald-600 font-semibold">Since fill</span>
+                                      ) : log.hoursBeforeNextFill != null ? (
+                                        log.hoursBeforeNextFill >= 24
+                                          ? `over ${(log.hoursBeforeNextFill / 24).toFixed(1)}d`
+                                          : `over ${Math.round(log.hoursBeforeNextFill)}h`
+                                      ) : (
+                                        'to next fill'
+                                      )}
+                                    </p>
+                                  </div>
+                                ) : (
+                                  <span className="text-xs text-gray-400">—</span>
+                                )}
                               </td>
                               <td className="px-5 py-3.5 text-xs text-gray-600 max-w-[200px] truncate" title={log.location}>
                                 {log.location}

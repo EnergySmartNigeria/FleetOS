@@ -44,6 +44,9 @@ export interface FuelHistoryLog {
     location: string;
     isFraud: boolean;
     fraudReason: string;
+    kmBeforeNextFill?: number | null;
+    hoursBeforeNextFill?: number | null;
+    isOngoingPeriod?: boolean;
 }
 
 export interface FuelHistoryResponse {

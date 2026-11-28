@@ -115,8 +115,10 @@ export class FuelService {
         const dataRows = await this.transactionRepository.query(`
             SELECT
                 t.id,
+                t."vehicleId" as "vehicleId",
                 t."createdAt" as "dateTime",
                 v."plateNumber",
+                v."currentMileage" as "vehicleCurrentMileage",
                 t.description as "cardMask",
                 v."assignedDriver" as "driverName",
                 t.amount as "cost",
@@ -131,8 +133,63 @@ export class FuelService {
             LIMIT $${pIdx++} OFFSET $${pIdx++}
         `, [...params, limit, offset]);
 
-        const data: FuelLogHistoryItemDto[] = dataRows.map(row => {
-            const onafriqData = row.metadata?.onafriqData || {};
+        // Compute distance covered (km) after each fuelling before the vehicle's next fuelling (or up to now if latest)
+        const periodMetrics = await Promise.all(
+            dataRows.map(async (row: any) => {
+                if (!row.vehicleId) {
+                    return { kmBeforeNextFill: null, hoursBeforeNextFill: null, isOngoingPeriod: false };
+                }
+                try {
+                    const fillTime = new Date(row.dateTime);
+                    const nextRows = await this.transactionRepository.query(
+                        `SELECT t2."createdAt" AS "nextTime", ft2."mileageAtTransaction" AS "nextOdo"
+                         FROM transactions t2
+                         LEFT JOIN fuel_transactions ft2 ON ft2."onafriqTransactionId"::text = t2."onafriqTransactionId"::text
+                         WHERE t2."vehicleId"::text = $1::text
+                           AND t2.type = 'card_spend'
+                           AND t2."createdAt" > $2
+                         ORDER BY t2."createdAt" ASC
+                         LIMIT 1`,
+                        [row.vehicleId, fillTime],
+                    );
+
+                    const hasNext = nextRows.length > 0;
+                    const periodEnd = hasNext ? new Date(nextRows[0].nextTime) : new Date();
+                    const hoursElapsed = Math.max(0, (periodEnd.getTime() - fillTime.getTime()) / (1000 * 60 * 60));
+
+                    // 1) Trip distance summed strictly between this fuelling and the next fuelling
+                    const tripRows = await this.transactionRepository.query(
+                        `SELECT COALESCE(SUM(distance), 0) AS km
+                         FROM trips
+                         WHERE "vehicleId"::text = $1::text
+                           AND "startTime" >= $2
+                           AND "startTime" < $3`,
+                        [row.vehicleId, fillTime, periodEnd],
+                    ).catch(() => [{ km: 0 }]);
+                    const tripsKm = parseFloat(tripRows[0]?.km) || 0;
+
+                    // 2) Odometer delta fallback (next fill odometer or live vehicle odometer minus odometer at this fill)
+                    const curOdo = row.odometer != null ? Number(row.odometer) : 0;
+                    const endOdo = hasNext
+                        ? (nextRows[0].nextOdo != null ? Number(nextRows[0].nextOdo) : 0)
+                        : (row.vehicleCurrentMileage != null ? Number(row.vehicleCurrentMileage) : 0);
+                    const rawOdoDelta = curOdo > 0 && endOdo > curOdo ? endOdo - curOdo : 0;
+                    const odoDelta = rawOdoDelta > 0 && rawOdoDelta < 5000 ? rawOdoDelta : 0;
+
+                    const bestKm = Math.max(tripsKm, odoDelta);
+                    return {
+                        kmBeforeNextFill: bestKm > 0 ? Math.round(bestKm * 10) / 10 : (hasNext ? 0 : null),
+                        hoursBeforeNextFill: Math.round(hoursElapsed * 10) / 10,
+                        isOngoingPeriod: !hasNext,
+                    };
+                } catch {
+                    return { kmBeforeNextFill: null, hoursBeforeNextFill: null, isOngoingPeriod: false };
+                }
+            }),
+        );
+
+        const data: FuelLogHistoryItemDto[] = dataRows.map((row: any, idx: number) => {
+            const pm = periodMetrics[idx] || { kmBeforeNextFill: null, hoursBeforeNextFill: null, isOngoingPeriod: false };
             // Attempt to extract litres and product from description or metadata
             const { litres, productType } = this.parseFuelDetails(row.cardMask || '', row.metadata);
 
@@ -152,7 +209,10 @@ export class FuelService {
                 balance: parseFloat(row.balance),
                 location: row.location || 'Unknown Station',
                 isFraud: row.isLegitimate === false,
-                fraudReason: row.fraudReason
+                fraudReason: row.fraudReason,
+                kmBeforeNextFill: pm.kmBeforeNextFill,
+                hoursBeforeNextFill: pm.hoursBeforeNextFill,
+                isOngoingPeriod: pm.isOngoingPeriod,
             };
         });
 

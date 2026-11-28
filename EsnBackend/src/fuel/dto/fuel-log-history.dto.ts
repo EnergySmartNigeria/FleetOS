@@ -39,6 +39,15 @@ export class FuelLogHistoryItemDto {
 
     @ApiPropertyOptional({ example: 'Duplicate transaction within 30 minutes' })
     fraudReason?: string;
+
+    @ApiPropertyOptional({ example: 248.4, description: 'Distance (km) driven after this fuelling before the next fuelling (or up to now if latest)' })
+    kmBeforeNextFill?: number | null;
+
+    @ApiPropertyOptional({ example: 96.5, description: 'Hours elapsed before the next fuelling (or up to now if latest)' })
+    hoursBeforeNextFill?: number | null;
+
+    @ApiPropertyOptional({ example: false, description: 'True when this is the vehicle latest fuelling and distance is still accumulating' })
+    isOngoingPeriod?: boolean;
 }
 
 export class FuelLogHistoryResponseDto {

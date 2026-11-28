@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.13.0] — 2026-11-28 *(Staging)*
+### Fuel Monitoring: KM Driven Before Next Fuelling
+- **Backend (`fuel.service.ts`, `fuel-log-history.dto.ts`):** Extended `GET /api/v1/client/fuel-logs/history` to compute `kmBeforeNextFill`, `hoursBeforeNextFill`, and `isOngoingPeriod` for each fuelling event by combining GPS trip distances strictly within `[fillTime, nextFillTime)` with odometer-delta fallbacks.
+- **Client Portal (`FuelActivityPage.tsx`, `fuelService.ts`):** Added a **KM Before Next Fill** column to the Fuel Logs table displaying exact km driven during each fuelling cycle (`over Xd` / `Xh`) and live distance since the latest fill (`Since fill`).
+
+---
+
 ## [v1.12.0] — 2026-11-28 *(Staging)*
 ### Client Visibility: Full Maintenance Vendor Activity Log, Items Changed & Cost Breakdown
 - **Backend (`work-order.entity.ts`, `vendor-portal.service.ts`, `vendor-portal.controller.ts`):** Added auto-migrated `activityLog` JSONB column on `work_orders`, automatically recording every vendor lifecycle event (job accepted/declined, itemized quote submitted, inspection photos uploaded, repair started, ready for pickup, completed & invoiced) plus `POST /api/v1/vendor/jobs/:id/activity` for live mechanic progress/part-change updates.
