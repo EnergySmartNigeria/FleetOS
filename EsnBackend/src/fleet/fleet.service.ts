@@ -468,38 +468,113 @@ export class FleetService {
             }
         }
 
-        // Compute today's mileage from trips that started today
-        const todayStart = new Date();
+        // Compute today's, weekly (7-day), and monthly (current month) mileage & fuel consumption
+        const now = new Date();
+        const todayStart = new Date(now);
         todayStart.setHours(0, 0, 0, 0);
-        const todayTrips = await this.tripRepository.find({
-            where: {
-                vehicleId: id,
-                startTime: MoreThanOrEqual(todayStart),
-            },
-        });
-        const todayMileageFromTrips = todayTrips.reduce((sum, trip) => sum + (parseFloat(trip.distance as any) || 0), 0);
 
-        // Fallback: If trip records haven't closed yet in Jimi, check today's telemetry delta
-        let todayMileage = todayMileageFromTrips;
-        if (vehicle.imei) {
-            const firstLogToday = await this.telemetryRepository.findOne({
-                where: {
-                    imei: vehicle.imei,
-                    timestamp: MoreThanOrEqual(todayStart),
-                },
-                order: { timestamp: 'ASC' },
-            });
-            if (firstLogToday && firstLogToday.mileage != null && vehicle.currentMileage > 0) {
-                const telemetryDelta = Math.max(0, vehicle.currentMileage - Number(firstLogToday.mileage));
-                todayMileage = Math.max(todayMileageFromTrips, telemetryDelta);
+        const weekStart = new Date(todayStart);
+        weekStart.setDate(weekStart.getDate() - 6); // rolling 7 days including today
+
+        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+
+        // Fetch all trips once for total fuel + period mileage/fuel rollups
+        const allTrips = await this.tripRepository.find({ where: { vehicleId: id } });
+
+        const sumTripsSince = (since: Date) => {
+            let distance = 0;
+            let fuel = 0;
+            for (const t of allTrips) {
+                if (t.startTime && new Date(t.startTime) >= since) {
+                    distance += parseFloat(t.distance as any) || 0;
+                    fuel += parseFloat(t.fuelConsumption as any) || 0;
+                }
+            }
+            return { distance, fuel };
+        };
+
+        const todayTripStats = sumTripsSince(todayStart);
+        const weekTripStats = sumTripsSince(weekStart);
+        const monthTripStats = sumTripsSince(monthStart);
+
+        // Fallback: If trip records haven't closed yet in Jimi, check telemetry deltas
+        let todayMileage = todayTripStats.distance;
+        let weeklyMileage = weekTripStats.distance;
+        let monthlyMileage = monthTripStats.distance;
+
+        if (vehicle.imei && vehicle.currentMileage > 0) {
+            const [firstLogToday, firstLogWeek, firstLogMonth] = await Promise.all([
+                this.telemetryRepository.findOne({
+                    where: { imei: vehicle.imei, timestamp: MoreThanOrEqual(todayStart) },
+                    order: { timestamp: 'ASC' },
+                }),
+                this.telemetryRepository.findOne({
+                    where: { imei: vehicle.imei, timestamp: MoreThanOrEqual(weekStart) },
+                    order: { timestamp: 'ASC' },
+                }),
+                this.telemetryRepository.findOne({
+                    where: { imei: vehicle.imei, timestamp: MoreThanOrEqual(monthStart) },
+                    order: { timestamp: 'ASC' },
+                }),
+            ]);
+            if (firstLogToday && firstLogToday.mileage != null) {
+                todayMileage = Math.max(todayMileage, Math.max(0, vehicle.currentMileage - Number(firstLogToday.mileage)));
+            }
+            if (firstLogWeek && firstLogWeek.mileage != null) {
+                weeklyMileage = Math.max(weeklyMileage, Math.max(0, vehicle.currentMileage - Number(firstLogWeek.mileage)));
+            }
+            if (firstLogMonth && firstLogMonth.mileage != null) {
+                monthlyMileage = Math.max(monthlyMileage, Math.max(0, vehicle.currentMileage - Number(firstLogMonth.mileage)));
             }
         }
 
-        // Compute total fuel used from all trips
-        const allTrips = await this.tripRepository.find({ where: { vehicleId: id } });
+        weeklyMileage = Math.max(weeklyMileage, todayMileage);
+        monthlyMileage = Math.max(monthlyMileage, weeklyMileage);
+
         const totalFuelFromTrips = allTrips.reduce((sum, trip) => sum + (parseFloat(trip.fuelConsumption as any) || 0), 0);
         // Prefer trackerOil (cumulative hardware reading) if available, otherwise use trip sum
         const totalFuelUsed = vehicle.trackerOil != null ? vehicle.trackerOil : totalFuelFromTrips;
+
+        // Fuel consumption breakdown per Day / Week / Month (combining trip telemetry, baseline estimate & card spend)
+        const baselineLPer100Km =
+            Number((vehicle as any).fuelBaseline) > 0 ? Number((vehicle as any).fuelBaseline) : 12.5;
+
+        const sumCardSpendSince = (since: Date) => {
+            if (!Array.isArray(transactions)) return 0;
+            return transactions.reduce((sum, tx: any) => {
+                const dt = tx?.createdAt ? new Date(tx.createdAt) : null;
+                const rawType = String(tx?.type || '').toUpperCase();
+                const isFuelSpend = rawType === 'CARD_SPEND' || rawType === 'FUEL_PURCHASE' || rawType === 'DEBIT';
+                if (dt && dt >= since && isFuelSpend) {
+                    return sum + Math.abs(Number(tx.amount || 0));
+                }
+                return sum;
+            }, 0);
+        };
+
+        const buildFuelPeriod = (mileageKm: number, tripFuelL: number, since: Date) => {
+            const isEstimated = tripFuelL <= 0 && mileageKm > 0;
+            const litres = tripFuelL > 0
+                ? tripFuelL
+                : mileageKm > 0
+                    ? (mileageKm * baselineLPer100Km) / 100
+                    : 0;
+            const spend = sumCardSpendSince(since);
+            const lPer100Km = mileageKm > 0 && litres > 0 ? (litres / mileageKm) * 100 : 0;
+            return {
+                litres: Math.round(litres * 10) / 10,
+                spend: Math.round(spend),
+                mileage: Math.round(mileageKm * 10) / 10,
+                lPer100Km: Math.round(lPer100Km * 10) / 10,
+                isEstimated,
+            };
+        };
+
+        const fuelConsumption = {
+            daily: buildFuelPeriod(todayMileage, todayTripStats.fuel, todayStart),
+            weekly: buildFuelPeriod(weeklyMileage, weekTripStats.fuel, weekStart),
+            monthly: buildFuelPeriod(monthlyMileage, monthTripStats.fuel, monthStart),
+        };
 
         // Ensure currentMileage matches the canonical odometer formula used in reports and never drops below vehicle.currentMileage
         const formulaOdometer =
@@ -526,7 +601,10 @@ export class FleetService {
                 lastAddress: resolvedAddress,
                 currentMileage: Math.round(resolvedOdometer * 10) / 10,
                 todayMileage: Math.round(todayMileage * 10) / 10,
+                weeklyMileage: Math.round(weeklyMileage * 10) / 10,
+                monthlyMileage: Math.round(monthlyMileage * 10) / 10,
                 totalFuelUsed: Math.round(totalFuelUsed * 100) / 100,
+                fuelConsumption,
             },
             card,
             balance,

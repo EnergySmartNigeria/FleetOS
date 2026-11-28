@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.10.0] — 2026-11-28 *(Staging)*
+### Vehicle Details: Weekly & Monthly Mileage + Daily/Weekly/Monthly Fuel Consumption
+- **Backend (`fleet.service.ts`):** Extended `getVehicleDashboard` to compute `weeklyMileage` (rolling 7 days) and `monthlyMileage` (current calendar month) from trip records + live telemetry odometer deltas, plus `fuelConsumption` (`daily`, `weekly`, `monthly`) combining trip telemetry litres, vehicle baseline estimates (`L/100km`), and card fuel spend (`₦`).
+- **Client Portal (`VehicleDetailsPage.tsx`):** Added **Weekly Mileage** and **Monthly Mileage** cards alongside **Today's Mileage**, plus a dedicated **Fuel Consumption Breakdown (Daily / Weekly / Monthly)** panel with telemetry/estimated badges and spend/efficiency metrics.
+
+---
+
 ## [v1.9.2] — 2026-11-27 *(Staging)*
 ### Automated Fleet Manager Maintenance-Due SMS & Vendor New Work Order Alerts
 - **Fleet Manager Maintenance-Due SMS (`maintenance-alerts.service.ts`):** Refined per-vehicle automated daily 8:00 AM WAT Termii SMS alert clearly naming the due/overdue vehicle plate, model, reason, and current odometer.

@@ -445,6 +445,30 @@ const VehicleDetailsPage: React.FC = () => {
                       </div>
                       <p className="text-2xl font-bold text-blue-600">{((data.vehicle as any).todayMileage || 0).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <span className="text-sm font-semibold">km</span></p>
                     </div>
+                    <div className="bg-[#F4F6FF] rounded-2xl p-5 border border-indigo-100/80">
+                      <div className="flex items-center space-x-2 text-indigo-600 mb-2">
+                        <span className="w-7 h-7 rounded-lg bg-indigo-100/80 flex items-center justify-center shrink-0">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                          </svg>
+                        </span>
+                        <span className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">Weekly Mileage</span>
+                      </div>
+                      <p className="text-2xl font-bold text-indigo-600">{((data.vehicle as any).weeklyMileage || 0).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <span className="text-sm font-semibold">km</span></p>
+                      <p className="text-[10px] font-semibold text-indigo-400 mt-1">Last 7 days</p>
+                    </div>
+                    <div className="bg-[#F6F5FF] rounded-2xl p-5 border border-violet-100/80">
+                      <div className="flex items-center space-x-2 text-violet-600 mb-2">
+                        <span className="w-7 h-7 rounded-lg bg-violet-100/80 flex items-center justify-center shrink-0">
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                          </svg>
+                        </span>
+                        <span className="text-[11px] font-bold text-gray-500 uppercase tracking-widest">Monthly Mileage</span>
+                      </div>
+                      <p className="text-2xl font-bold text-violet-600">{((data.vehicle as any).monthlyMileage || 0).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <span className="text-sm font-semibold">km</span></p>
+                      <p className="text-[10px] font-semibold text-violet-400 mt-1">This month</p>
+                    </div>
                     <div className="bg-[#FCF5FF] rounded-2xl p-5 border border-purple-100/70">
                       <div className="flex items-center space-x-2 text-purple-600 mb-2">
                         <span className="w-7 h-7 rounded-lg bg-purple-100/80 flex items-center justify-center shrink-0">
@@ -501,6 +525,54 @@ const VehicleDetailsPage: React.FC = () => {
                       </div>
                     </div>
                   </div>
+
+                  {/* Fuel Consumption Breakdown: Per Day / Week / Month */}
+                  {(() => {
+                    const fc = (data.vehicle as any).fuelConsumption;
+                    const periods = [
+                      { key: 'daily', label: 'Daily Consumption', sub: 'Today', item: fc?.daily },
+                      { key: 'weekly', label: 'Weekly Consumption', sub: 'Last 7 days', item: fc?.weekly },
+                      { key: 'monthly', label: 'Monthly Consumption', sub: 'This month', item: fc?.monthly },
+                    ];
+                    return (
+                      <div className="mt-6 pt-5 border-t border-gray-100">
+                        <div className="flex items-center justify-between mb-3.5">
+                          <div>
+                            <h4 className="text-sm font-bold text-gray-900">Fuel Consumption Breakdown</h4>
+                            <p className="text-xs text-gray-500">Estimated &amp; telemetry fuel burn across Day, Week, and Month</p>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                          {periods.map(({ key, label, sub, item }) => {
+                            const litres = Number(item?.litres || 0);
+                            const spend = Number(item?.spend || 0);
+                            const rate = Number(item?.lPer100Km || 0);
+                            const isEst = Boolean(item?.isEstimated);
+                            return (
+                              <div key={key} className="rounded-2xl bg-gray-50/90 border border-gray-200/80 p-4">
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                  <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">{label}</span>
+                                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${isEst ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                                    {isEst ? 'Est.' : 'Telemetry'}
+                                  </span>
+                                </div>
+                                <div className="text-2xl font-bold text-gray-900">
+                                  {litres.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}{' '}
+                                  <span className="text-sm font-semibold text-gray-500">L</span>
+                                </div>
+                                <div className="mt-2 flex items-center justify-between text-[11px] text-gray-500">
+                                  <span>{sub}</span>
+                                  <span className="font-semibold text-gray-700">
+                                    {spend > 0 ? currency(spend) : rate > 0 ? `${rate.toFixed(1)} L/100km` : '—'}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Maintenance Target & Next Service Card */}
