@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.11.0] — 2026-11-28 *(Staging)*
+### Trip Playback: Overspeeding Pointer Pins, Red Route Zones & Timeline Markers
+- **Map Overlays (`MapPlayback.tsx`):** Upgraded overspeeding visualization with numbered red pointer pins (`#1 · 114 km/h`) pointing to the exact coordinate where each overspeed peaked, highlighted bold red route stretches over every overspeeding zone, and rich popups showing peak speed, excess over limit (`+km/h`), duration, and a **Jump Playback Here** button.
+- **Interactive Navigation & Speed Limit Selector:** Added clickable **Overspeeding Spots** quick-jump pills above the playback bar, red tick markers directly on the timeline scrubber, and a live speed threshold selector (`>80`, `>90`, `>100`, `>110` km/h) that smoothly flies the map to any selected overspeeding spot.
+
+---
+
 ## [v1.10.0] — 2026-11-28 *(Staging)*
 ### Vehicle Details: Weekly & Monthly Mileage + Daily/Weekly/Monthly Fuel Consumption
 - **Backend (`fleet.service.ts`):** Extended `getVehicleDashboard` to compute `weeklyMileage` (rolling 7 days) and `monthlyMileage` (current calendar month) from trip records + live telemetry odometer deltas, plus `fuelConsumption` (`daily`, `weekly`, `monthly`) combining trip telemetry litres, vehicle baseline estimates (`L/100km`), and card fuel spend (`₦`).

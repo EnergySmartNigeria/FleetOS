@@ -113,10 +113,19 @@ const createStopIcon = (isIdle: boolean) =>
     iconAnchor: [10, 10],
   });
 
-const createOverspeedIcon = (speed: number) =>
+const createOverspeedIcon = (speed: number, index: number, isActive = false) =>
   L.divIcon({
     className: "custom-overspeed-icon",
-    html: `<div style="background:#dc2626;color:#fff;border:2px solid #fff;border-radius:999px;padding:1px 6px;font-size:9px;font-weight:800;white-space:nowrap;box-shadow:0 2px 6px rgba(220,38,38,0.45);transform:translate(-50%,-50%);">${Math.round(speed)} km/h</div>`,
+    html: `
+      <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:auto;">
+        <div style="display:inline-flex;align-items:center;gap:4px;background:${isActive ? "#991b1b" : "#dc2626"};color:#fff;border:2px solid #fff;border-radius:999px;padding:3px 8px;font-size:10px;font-weight:900;white-space:nowrap;box-shadow:0 4px 12px rgba(220,38,38,0.55);${isActive ? "transform:scale(1.1);" : ""}">
+          <span style="display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:999px;background:#fef08a;color:#991b1b;font-size:9px;font-weight:900;">!</span>
+          <span>#${index + 1} · ${Math.round(speed)} km/h</span>
+        </div>
+        <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid #dc2626;margin-top:-1px;filter:drop-shadow(0 2px 2px rgba(0,0,0,0.3));"></div>
+        <div style="width:10px;height:10px;border-radius:999px;background:#dc2626;border:2px solid #fff;box-shadow:0 0 0 4px rgba(220,38,38,0.3);margin-top:1px;"></div>
+      </div>
+    `,
     iconSize: [0, 0],
     iconAnchor: [0, 0],
   });
@@ -155,6 +164,7 @@ interface Point {
 
 interface MapPlaybackProps {
   points: Point[];
+  speedLimit?: number;
   onProgress?: (index: number) => void;
 }
 
@@ -228,12 +238,14 @@ const MapBoundsAndFollow = ({
   followCar,
   isFullscreen,
   fitTrigger,
+  focusCoord,
 }: {
   allCoords: [number, number][];
   currentPos: [number, number];
   followCar: boolean;
   isFullscreen: boolean;
   fitTrigger: number;
+  focusCoord: { pos: [number, number]; nonce: number } | null;
 }) => {
   const map = useMap();
   const fittedRef = useRef(false);
@@ -267,6 +279,12 @@ const MapBoundsAndFollow = ({
   }, [allCoords, map]);
 
   useEffect(() => {
+    if (focusCoord && focusCoord.pos[0] !== 0 && focusCoord.pos[1] !== 0) {
+      map.flyTo(focusCoord.pos, Math.max(map.getZoom(), 16), { duration: 0.6 });
+    }
+  }, [focusCoord, map]);
+
+  useEffect(() => {
     if (followCar && currentPos[0] !== 0 && currentPos[1] !== 0) {
       const bounds = map.getBounds();
       if (!bounds.pad(-0.15).contains(currentPos)) {
@@ -278,7 +296,10 @@ const MapBoundsAndFollow = ({
   return null;
 };
 
-export default function MapPlayback({ points, onProgress }: MapPlaybackProps) {
+export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90, onProgress }: MapPlaybackProps) {
+  const [speedLimit, setSpeedLimit] = useState<number>(initialSpeedLimit);
+  const [activeOverspeedIdx, setActiveOverspeedIdx] = useState<number | null>(null);
+  const [focusCoord, setFocusCoord] = useState<{ pos: [number, number]; nonce: number } | null>(null);
   const validPoints = useMemo(
     () => (points || []).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && (p.lat !== 0 || p.lng !== 0)),
     [points]
@@ -313,7 +334,7 @@ export default function MapPlayback({ points, onProgress }: MapPlaybackProps) {
 
     // Speed-colored polyline chunks (merge consecutive segments of same color band)
     const speedSegments: Array<{ color: string; positions: [number, number][] }> = [];
-    const bandColor = (spd: number) => (spd > 90 ? "#ef4444" : spd >= 60 ? "#f59e0b" : "#10b981");
+    const bandColor = (spd: number) => (spd > speedLimit ? "#ef4444" : spd >= 60 ? "#f59e0b" : "#10b981");
     for (let i = 1; i < validPoints.length; i++) {
       const prev = validPoints[i - 1]!;
       const cur = validPoints[i]!;
@@ -363,21 +384,64 @@ export default function MapPlayback({ points, onProgress }: MapPlaybackProps) {
       }
     }
 
-    // Detect overspeed peaks (> 90 km/h)
-    const overspeeds: Array<{ lat: number; lng: number; speed: number; gpsTime: string }> = [];
+    // Detect overspeed events (> speedLimit km/h) with exact peak pin, route stretch, duration & timeline index
+    const overspeeds: Array<{
+      lat: number;
+      lng: number;
+      speed: number;
+      gpsTime: string;
+      pointIndex: number;
+      startIndex: number;
+      endIndex: number;
+      durationSec: number;
+      segmentCoords: [number, number][];
+    }> = [];
+    let osStartIdx: number | null = null;
     let peakPt: Point | null = null;
+    let peakIdx = 0;
+
+    const flushOverspeed = (endIdx: number) => {
+      if (osStartIdx === null || !peakPt) return;
+      const startPt = validPoints[osStartIdx]!;
+      const endPt = validPoints[endIdx]!;
+      const t0 = new Date(startPt.gpsTime).getTime();
+      const t1 = new Date(endPt.gpsTime).getTime();
+      const durationSec = !isNaN(t0) && !isNaN(t1) ? Math.max(0, Math.round((t1 - t0) / 1000)) : 0;
+      const segStart = Math.max(0, osStartIdx - 1);
+      const segEnd = Math.min(validPoints.length - 1, endIdx + 1);
+      const segmentCoords: [number, number][] = validPoints
+        .slice(segStart, segEnd + 1)
+        .map((p) => [p.lat, p.lng]);
+      overspeeds.push({
+        lat: peakPt.lat,
+        lng: peakPt.lng,
+        speed: Number(peakPt.gpsSpeed),
+        gpsTime: peakPt.gpsTime,
+        pointIndex: peakIdx,
+        startIndex: osStartIdx,
+        endIndex: endIdx,
+        durationSec,
+        segmentCoords,
+      });
+      osStartIdx = null;
+      peakPt = null;
+    };
+
     for (let i = 0; i < validPoints.length; i++) {
       const cur = validPoints[i]!;
       const spd = Number(cur.gpsSpeed || 0);
-      if (spd > 90) {
-        if (!peakPt || spd > Number(peakPt.gpsSpeed || 0)) peakPt = cur;
-      } else if (peakPt) {
-        overspeeds.push({ lat: peakPt.lat, lng: peakPt.lng, speed: Number(peakPt.gpsSpeed), gpsTime: peakPt.gpsTime });
-        peakPt = null;
+      if (spd > speedLimit) {
+        if (osStartIdx === null) osStartIdx = i;
+        if (!peakPt || spd > Number(peakPt.gpsSpeed || 0)) {
+          peakPt = cur;
+          peakIdx = i;
+        }
+      } else if (osStartIdx !== null) {
+        flushOverspeed(i - 1);
       }
     }
-    if (peakPt) {
-      overspeeds.push({ lat: peakPt.lat, lng: peakPt.lng, speed: Number(peakPt.gpsSpeed), gpsTime: peakPt.gpsTime });
+    if (osStartIdx !== null) {
+      flushOverspeed(validPoints.length - 1);
     }
 
     return {
@@ -387,9 +451,9 @@ export default function MapPlayback({ points, onProgress }: MapPlaybackProps) {
       avgSpeed: movingSamples > 0 ? Math.round(speedSum / movingSamples) : 0,
       speedSegments,
       stops,
-      overspeeds: overspeeds.slice(0, 12),
+      overspeeds: overspeeds.slice(0, 20),
     };
-  }, [validPoints]);
+  }, [validPoints, speedLimit]);
 
   const [currentPos, setCurrentPos] = useState<[number, number]>([
     validPoints[0]?.lat || 0,
@@ -551,6 +615,31 @@ export default function MapPlayback({ points, onProgress }: MapPlaybackProps) {
 
   if (validPoints.length === 0) return null;
 
+  const jumpToPointIndex = (val: number, flyToPoint = false) => {
+    const clamped = Math.max(0, Math.min(validPoints.length - 1, val));
+    indexRef.current = clamped;
+    setCurrentIndex(clamped);
+    const pt = validPoints[clamped];
+    if (pt) {
+      setCurrentPos([pt.lat, pt.lng]);
+      setCurrentDirection(pt.direction || 0);
+      setPath(validPoints.slice(0, clamped + 1).map((p) => [p.lat, p.lng]));
+      if (flyToPoint) {
+        setFocusCoord({ pos: [pt.lat, pt.lng], nonce: Date.now() });
+      }
+    }
+    onProgress?.(clamped);
+  };
+
+  const jumpToOverspeed = (os: (typeof analytics.overspeeds)[number], idx: number) => {
+    setIsPlaying(false);
+    isPlayingRef.current = false;
+    if (animationRef.current) cancelAnimationFrame(animationRef.current);
+    setShowOverspeeds(true);
+    setActiveOverspeedIdx(idx);
+    jumpToPointIndex(os.pointIndex, true);
+  };
+
   const formatTimeSafe = (raw?: string) => {
     if (!raw) return "--:--:--";
     const d = new Date(raw);
@@ -616,18 +705,35 @@ export default function MapPlayback({ points, onProgress }: MapPlaybackProps) {
             Stops ({analytics.stops.length})
           </button>
 
-          <button
-            type="button"
-            onClick={() => setShowOverspeeds((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border shadow-lg transition-colors ${
-              showOverspeeds
-                ? "bg-red-600 text-white border-red-500"
-                : "bg-gray-900/90 text-gray-300 border-white/15 hover:text-white"
-            }`}
-            title="Show overspeed event badges (>90 km/h)"
-          >
-            Overspeed ({analytics.overspeeds.length})
-          </button>
+          <div className="inline-flex items-center rounded-lg overflow-hidden border shadow-lg border-red-500/70">
+            <button
+              type="button"
+              onClick={() => setShowOverspeeds((v) => !v)}
+              className={`px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
+                showOverspeeds
+                  ? "bg-red-600 text-white"
+                  : "bg-gray-900/90 text-gray-300 hover:text-white"
+              }`}
+              title={`Show overspeeding pointer pins & red zones (>${speedLimit} km/h)`}
+            >
+              Overspeed ({analytics.overspeeds.length})
+            </button>
+            <select
+              aria-label="Overspeed threshold"
+              value={speedLimit}
+              onChange={(e) => {
+                setSpeedLimit(Number(e.target.value));
+                setActiveOverspeedIdx(null);
+              }}
+              className="bg-gray-900 text-red-200 text-[10px] font-bold px-1.5 py-1.5 border-l border-white/15 outline-none cursor-pointer"
+              title="Speed limit threshold"
+            >
+              <option value={80}>&gt;80</option>
+              <option value={90}>&gt;90</option>
+              <option value={100}>&gt;100</option>
+              <option value={110}>&gt;110</option>
+            </select>
+          </div>
 
           <button
             type="button"
@@ -779,18 +885,52 @@ export default function MapPlayback({ points, onProgress }: MapPlaybackProps) {
               </AnyMarker>
             ))}
 
-          {/* Overspeed Peak Badges */}
+          {/* Highlighted Red Overspeed Road Stretches + Pointer Pins */}
           {showOverspeeds &&
             analytics.overspeeds.map((os, idx) => (
-              <AnyMarker key={`os-${idx}`} position={[os.lat, os.lng]} icon={createOverspeedIcon(os.speed)}>
-                <AnyPopup>
-                  <div className="text-xs space-y-0.5">
-                    <div className="font-bold text-red-600">Overspeed Event</div>
-                    <div>Peak Speed: <strong>{Math.round(os.speed)} km/h</strong></div>
-                    <div className="text-gray-500">Time: {formatTimeSafe(os.gpsTime)}</div>
-                  </div>
-                </AnyPopup>
-              </AnyMarker>
+              <React.Fragment key={`os-${idx}`}>
+                {os.segmentCoords.length > 1 && (
+                  <AnyPolyline
+                    positions={os.segmentCoords}
+                    pathOptions={{
+                      color: "#dc2626",
+                      weight: activeOverspeedIdx === idx ? 9 : 7,
+                      opacity: 0.92,
+                    }}
+                  />
+                )}
+                <AnyMarker
+                  position={[os.lat, os.lng]}
+                  icon={createOverspeedIcon(os.speed, idx, activeOverspeedIdx === idx)}
+                  zIndexOffset={activeOverspeedIdx === idx ? 950 : 850}
+                  eventHandlers={{
+                    click: () => setActiveOverspeedIdx(idx),
+                  }}
+                >
+                  <AnyPopup>
+                    <div className="text-xs space-y-1 min-w-[165px]">
+                      <div className="font-bold text-red-600 flex items-center justify-between gap-2">
+                        <span>Overspeed #{idx + 1}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 text-[10px]">
+                          +{Math.round(os.speed - speedLimit)} km/h
+                        </span>
+                      </div>
+                      <div>Peak Speed: <strong>{Math.round(os.speed)} km/h</strong> (Limit: {speedLimit})</div>
+                      {os.durationSec > 0 && (
+                        <div>Duration: <strong>{os.durationSec >= 60 ? `${Math.floor(os.durationSec / 60)}m ${os.durationSec % 60}s` : `${os.durationSec}s`}</strong></div>
+                      )}
+                      <div className="text-gray-500">Time: {formatTimeSafe(os.gpsTime)}</div>
+                      <button
+                        type="button"
+                        onClick={() => jumpToOverspeed(os, idx)}
+                        className="mt-1 w-full py-1 px-2 rounded bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold transition-colors"
+                      >
+                        Jump Playback Here
+                      </button>
+                    </div>
+                  </AnyPopup>
+                </AnyMarker>
+              </React.Fragment>
             ))}
 
           {/* Start & Destination Markers */}
@@ -810,6 +950,7 @@ export default function MapPlayback({ points, onProgress }: MapPlaybackProps) {
             followCar={isPlaying && followCar}
             isFullscreen={isFullscreen}
             fitTrigger={fitTrigger}
+            focusCoord={focusCoord}
           />
         </AnyMapContainer>
 
@@ -861,12 +1002,39 @@ export default function MapPlayback({ points, onProgress }: MapPlaybackProps) {
           {showSpeedHeatmap && (
             <div className="bg-white/95 backdrop-blur-md px-3 py-2 rounded-xl shadow-lg border border-gray-100 flex items-center gap-2.5 text-[10px] font-bold text-gray-700">
               <span className="flex items-center gap-1"><span className="w-2.5 h-1.5 rounded bg-emerald-500 inline-block" />&lt;60</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-1.5 rounded bg-amber-500 inline-block" />60–90</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-1.5 rounded bg-red-500 inline-block" />&gt;90</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-1.5 rounded bg-amber-500 inline-block" />60–{speedLimit}</span>
+              <span className="flex items-center gap-1"><span className="w-2.5 h-1.5 rounded bg-red-500 inline-block" />&gt;{speedLimit}</span>
             </div>
           )}
         </div>
       </div>
+
+      {/* Clickable Overspeeding Hotspots Quick-Jump Strip */}
+      {analytics.overspeeds.length > 0 && (
+        <div className="px-4 py-2 bg-red-950/95 border-t border-red-800/60 flex items-center gap-2 overflow-x-auto">
+          <span className="text-[11px] font-bold text-red-200 whitespace-nowrap flex items-center gap-1.5 shrink-0">
+            <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
+            Overspeeding Spots ({analytics.overspeeds.length}):
+          </span>
+          <div className="flex items-center gap-1.5">
+            {analytics.overspeeds.map((os, idx) => (
+              <button
+                key={`jump-os-${idx}`}
+                type="button"
+                onClick={() => jumpToOverspeed(os, idx)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-bold whitespace-nowrap transition-colors border ${
+                  activeOverspeedIdx === idx
+                    ? "bg-red-500 text-white border-white shadow"
+                    : "bg-red-900/70 text-red-100 border-red-700/80 hover:bg-red-700"
+                }`}
+                title={`Click to locate & jump to ${Math.round(os.speed)} km/h at ${formatTimeSafe(os.gpsTime)}`}
+              >
+                #{idx + 1} · {Math.round(os.speed)} km/h ({formatTimeSafe(os.gpsTime)})
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Controls Footer */}
       <div className="p-4 bg-gray-900 text-white border-t border-white/10">
@@ -896,23 +1064,35 @@ export default function MapPlayback({ points, onProgress }: MapPlaybackProps) {
           </div>
 
           <div className="flex-1">
-            <input
-              type="range"
-              min="0"
-              max={Math.max(0, validPoints.length - 1)}
-              value={currentIndex}
-              onChange={(e) => {
-                const val = parseInt(e.target.value, 10);
-                indexRef.current = val;
-                setCurrentIndex(val);
-                if (validPoints[val]) {
-                  setCurrentPos([validPoints[val]!.lat, validPoints[val]!.lng]);
-                  setCurrentDirection(validPoints[val]!.direction || 0);
-                  setPath(validPoints.slice(0, val + 1).map((p) => [p.lat, p.lng]));
-                }
-              }}
-              className="w-full h-1.5 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-orange-500"
-            />
+            <div className="relative flex items-center">
+              <input
+                type="range"
+                min="0"
+                max={Math.max(0, validPoints.length - 1)}
+                value={currentIndex}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value, 10);
+                  setActiveOverspeedIdx(null);
+                  jumpToPointIndex(val, false);
+                }}
+                className="w-full h-1.5 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-orange-500 relative z-10"
+              />
+              {/* Red Overspeed Tick Markers along the Timeline */}
+              {validPoints.length > 1 &&
+                analytics.overspeeds.map((os, idx) => {
+                  const pct = (os.pointIndex / (validPoints.length - 1)) * 100;
+                  return (
+                    <button
+                      key={`tick-os-${idx}`}
+                      type="button"
+                      onClick={() => jumpToOverspeed(os, idx)}
+                      style={{ left: `${pct}%` }}
+                      title={`Overspeed #${idx + 1}: ${Math.round(os.speed)} km/h at ${formatTimeSafe(os.gpsTime)}`}
+                      className="absolute -top-1.5 -translate-x-1/2 w-2.5 h-4 rounded-sm bg-red-500 hover:bg-red-400 border border-white/80 z-20 cursor-pointer shadow"
+                    />
+                  );
+                })}
+            </div>
             <div className="flex justify-between mt-2 text-[10px] font-black text-gray-400 uppercase tracking-tighter">
               <span>{formatTimeSafe(validPoints[0]?.gpsTime)}</span>
               <span className="text-orange-400">{formatTimeSafe(currentPoint?.gpsTime)}</span>
