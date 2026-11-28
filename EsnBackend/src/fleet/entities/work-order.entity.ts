@@ -165,6 +165,18 @@ export class WorkOrder {
     @Column({ type: 'numeric', precision: 12, scale: 2, nullable: true })
     vendorNetPayout: number | null;
 
+    @Column({ type: 'jsonb', nullable: true })
+    activityLog: Array<{
+        id: string;
+        timestamp: string;
+        actor: string;
+        actorRole: 'VENDOR' | 'CLIENT' | 'SYSTEM';
+        type: string;
+        title: string;
+        details?: string;
+        amount?: number | null;
+    }> | null;
+
     @ApiProperty()
     @CreateDateColumn()
     createdAt: Date;

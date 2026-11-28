@@ -57,6 +57,17 @@ export class VendorPortalController {
     return this.vendorPortalService.uploadPhoto(auth, id, body);
   }
 
+  @Post('jobs/:id/activity')
+  @ApiOperation({ summary: 'Log a repair activity update or part replacement for client visibility' })
+  logActivity(
+    @Headers('authorization') authHeader: string,
+    @Param('id') id: string,
+    @Body() body: { title: string; details?: string; partChanged?: string; cost?: number },
+  ) {
+    const auth = this.vendorPortalService.verifyVendorToken(authHeader);
+    return this.vendorPortalService.logActivity(auth, id, body);
+  }
+
   @Post('jobs/:id/status')
   @ApiOperation({ summary: 'Update work order status (ACCEPT, START, READY_FOR_PICKUP, COMPLETE, DECLINE)' })
   updateStatus(

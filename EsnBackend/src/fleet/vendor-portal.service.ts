@@ -72,6 +72,7 @@ export class VendorPortalService implements OnModuleInit {
       await this.dataSource.query(`ALTER TABLE "work_orders" ADD COLUMN IF NOT EXISTS "walletDebitRef" varchar(120)`);
       await this.dataSource.query(`ALTER TABLE "work_orders" ADD COLUMN IF NOT EXISTS "esnServiceFee" numeric(12,2)`);
       await this.dataSource.query(`ALTER TABLE "work_orders" ADD COLUMN IF NOT EXISTS "vendorNetPayout" numeric(12,2)`);
+      await this.dataSource.query(`ALTER TABLE "work_orders" ADD COLUMN IF NOT EXISTS "activityLog" jsonb DEFAULT '[]'::jsonb`);
       await this.dataSource.query(`ALTER TABLE "maintenance_vendors" ADD COLUMN IF NOT EXISTS "bankName" varchar(120)`);
       await this.dataSource.query(`ALTER TABLE "maintenance_vendors" ADD COLUMN IF NOT EXISTS "bankAccountNumber" varchar(32)`);
       await this.dataSource.query(`ALTER TABLE "maintenance_vendors" ADD COLUMN IF NOT EXISTS "bankAccountName" varchar(160)`);
@@ -304,6 +305,51 @@ export class VendorPortalService implements OnModuleInit {
     return this.vendorRepo.save(vendor);
   }
 
+  private appendActivity(
+    wo: WorkOrder,
+    entry: {
+      actor: string;
+      actorRole: 'VENDOR' | 'CLIENT' | 'SYSTEM';
+      type: string;
+      title: string;
+      details?: string;
+      amount?: number | null;
+    },
+  ) {
+    const log = Array.isArray((wo as any).activityLog) ? [...(wo as any).activityLog] : [];
+    log.push({
+      id: `act-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      ...entry,
+    });
+    (wo as any).activityLog = log.slice(-100);
+  }
+
+  async logActivity(
+    auth: VendorPortalJwtPayload,
+    workOrderId: string,
+    dto: { title: string; details?: string; partChanged?: string; cost?: number },
+  ) {
+    const { wo, vendor } = await this.verifyJobOwnership(auth.vendorId, workOrderId);
+    const title = String(dto?.title || '').trim();
+    if (!title) throw new BadRequestException('Activity title is required.');
+
+    const detailParts: string[] = [];
+    if (dto.partChanged?.trim()) detailParts.push(`Item/Part: ${dto.partChanged.trim()}`);
+    if (dto.details?.trim()) detailParts.push(dto.details.trim());
+
+    this.appendActivity(wo, {
+      actor: vendor.name || auth.vendorName || auth.email,
+      actorRole: 'VENDOR',
+      type: dto.partChanged?.trim() ? 'PART_CHANGED' : 'PROGRESS_UPDATE',
+      title,
+      details: detailParts.join(' • ') || undefined,
+      amount: dto.cost != null && !isNaN(Number(dto.cost)) ? Number(dto.cost) : null,
+    });
+    wo.vendorRespondedAt = new Date();
+    return this.workOrderRepo.save(wo);
+  }
+
   async submitQuote(
     auth: VendorPortalJwtPayload,
     workOrderId: string,
@@ -340,6 +386,15 @@ export class VendorPortalService implements OnModuleInit {
       wo.settlementMode = dto.settlementMode;
     }
     wo.vendorRespondedAt = new Date();
+    const itemSummary = items.slice(0, 4).map((i) => `${i.description} (x${i.qty})`).join(', ');
+    this.appendActivity(wo, {
+      actor: vendor.name || auth.vendorName || auth.email,
+      actorRole: 'VENDOR',
+      type: 'QUOTE_SUBMITTED',
+      title: `Submitted itemized quote (${items.length} item${items.length === 1 ? '' : 's'})`,
+      details: `${itemSummary}${items.length > 4 ? ` +${items.length - 4} more` : ''}${dto.notes?.trim() ? ` • Note: ${dto.notes.trim()}` : ''}`,
+      amount: total,
+    });
     return this.workOrderRepo.save(wo);
   }
 
@@ -366,13 +421,22 @@ export class VendorPortalService implements OnModuleInit {
     const url = `/uploads/maintenance/${fileName}`;
 
     const photos = Array.isArray(wo.photos) ? [...wo.photos] : [];
+    const stage = dto.stage === 'CHECK_IN' || dto.stage === 'COMPLETED' ? dto.stage : 'DIAGNOSTIC';
+    const label = dto.label?.trim() || 'Inspection Photo';
     photos.push({
       url,
-      label: dto.label?.trim() || 'Inspection Photo',
-      stage: dto.stage === 'CHECK_IN' || dto.stage === 'COMPLETED' ? dto.stage : 'DIAGNOSTIC',
+      label,
+      stage,
       uploadedAt: new Date().toISOString(),
     });
     wo.photos = photos;
+    this.appendActivity(wo, {
+      actor: auth.vendorName || auth.email,
+      actorRole: 'VENDOR',
+      type: 'PHOTO_UPLOADED',
+      title: `Uploaded ${stage.replace('_', ' ').toLowerCase()} photo`,
+      details: label,
+    });
     return this.workOrderRepo.save(wo);
   }
 
@@ -413,14 +477,35 @@ export class VendorPortalService implements OnModuleInit {
     switch (dto.action) {
       case 'ACCEPT':
         wo.vendorStatus = 'ACCEPTED';
+        this.appendActivity(wo, {
+          actor: vendor.name || auth.vendorName || auth.email,
+          actorRole: 'VENDOR',
+          type: 'JOB_ACCEPTED',
+          title: 'Workshop accepted work order',
+          details: dto.notes?.trim() || undefined,
+        });
         break;
       case 'START':
         wo.vendorStatus = 'IN_PROGRESS';
         wo.status = WorkOrderStatus.IN_PROGRESS;
+        this.appendActivity(wo, {
+          actor: vendor.name || auth.vendorName || auth.email,
+          actorRole: 'VENDOR',
+          type: 'REPAIR_STARTED',
+          title: 'Repair work started',
+          details: dto.notes?.trim() || undefined,
+        });
         break;
       case 'READY_FOR_PICKUP':
         wo.vendorStatus = 'READY_FOR_PICKUP';
         wo.status = WorkOrderStatus.IN_PROGRESS;
+        this.appendActivity(wo, {
+          actor: vendor.name || auth.vendorName || auth.email,
+          actorRole: 'VENDOR',
+          type: 'READY_FOR_PICKUP',
+          title: 'Vehicle marked ready for pickup',
+          details: dto.notes?.trim() || undefined,
+        });
         break;
       case 'COMPLETE':
         wo.vendorStatus = 'COMPLETED';
@@ -434,9 +519,27 @@ export class VendorPortalService implements OnModuleInit {
         if (dto.invoiceRef?.trim()) {
           wo.vendorInvoiceRef = dto.invoiceRef.trim();
         }
+        this.appendActivity(wo, {
+          actor: vendor.name || auth.vendorName || auth.email,
+          actorRole: 'VENDOR',
+          type: 'JOB_COMPLETED',
+          title: 'Work order completed & invoiced',
+          details: [
+            wo.vendorInvoiceRef ? `Invoice: ${wo.vendorInvoiceRef}` : null,
+            dto.notes?.trim() || null,
+          ].filter(Boolean).join(' • ') || undefined,
+          amount: wo.cost ?? wo.vendorQuotedCost ?? null,
+        });
         break;
       case 'DECLINE':
         wo.vendorStatus = 'DECLINED';
+        this.appendActivity(wo, {
+          actor: vendor.name || auth.vendorName || auth.email,
+          actorRole: 'VENDOR',
+          type: 'JOB_DECLINED',
+          title: 'Workshop declined work order',
+          details: dto.notes?.trim() || undefined,
+        });
         break;
       default:
         throw new BadRequestException('Invalid vendor action.');

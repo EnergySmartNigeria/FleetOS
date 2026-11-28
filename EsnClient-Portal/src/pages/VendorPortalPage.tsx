@@ -258,6 +258,42 @@ const VendorPortalPage: React.FC = () => {
     e.target.value = '';
   };
 
+  const [activityTitle, setActivityTitle] = useState('');
+  const [activityPart, setActivityPart] = useState('');
+  const [activityCost, setActivityCost] = useState('');
+  const [activityDetails, setActivityDetails] = useState('');
+
+  const handleLogActivity = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeJob || !activityTitle.trim()) return;
+    setActionBusy(true);
+    setActionMsg('');
+    try {
+      const res = await fetch(`${API_BASE}/vendor/jobs/${activeJob.id}/activity`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: activityTitle.trim(),
+          partChanged: activityPart.trim() || undefined,
+          cost: activityCost ? Number(activityCost) : undefined,
+          details: activityDetails.trim() || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json?.message || 'Failed to log activity.');
+      setActivityTitle('');
+      setActivityPart('');
+      setActivityCost('');
+      setActivityDetails('');
+      await refreshAndReselect(activeJob.id);
+      setActionMsg('Repair activity logged and visible to the client.');
+    } catch (err: any) {
+      setActionMsg(err?.message || 'Failed to log activity.');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
   const handleStatusAction = async (action: 'ACCEPT' | 'START' | 'READY_FOR_PICKUP' | 'COMPLETE' | 'DECLINE') => {
     if (!activeJob) return;
     setActionBusy(true);
@@ -950,9 +986,73 @@ const VendorPortalPage: React.FC = () => {
                 )}
               </div>
 
-              {/* 3. Progress & Completion */}
+              {/* 3. Log Repair Activity / Part Changed (Visible to Client) */}
+              <form onSubmit={handleLogActivity} className="p-4 rounded-xl border border-gray-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-gray-900">3. Log Repair Activity / Item Changed</h3>
+                  <span className="text-[11px] text-gray-500">Shown live to the client</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <input
+                    type="text"
+                    required
+                    value={activityTitle}
+                    onChange={(e) => setActivityTitle(e.target.value)}
+                    placeholder="Activity (e.g. Replaced brake pads)"
+                    className="px-3 py-2 text-xs border border-gray-300 rounded-lg"
+                  />
+                  <input
+                    type="text"
+                    value={activityPart}
+                    onChange={(e) => setActivityPart(e.target.value)}
+                    placeholder="Part / Item Changed (optional)"
+                    className="px-3 py-2 text-xs border border-gray-300 rounded-lg"
+                  />
+                  <input
+                    type="number"
+                    value={activityCost}
+                    onChange={(e) => setActivityCost(e.target.value)}
+                    placeholder="Cost ₦ (optional)"
+                    className="px-3 py-2 text-xs border border-gray-300 rounded-lg"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={activityDetails}
+                    onChange={(e) => setActivityDetails(e.target.value)}
+                    placeholder="Additional technician notes (optional)"
+                    className="flex-1 px-3 py-2 text-xs border border-gray-300 rounded-lg"
+                  />
+                  <button
+                    type="submit"
+                    disabled={actionBusy || !activityTitle.trim()}
+                    className="px-3.5 py-2 rounded-lg bg-orange-600 text-white text-xs font-semibold hover:bg-orange-700 disabled:opacity-50 shrink-0"
+                  >
+                    + Log Activity
+                  </button>
+                </div>
+                {Array.isArray((activeJob as any).activityLog) && (activeJob as any).activityLog.length > 0 && (
+                  <div className="pt-2 border-t border-gray-100 space-y-1.5 max-h-40 overflow-y-auto">
+                    {((activeJob as any).activityLog as any[]).slice().reverse().map((act: any) => (
+                      <div key={act.id} className="text-xs bg-gray-50 rounded-lg px-3 py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-semibold text-gray-900">{act.title}</span>
+                          {act.details && <span className="text-gray-600"> — {act.details}</span>}
+                          <div className="text-[10px] text-gray-400">{new Date(act.timestamp).toLocaleString()}</div>
+                        </div>
+                        {act.amount != null && Number(act.amount) > 0 && (
+                          <span className="font-bold text-emerald-700 shrink-0">₦{Number(act.amount).toLocaleString()}</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </form>
+
+              {/* 4. Progress & Completion */}
               <div className="p-4 rounded-xl border border-gray-200 space-y-3">
-                <h3 className="text-sm font-bold text-gray-900">3. Job Progress &amp; Invoice Completion</h3>
+                <h3 className="text-sm font-bold text-gray-900">4. Job Progress &amp; Invoice Completion</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <input
                     type="number"

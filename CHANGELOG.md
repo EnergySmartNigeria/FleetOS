@@ -4,6 +4,14 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.12.0] — 2026-11-28 *(Staging)*
+### Client Visibility: Full Maintenance Vendor Activity Log, Items Changed & Cost Breakdown
+- **Backend (`work-order.entity.ts`, `vendor-portal.service.ts`, `vendor-portal.controller.ts`):** Added auto-migrated `activityLog` JSONB column on `work_orders`, automatically recording every vendor lifecycle event (job accepted/declined, itemized quote submitted, inspection photos uploaded, repair started, ready for pickup, completed & invoiced) plus `POST /api/v1/vendor/jobs/:id/activity` for live mechanic progress/part-change updates.
+- **Client Portal (`WorkOrderDetailsModal.tsx`):** Upgraded Work Order Details modal with Cost & Settlement summary cards, full **Items Changed & Cost Breakdown** table (Parts vs. Labor + Grand Total), **Workshop Inspection & Completion Photos** gallery, uploaded invoice link, and a complete chronological **Workshop Activity Timeline**.
+- **Vendor Portal (`VendorPortalPage.tsx`):** Added **Log Repair Activity / Item Changed** form inside the job drawer so workshops can log real-time updates directly visible to the client.
+
+---
+
 ## [v1.11.0] — 2026-11-28 *(Staging)*
 ### Trip Playback: Overspeeding Pointer Pins, Red Route Zones & Timeline Markers
 - **Map Overlays (`MapPlayback.tsx`):** Upgraded overspeeding visualization with numbered red pointer pins (`#1 · 114 km/h`) pointing to the exact coordinate where each overspeed peaked, highlighted bold red route stretches over every overspeeding zone, and rich popups showing peak speed, excess over limit (`+km/h`), duration, and a **Jump Playback Here** button.
