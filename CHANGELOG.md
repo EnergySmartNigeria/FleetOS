@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.14.0] — 2026-11-29 *(Production & Staging)*
+### WhatsApp-Style "What's New on FleetOS" Release Modal + Major Production Promotion (`v1.3.0` – `v1.13.1`)
+- **Client Portal (`AppUpdateBanner.tsx`, `releaseNotes.ts`):** Added a centered WhatsApp Web–style **"What's new on FleetOS"** modal that automatically appears once after an update/refresh on authenticated client sessions, summarizing new features with clean icons and a **Continue** CTA (persisted per release version in `localStorage`).
+- **Production Promotion (`api`, `client`, `vendor`, `cardadmin`):** Promoted `v1.3.0`, `v1.4.0`, `v1.5.0`, `v1.6.0`, `v1.7.0`, `v1.8.0`, `v1.8.2`, `v1.9.2`, `v1.10.0`, `v1.11.0`, `v1.12.0`, `v1.13.0`, `v1.13.1`, and `v1.14.0` to Production (`/opt/apps`).
+
+---
+
 ## [v1.13.1] — 2026-11-28 *(Staging)*
 ### Vehicle Details: KM Driven Before Next Fuelling on Fuel Monitoring Graph
 - **Client Portal (`FleetFuelChart.tsx`):**
