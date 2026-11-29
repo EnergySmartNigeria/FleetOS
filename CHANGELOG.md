@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.14.3] — 2026-11-29 *(Production & Staging)*
+### Fraud Center Scoped to Staging Only
+- **Client & Admin Portals (`DashboardLayout.tsx`, `App.tsx`, `Sidebar.tsx`, `Dashboard.tsx`):** Gated **Fraud Center** (`/fraud-center`) and Admin **Fraud & KYB Center** (`fraud-oversight`) to Staging (`staging-*`) and local dev only, keeping them hidden on Production until explicitly promoted.
+
+---
+
 ## [v1.14.2] — 2026-11-29 *(Production & Staging)*
 ### FleetOS Orange Theme for "Refresh to update" Notification Banner
 - **Client, Vendor & Admin Portals (`AppUpdateBanner.tsx`):** Restyled the bottom-left **Refresh to update** notification toast from dark green to the signature FleetOS white-and-orange theme (white surface, warm orange border, orange refresh icon badge, and orange **Refresh** CTA).

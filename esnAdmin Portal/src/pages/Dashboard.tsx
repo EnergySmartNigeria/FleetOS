@@ -221,7 +221,7 @@ const Dashboard: React.FC = () => {
               <ReportsPage />
             ) : activeMenuItem === 'analytics' ? (
               <AnalyticsPage />
-            ) : activeMenuItem === 'fraud-oversight' ? (
+            ) : activeMenuItem === 'fraud-oversight' && typeof window !== 'undefined' && /^(staging-|localhost|127\.0\.0\.1)/i.test(window.location.hostname) ? (
               <FraudOversightPage />
             ) : activeMenuItem === 'settings' ? (
               <SettingsPage />
