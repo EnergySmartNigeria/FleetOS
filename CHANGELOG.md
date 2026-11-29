@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.14.2] — 2026-11-29 *(Production & Staging)*
+### FleetOS Orange Theme for "Refresh to update" Notification Banner
+- **Client, Vendor & Admin Portals (`AppUpdateBanner.tsx`):** Restyled the bottom-left **Refresh to update** notification toast from dark green to the signature FleetOS white-and-orange theme (white surface, warm orange border, orange refresh icon badge, and orange **Refresh** CTA).
+
+---
+
 ## [v1.14.1] — 2026-11-29 *(Production & Staging)*
 ### What's New Modal FleetOS Orange Theme & ESN Logo + Reverted Fuel Graph KM Strip
 - **Client Portal (`AppUpdateBanner.tsx`, `releaseNotes.ts`):** Replaced the thunderbolt icon with the official **ESN logo** (`esn.jpeg`) and styled the **"What's new on FleetOS"** modal in the signature FleetOS orange-and-white theme.

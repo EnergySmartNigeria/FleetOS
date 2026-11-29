@@ -96,18 +96,31 @@ const AppUpdateBanner: React.FC = () => {
           position: 'relative',
           cursor: 'pointer',
           borderRadius: '16px',
-          background: '#103629',
-          border: '1px solid #1d5a45',
-          color: '#ffffff',
-          boxShadow: '0 16px 36px rgba(15, 23, 42, 0.28)',
+          background: '#ffffff',
+          border: '1px solid #fed7aa',
+          color: '#111827',
+          boxShadow: '0 16px 36px rgba(154, 52, 18, 0.14)',
           padding: '14px 36px 14px 16px',
           display: 'flex',
           alignItems: 'center',
           gap: '14px',
         }}
       >
-        <div style={{ color: '#25d366', flexShrink: 0, display: 'flex' }}>
-          <svg width="24" height="24" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div
+          style={{
+            width: '36px',
+            height: '36px',
+            borderRadius: '12px',
+            background: '#f97316',
+            color: '#ffffff',
+            flexShrink: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            boxShadow: '0 4px 10px rgba(249, 115, 22, 0.28)',
+          }}
+        >
+          <svg width="20" height="20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -118,12 +131,12 @@ const AppUpdateBanner: React.FC = () => {
         </div>
 
         <div>
-          <div style={{ fontSize: '14px', fontWeight: 600, lineHeight: 1.3, color: '#ffffff' }}>
+          <div style={{ fontSize: '14px', fontWeight: 700, lineHeight: 1.3, color: '#111827' }}>
             Refresh to update
           </div>
-          <div style={{ fontSize: '12.5px', lineHeight: 1.35, color: 'rgba(209, 250, 229, 0.9)', marginTop: '2px' }}>
+          <div style={{ fontSize: '12.5px', lineHeight: 1.35, color: '#4b5563', marginTop: '2px' }}>
             A new version of FleetOS is available.{' '}
-            <span style={{ fontWeight: 600, color: '#25d366' }}>
+            <span style={{ fontWeight: 600, color: '#ea580c' }}>
               {reloading ? 'Refreshing...' : 'Refresh'}
             </span>
           </div>
@@ -145,7 +158,7 @@ const AppUpdateBanner: React.FC = () => {
             borderRadius: '999px',
             border: 'none',
             background: 'transparent',
-            color: 'rgba(167, 243, 208, 0.75)',
+            color: '#9ca3af',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',

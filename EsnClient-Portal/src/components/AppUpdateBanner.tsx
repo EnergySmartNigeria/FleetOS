@@ -248,20 +248,20 @@ const AppUpdateBanner: React.FC = () => {
         </div>
       )}
 
-      {/* Bottom-left WhatsApp Web–style "Refresh to update" banner */}
+      {/* Bottom-left FleetOS-themed "Refresh to update" banner */}
       {showBanner && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-4 left-4 z-[9999] w-[calc(100%-2rem)] max-w-[336px]"
+          className="fixed bottom-4 left-4 z-[9999] w-[calc(100%-2rem)] max-w-[344px]"
         >
           <div
             onClick={handleRefresh}
-            className="relative cursor-pointer rounded-2xl bg-[#103629] hover:bg-[#134232] border border-[#1d5a45] text-white shadow-xl px-4 py-3.5 pr-9 flex items-center gap-3.5 transition-colors"
+            className="relative cursor-pointer rounded-2xl bg-white hover:bg-orange-50/50 border border-orange-200 text-gray-900 shadow-xl shadow-orange-950/10 px-4 py-3.5 pr-9 flex items-center gap-3.5 transition-colors"
           >
-            <div className="shrink-0 text-[#25d366]">
+            <div className="shrink-0 w-9 h-9 rounded-xl bg-orange-500 text-white flex items-center justify-center shadow-sm shadow-orange-500/25">
               <svg
-                className={`w-6 h-6 ${reloading ? 'animate-spin' : ''}`}
+                className={`w-5 h-5 ${reloading ? 'animate-spin' : ''}`}
                 fill="none"
                 stroke="currentColor"
                 viewBox="0 0 24 24"
@@ -276,12 +276,12 @@ const AppUpdateBanner: React.FC = () => {
             </div>
 
             <div className="min-w-0">
-              <div className="text-[14px] font-semibold leading-snug text-white">
+              <div className="text-[14px] font-bold leading-snug text-gray-900">
                 Refresh to update
               </div>
-              <div className="text-[12.5px] leading-snug text-emerald-100/90 mt-0.5">
+              <div className="text-[12.5px] leading-snug text-gray-600 mt-0.5">
                 A new version of FleetOS is available.{' '}
-                <span className="font-semibold text-[#25d366] hover:underline">
+                <span className="font-semibold text-orange-600 hover:underline">
                   {reloading ? 'Refreshing...' : 'Refresh'}
                 </span>
               </div>
@@ -294,7 +294,7 @@ const AppUpdateBanner: React.FC = () => {
                 e.stopPropagation();
                 setSnoozedUntil(Date.now() + SNOOZE_MS);
               }}
-              className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full flex items-center justify-center text-emerald-200/70 hover:text-white hover:bg-white/10 transition-colors"
+              className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-orange-100/70 transition-colors"
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
