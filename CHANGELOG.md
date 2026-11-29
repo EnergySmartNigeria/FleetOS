@@ -4,6 +4,14 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.13.1] — 2026-11-28 *(Staging)*
+### Vehicle Details: KM Driven Before Next Fuelling on Fuel Monitoring Graph
+- **Client Portal (`FleetFuelChart.tsx`):**
+  - Added GPS Haversine cumulative distance calculation across playback breadcrumbs so every detected refuel event on the **Vehicle Fuel Monitoring** graph displays a dashed purple `ReferenceLine` labeled with exact `km` driven before the next fill, plus rich tooltip details (`KM since last fill`, `KM before next fill`, and elapsed duration).
+  - Added a **KM Driven Before Next Fuelling** summary strip and **Avg KM / fill** header badge inside the Vehicle Fuel Monitoring card (powered by backend `getFuelHistory` with sensor-refuel fallback) so distance covered per fuelling cycle is visible for both fuel-sensor and non-sensor vehicles.
+
+---
+
 ## [v1.13.0] — 2026-11-28 *(Staging)*
 ### Fuel Monitoring: KM Driven Before Next Fuelling
 - **Backend (`fuel.service.ts`, `fuel-log-history.dto.ts`):** Extended `GET /api/v1/client/fuel-logs/history` to compute `kmBeforeNextFill`, `hoursBeforeNextFill`, and `isOngoingPeriod` for each fuelling event by combining GPS trip distances strictly within `[fillTime, nextFillTime)` with odometer-delta fallbacks.
