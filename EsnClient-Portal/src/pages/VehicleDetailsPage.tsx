@@ -530,9 +530,9 @@ const VehicleDetailsPage: React.FC = () => {
                   {(() => {
                     const fc = (data.vehicle as any).fuelConsumption;
                     const periods = [
-                      { key: 'daily', label: 'Daily Consumption', sub: 'Today', item: fc?.daily },
-                      { key: 'weekly', label: 'Weekly Consumption', sub: 'Last 7 days', item: fc?.weekly },
-                      { key: 'monthly', label: 'Monthly Consumption', sub: 'This month', item: fc?.monthly },
+                      { key: 'daily', label: 'Daily', sub: 'Today', item: fc?.daily },
+                      { key: 'weekly', label: 'Weekly', sub: 'Last 7d', item: fc?.weekly },
+                      { key: 'monthly', label: 'Monthly', sub: 'This month', item: fc?.monthly },
                     ];
                     return (
                       <div className="mt-6 pt-5 border-t border-gray-100">
@@ -549,10 +549,10 @@ const VehicleDetailsPage: React.FC = () => {
                             const rate = Number(item?.lPer100Km || 0);
                             const isEst = Boolean(item?.isEstimated);
                             return (
-                              <div key={key} className="rounded-2xl bg-gray-50/90 border border-gray-200/80 p-4">
-                                <div className="flex items-center justify-between gap-2 mb-1.5">
-                                  <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">{label}</span>
-                                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${isEst ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                              <div key={key} className="rounded-2xl bg-gray-50/90 border border-gray-200/80 p-4 overflow-hidden min-w-0">
+                                <div className="flex items-center justify-between gap-2 mb-2">
+                                  <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wider truncate">{label}</span>
+                                  <span className={`shrink-0 whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-full ${isEst ? 'bg-amber-100 text-amber-700' : 'bg-emerald-100 text-emerald-700'}`}>
                                     {isEst ? 'Est.' : 'Telemetry'}
                                   </span>
                                 </div>
@@ -560,9 +560,9 @@ const VehicleDetailsPage: React.FC = () => {
                                   {litres.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}{' '}
                                   <span className="text-sm font-semibold text-gray-500">L</span>
                                 </div>
-                                <div className="mt-2 flex items-center justify-between text-[11px] text-gray-500">
-                                  <span>{sub}</span>
-                                  <span className="font-semibold text-gray-700">
+                                <div className="mt-2.5 pt-2 border-t border-gray-200/60 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] text-gray-500">
+                                  <span className="whitespace-nowrap">{sub}</span>
+                                  <span className="font-semibold text-gray-700 whitespace-nowrap">
                                     {spend > 0 ? currency(spend) : rate > 0 ? `${rate.toFixed(1)} L/100km` : '—'}
                                   </span>
                                 </div>

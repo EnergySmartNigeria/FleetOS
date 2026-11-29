@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.14.5] — 2026-11-29 *(Production & Staging)*
+### Vehicle Details: Fuel Consumption Breakdown Card Layout Fix
+- **Client Portal (`VehicleDetailsPage.tsx`):** Fixed `Telemetry` badge overflow and awkward line-wrapping on the Daily / Weekly / Monthly Fuel Consumption Breakdown cards with concise labels (`Daily`, `Weekly`, `Monthly`), `overflow-hidden min-w-0`, and clean `whitespace-nowrap` footer rows.
+
+---
+
 ## [v1.14.4] — 2026-11-29 *(Production & Staging)*
 ### What's New Modal Strictly Once Per User Per Release
 - **Client Portal (`AppUpdateBanner.tsx`):** Removed the `sessionStorage` force-reopen flag on refresh, keyed seen state per user (`sub`/`email` from JWT) + browser, and recorded the seen release version immediately on display so once a user sees an update it will never pop up again until a newer release version is published.
