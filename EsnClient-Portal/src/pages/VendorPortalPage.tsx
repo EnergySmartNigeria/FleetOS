@@ -88,6 +88,10 @@ const API_ORIGIN = API_BASE.replace(/\/api\/v1$/, '');
 const TOKEN_KEY = 'esn_vendor_portal_token';
 
 const VendorPortalPage: React.FC = () => {
+  useEffect(() => {
+    document.title = 'ESN Vendor Portal';
+  }, []);
+
   const [token, setToken] = useState<string>(() => localStorage.getItem(TOKEN_KEY) || '');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

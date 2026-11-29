@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.14.6] — 2026-11-29 *(Production & Staging)*
+### Vendor Portal Browser Tab Title
+- **Client / Vendor Portal (`index.html`, `VendorPortalPage.tsx`):** Automatically set the browser tab title to **ESN Vendor Portal** on `vendor.energysmartng.com`, `staging-vendor.energysmartng.com`, and `/vendor*` routes before first paint.
+
+---
+
 ## [v1.14.5] — 2026-11-29 *(Production & Staging)*
 ### Vehicle Details: Fuel Consumption Breakdown Card Layout Fix
 - **Client Portal (`VehicleDetailsPage.tsx`):** Fixed `Telemetry` badge overflow and awkward line-wrapping on the Daily / Weekly / Monthly Fuel Consumption Breakdown cards with concise labels (`Daily`, `Weekly`, `Monthly`), `overflow-hidden min-w-0`, and clean `whitespace-nowrap` footer rows.
