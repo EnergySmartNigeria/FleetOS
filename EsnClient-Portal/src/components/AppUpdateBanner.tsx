@@ -9,8 +9,22 @@ const CURRENT_BUILD_ID = typeof __APP_BUILD_ID__ !== 'undefined' ? __APP_BUILD_I
 const POLL_INTERVAL_MS = 60 * 1000;
 const FOCUS_THROTTLE_MS = 20 * 1000;
 const SNOOZE_MS = 15 * 60 * 1000;
-const SEEN_VERSION_KEY = 'fleetos_whats_new_seen_version';
-const JUST_UPDATED_KEY = 'fleetos_just_updated_flag';
+const SEEN_VERSION_PREFIX = 'fleetos_whats_new_seen_version';
+
+const getUserStorageKey = (token: string): string => {
+  try {
+    const parts = token.split('.');
+    if (parts.length >= 2 && parts[1]) {
+      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const payload = JSON.parse(atob(b64));
+      const uid = payload?.sub || payload?.userId || payload?.id || payload?.email;
+      if (uid) return `${SEEN_VERSION_PREFIX}:${String(uid)}`;
+    }
+  } catch {
+    // Fallback to global key if token isn't a standard JWT
+  }
+  return SEEN_VERSION_PREFIX;
+};
 
 const isPublicOrVendorRoute = (pathname: string, hostname: string): boolean => {
   if (/^(staging-)?vendor\./i.test(hostname)) return true;
@@ -79,11 +93,20 @@ const AppUpdateBanner: React.FC = () => {
       // Only show to signed-in client users
       const token = localStorage.getItem('token');
       const hasClientSession = Boolean(token && token !== 'undefined' && token !== 'null');
-      if (!hasClientSession) return;
+      if (!hasClientSession || !token) return;
 
-      const justUpdated = sessionStorage.getItem(JUST_UPDATED_KEY) === '1';
-      const seenVersion = localStorage.getItem(SEEN_VERSION_KEY);
-      if (justUpdated || seenVersion !== LATEST_RELEASE_NOTES.version) {
+      const userKey = getUserStorageKey(token);
+      const seenUserVersion = localStorage.getItem(userKey);
+      const seenGlobalVersion = localStorage.getItem(SEEN_VERSION_PREFIX);
+
+      // Show strictly once per user per release version — never re-open on refresh or minor hotfixes
+      if (
+        seenUserVersion !== LATEST_RELEASE_NOTES.version &&
+        seenGlobalVersion !== LATEST_RELEASE_NOTES.version
+      ) {
+        // Mark seen immediately when displayed so even a manual page refresh won't re-trigger it
+        localStorage.setItem(userKey, LATEST_RELEASE_NOTES.version);
+        localStorage.setItem(SEEN_VERSION_PREFIX, LATEST_RELEASE_NOTES.version);
         setShowWhatsNew(true);
       }
     } catch {
@@ -92,7 +115,7 @@ const AppUpdateBanner: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    // Check immediately and also periodically for SPA route transitions (e.g. right after login)
+    // Check once on mount and briefly after login navigation
     const t = window.setTimeout(checkWhatsNewEligibility, 1200);
     const navCheck = window.setInterval(() => {
       if (!showWhatsNew) {
@@ -107,8 +130,11 @@ const AppUpdateBanner: React.FC = () => {
 
   const dismissWhatsNew = () => {
     try {
-      localStorage.setItem(SEEN_VERSION_KEY, LATEST_RELEASE_NOTES.version);
-      sessionStorage.removeItem(JUST_UPDATED_KEY);
+      const token = localStorage.getItem('token');
+      if (token && token !== 'undefined' && token !== 'null') {
+        localStorage.setItem(getUserStorageKey(token), LATEST_RELEASE_NOTES.version);
+      }
+      localStorage.setItem(SEEN_VERSION_PREFIX, LATEST_RELEASE_NOTES.version);
     } catch {
       // Ignore storage errors
     }
@@ -165,7 +191,6 @@ const AppUpdateBanner: React.FC = () => {
     if (reloading) return;
     setReloading(true);
     try {
-      sessionStorage.setItem(JUST_UPDATED_KEY, '1');
       if ('caches' in window) {
         const keys = await caches.keys();
         await Promise.all(keys.map((k) => caches.delete(k)));

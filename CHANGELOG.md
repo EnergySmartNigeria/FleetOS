@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.14.4] — 2026-11-29 *(Production & Staging)*
+### What's New Modal Strictly Once Per User Per Release
+- **Client Portal (`AppUpdateBanner.tsx`):** Removed the `sessionStorage` force-reopen flag on refresh, keyed seen state per user (`sub`/`email` from JWT) + browser, and recorded the seen release version immediately on display so once a user sees an update it will never pop up again until a newer release version is published.
+
+---
+
 ## [v1.14.3] — 2026-11-29 *(Production & Staging)*
 ### Fraud Center Scoped to Staging Only
 - **Client & Admin Portals (`DashboardLayout.tsx`, `App.tsx`, `Sidebar.tsx`, `Dashboard.tsx`):** Gated **Fraud Center** (`/fraud-center`) and Admin **Fraud & KYB Center** (`fraud-oversight`) to Staging (`staging-*`) and local dev only, keeping them hidden on Production until explicitly promoted.
