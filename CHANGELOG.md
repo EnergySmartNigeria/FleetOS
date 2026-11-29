@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.14.1] — 2026-11-29 *(Production & Staging)*
+### What's New Modal FleetOS Orange Theme & ESN Logo + Reverted Fuel Graph KM Strip
+- **Client Portal (`AppUpdateBanner.tsx`, `releaseNotes.ts`):** Replaced the thunderbolt icon with the official **ESN logo** (`esn.jpeg`) and styled the **"What's new on FleetOS"** modal in the signature FleetOS orange-and-white theme.
+- **Client Portal (`FleetFuelChart.tsx`):** Removed the **KM Driven Before Next Fuelling** strip and graph annotations from the Vehicle Details fuel chart.
+
+---
+
 ## [v1.14.0] — 2026-11-29 *(Production & Staging)*
 ### WhatsApp-Style "What's New on FleetOS" Release Modal + Major Production Promotion (`v1.3.0` – `v1.13.1`)
 - **Client Portal (`AppUpdateBanner.tsx`, `releaseNotes.ts`):** Added a centered WhatsApp Web–style **"What's new on FleetOS"** modal that automatically appears once after an update/refresh on authenticated client sessions, summarizing new features with clean icons and a **Continue** CTA (persisted per release version in `localStorage`).

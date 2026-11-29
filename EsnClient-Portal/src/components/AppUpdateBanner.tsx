@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { LATEST_RELEASE_NOTES } from '@/config/releaseNotes';
 import type { ReleaseHighlight } from '@/config/releaseNotes';
+import esnLogo from '@/assets/esn.jpeg';
 
 declare const __APP_BUILD_ID__: string | undefined;
 
@@ -31,7 +32,7 @@ const HighlightIcon: React.FC<{ icon: ReleaseHighlight['icon'] }> = ({ icon }) =
   switch (icon) {
     case 'fuel':
       return (
-        <svg className="w-6 h-6 text-white/90 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <svg className="w-5 h-5 text-orange-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M3 22V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16" />
           <path d="M15 11h2a2 2 0 0 1 2 2v5a2 2 0 0 0 2 2v0a2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 4" />
           <path d="M3 22h12" />
@@ -40,7 +41,7 @@ const HighlightIcon: React.FC<{ icon: ReleaseHighlight['icon'] }> = ({ icon }) =
       );
     case 'speed':
       return (
-        <svg className="w-6 h-6 text-white/90 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <svg className="w-5 h-5 text-orange-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 14l4-4" />
           <path d="M3.34 19a10 10 0 1 1 17.32 0" />
           <circle cx="12" cy="14" r="1.5" />
@@ -48,14 +49,14 @@ const HighlightIcon: React.FC<{ icon: ReleaseHighlight['icon'] }> = ({ icon }) =
       );
     case 'maintenance':
       return (
-        <svg className="w-6 h-6 text-white/90 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <svg className="w-5 h-5 text-orange-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
         </svg>
       );
     case 'compliance':
     default:
       return (
-        <svg className="w-6 h-6 text-white/90 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <svg className="w-5 h-5 text-orange-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
           <path d="m9 12 2 2 4-4" />
         </svg>
@@ -179,62 +180,69 @@ const AppUpdateBanner: React.FC = () => {
 
   return (
     <>
-      {/* WhatsApp Web–style "What's new on FleetOS" modal after update/refresh */}
+      {/* FleetOS-themed "What's new on FleetOS" modal after update/refresh */}
       {showWhatsNew && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="fleetos-whats-new-title"
-          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-[2px] p-4"
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-gray-900/55 backdrop-blur-[2px] p-4"
         >
-          <div className="relative w-full max-w-[500px] rounded-[28px] bg-[#111b21] border border-white/10 text-white shadow-2xl px-7 sm:px-9 py-8">
-            <button
-              type="button"
-              aria-label="Close what's new dialog"
-              onClick={dismissWhatsNew}
-              className="absolute top-5 right-5 w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:text-white hover:bg-white/10 transition-colors"
-            >
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
+          <div className="relative w-full max-w-[520px] rounded-[28px] bg-white border border-orange-100 text-gray-900 shadow-2xl overflow-hidden">
+            {/* Subtle warm orange top bar */}
+            <div className="h-1.5 w-full bg-gradient-to-r from-orange-500 via-orange-400 to-amber-500" />
 
-            {/* Brand Emblem */}
-            <div className="flex flex-col items-center text-center">
-              <div className="w-14 h-14 rounded-2xl bg-[#25d366]/15 border border-[#25d366]/40 flex items-center justify-center mb-4">
-                <svg className="w-8 h-8 text-[#25d366]" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                </svg>
-              </div>
-              <h2 id="fleetos-whats-new-title" className="text-[22px] font-semibold tracking-tight text-white">
-                {LATEST_RELEASE_NOTES.title}
-              </h2>
-              <span className="mt-1.5 inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-wide bg-[#25d366]/15 text-[#25d366] border border-[#25d366]/25">
-                Release {LATEST_RELEASE_NOTES.version}
-              </span>
-            </div>
-
-            {/* Feature Highlights */}
-            <ul className="mt-7 space-y-5">
-              {LATEST_RELEASE_NOTES.highlights.map((item) => (
-                <li key={item.id} className="flex items-start gap-4">
-                  <div className="mt-0.5">
-                    <HighlightIcon icon={item.icon} />
-                  </div>
-                  <p className="text-[14px] leading-relaxed text-gray-200">{item.text}</p>
-                </li>
-              ))}
-            </ul>
-
-            {/* Continue CTA */}
-            <div className="mt-8 flex justify-center">
+            <div className="px-7 sm:px-9 py-8">
               <button
                 type="button"
+                aria-label="Close what's new dialog"
                 onClick={dismissWhatsNew}
-                className="px-9 py-2.5 rounded-full bg-[#25d366] hover:bg-[#22c55e] text-[#0b141a] text-[14px] font-semibold shadow-md transition-colors cursor-pointer"
+                className="absolute top-5 right-5 w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-orange-50 transition-colors cursor-pointer"
               >
-                Continue
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
               </button>
+
+              {/* ESN Brand Logo & Heading */}
+              <div className="flex flex-col items-center text-center">
+                <div className="p-2.5 rounded-2xl bg-orange-50/70 border border-orange-100 mb-4 shadow-sm">
+                  <img
+                    src={esnLogo}
+                    alt="Energy Smart Nigeria"
+                    className="h-12 w-auto object-contain rounded-lg"
+                  />
+                </div>
+                <h2 id="fleetos-whats-new-title" className="text-[22px] font-bold tracking-tight text-gray-900">
+                  {LATEST_RELEASE_NOTES.title}
+                </h2>
+                <span className="mt-1.5 inline-flex items-center px-3 py-0.5 rounded-full text-[11px] font-bold tracking-wide bg-orange-50 text-orange-600 border border-orange-200">
+                  Release {LATEST_RELEASE_NOTES.version}
+                </span>
+              </div>
+
+              {/* Feature Highlights */}
+              <ul className="mt-7 space-y-4">
+                {LATEST_RELEASE_NOTES.highlights.map((item) => (
+                  <li key={item.id} className="flex items-start gap-3.5">
+                    <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-100 flex items-center justify-center shrink-0 mt-0.5">
+                      <HighlightIcon icon={item.icon} />
+                    </div>
+                    <p className="text-[14px] leading-relaxed text-gray-700 pt-0.5">{item.text}</p>
+                  </li>
+                ))}
+              </ul>
+
+              {/* Continue CTA */}
+              <div className="mt-8 flex justify-center">
+                <button
+                  type="button"
+                  onClick={dismissWhatsNew}
+                  className="px-10 py-2.5 rounded-full bg-orange-500 hover:bg-orange-600 text-white text-[14px] font-semibold shadow-md shadow-orange-500/25 transition-colors cursor-pointer"
+                >
+                  Continue
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -11,13 +11,13 @@ export interface ReleaseNotesConfig {
 }
 
 export const LATEST_RELEASE_NOTES: ReleaseNotesConfig = {
-  version: 'v1.14.0',
+  version: 'v1.14.1',
   title: "What's new on FleetOS",
   highlights: [
     {
       id: 'fuel-mileage',
       icon: 'fuel',
-      text: 'Track weekly & monthly mileage, fuel consumption breakdowns, and exact KM driven before each next fuelling on Fuel Logs and the Fuel Monitoring graph.',
+      text: 'Track weekly & monthly mileage, daily/weekly/monthly fuel consumption breakdowns, and KM driven between fills on Fuel Logs.',
     },
     {
       id: 'overspeeding-playback',
