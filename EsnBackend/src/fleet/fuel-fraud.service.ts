@@ -459,15 +459,26 @@ export class FuelFraudService implements OnModuleInit {
         }
 
         let distanceKm: number | null = null;
-        if (merchantLat && merchantLng && logAtTx?.latitude && logAtTx?.longitude) {
+        const mLatNum = merchantLat != null ? Number(merchantLat) : NaN;
+        const mLngNum = merchantLng != null ? Number(merchantLng) : NaN;
+        const merchantInNigeria =
+            Number.isFinite(mLatNum) &&
+            Number.isFinite(mLngNum) &&
+            mLatNum >= 4.0 &&
+            mLatNum <= 14.2 &&
+            mLngNum >= 2.5 &&
+            mLngNum <= 15.0;
+
+        if (merchantInNigeria && logAtTx?.latitude && logAtTx?.longitude) {
             distanceKm = this.haversineDistance(
                 Number(logAtTx.latitude),
                 Number(logAtTx.longitude),
-                Number(merchantLat),
-                Number(merchantLng),
+                mLatNum,
+                mLngNum,
             );
             const maxKm = (rules.proximityRadiusMeters || 500) / 1000;
-            if (distanceKm > maxKm) {
+            // Ignore impossible fuzzy-geocoded distances (> 1,200 km) so bad POS name geocodes never trigger false alarms
+            if (distanceKm > maxKm && distanceKm <= 1200) {
                 const reason = `Phantom Refueling: Vehicle ${vehicle.plateNumber} was ${distanceKm.toFixed(2)}km away from "${merchantName || 'station'}" during ₦${amount.toLocaleString()} card spend.`;
                 isLegitimate = false;
                 primaryReason = reason;

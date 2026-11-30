@@ -137,32 +137,48 @@ export class GeocodingService {
             return cached.coords;
         }
 
-        // 2. Primary: Esri ArcGIS World Geocoder
+        const isWithinNigeria = (lat: number, lng: number): boolean =>
+            Number.isFinite(lat) &&
+            Number.isFinite(lng) &&
+            lat >= 4.0 &&
+            lat <= 14.2 &&
+            lng >= 2.5 &&
+            lng <= 15.0;
+
+        // 2. Primary: Esri ArcGIS World Geocoder (strictly scoped to Nigeria)
         if (!this.isCoolingDown('arcgis_fwd')) {
             try {
-                const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=${encodeURIComponent(merchantName.trim())}&maxLocations=1&f=pjson`;
+                const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?SingleLine=${encodeURIComponent(merchantName.trim())}&sourceCountry=NGA&maxLocations=1&f=pjson`;
                 const arcRes = await firstValueFrom(this.httpService.get(arcUrl, { timeout: 5000 }));
                 const cand = arcRes.data?.candidates?.[0];
-                if (cand?.location?.y != null && cand?.location?.x != null && (cand.score == null || cand.score >= 60)) {
-                    const coordinates = { lat: Number(cand.location.y), lng: Number(cand.location.x) };
-                    this.locationCache.set(normalizedQuery, { coords: coordinates, expiresAt: Date.now() + GeocodingService.HIT_TTL_MS });
-                    return coordinates;
+                if (cand?.location?.y != null && cand?.location?.x != null && (cand.score == null || cand.score >= 75)) {
+                    const lat = Number(cand.location.y);
+                    const lng = Number(cand.location.x);
+                    if (isWithinNigeria(lat, lng)) {
+                        const coordinates = { lat, lng };
+                        this.locationCache.set(normalizedQuery, { coords: coordinates, expiresAt: Date.now() + GeocodingService.HIT_TTL_MS });
+                        return coordinates;
+                    }
                 }
             } catch (err) {
                 this.noteProviderError('arcgis_fwd', err, `"${merchantName}"`);
             }
         }
 
-        // 3. Fallback: Photon (OpenStreetMap)
+        // 3. Fallback: Photon (OpenStreetMap, bounded to Nigeria bbox)
         if (!this.isCoolingDown('photon_fwd')) {
             try {
-                const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(merchantName.trim())}&limit=1`;
+                const photonUrl = `https://photon.komoot.io/api/?q=${encodeURIComponent(merchantName.trim())}&bbox=2.5,4.0,15.0,14.0&limit=1`;
                 const photonRes = await firstValueFrom(this.httpService.get(photonUrl, { timeout: 5000 }));
                 const geom = photonRes.data?.features?.[0]?.geometry?.coordinates;
                 if (Array.isArray(geom) && geom.length >= 2) {
-                    const coordinates = { lat: Number(geom[1]), lng: Number(geom[0]) };
-                    this.locationCache.set(normalizedQuery, { coords: coordinates, expiresAt: Date.now() + GeocodingService.HIT_TTL_MS });
-                    return coordinates;
+                    const lat = Number(geom[1]);
+                    const lng = Number(geom[0]);
+                    if (isWithinNigeria(lat, lng)) {
+                        const coordinates = { lat, lng };
+                        this.locationCache.set(normalizedQuery, { coords: coordinates, expiresAt: Date.now() + GeocodingService.HIT_TTL_MS });
+                        return coordinates;
+                    }
                 }
             } catch (err) {
                 this.noteProviderError('photon_fwd', err, `"${merchantName}"`);

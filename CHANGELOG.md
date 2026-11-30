@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.16.1] — 2026-11-30 *(Production & Staging)*
+### Fix False-Positive Phantom Refueling Alerts (Nigeria Geocoding Guard)
+- **Backend (`geocoding.service.ts`, `fuel-fraud.service.ts`):** Scoped ArcGIS (`sourceCountry=NGA`, score ≥ 75) and Photon (`bbox=2.5,4.0,15.0,14.0`) station geocoding strictly to Nigeria's bounding box (`lat 4.0–14.2`, `lng 2.5–15.0`) and added a sanity guard (`<= 1,200 km`) on Phantom Refueling proximity checks so Nigerian station names like *Nepal Energies* can never geocode to foreign countries and fire bogus 5,000+ km theft alerts.
+
+---
+
 ## [v1.16.0] — 2026-11-30 *(Staging)*
 ### Trip Management: Full Trip Logs Audit Ledger
 - **Client Portal (`TripManagementPage.tsx`):** Upgraded **Completed Trips** into a full **Trip Logs** ledger displaying all trip statuses (`Completed`, `In Progress`, `Scheduled`, `Cancelled`), adding a **Status filter**, **Date Range picker** (`Today`, `Last 7 Days`, `Last 30 Days`, `Custom Range`), compact **Table / Cards** view switcher (with Date/Time, Vehicle & Driver, Route, Distance/Odometer, Fuel/Cost, Max Speed/Idling, and 1-click **Playback**), and **Export CSV**.
