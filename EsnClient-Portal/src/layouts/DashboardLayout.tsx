@@ -105,14 +105,15 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
       ),
     },
-    {
-      id: 'fuel-stations',
-      label: 'Filling Stations',
-      path: '/fuel-stations',
-      icon: (
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-      ),
-    },
+    // Hidden for now
+    // {
+    //   id: 'fuel-stations',
+    //   label: 'Filling Stations',
+    //   path: '/fuel-stations',
+    //   icon: (
+    //     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+    //   ),
+    // },
     {
       id: 'trip-mgt',
       label: 'Trip Management',
@@ -195,7 +196,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   const ROLE_ALLOWED_IDS: Record<string, string[]> = {
     FINANCE: ['overview', 'cards', 'transactions', 'fuel-activity', 'fuel-forecast-ml', 'reports', 'profile'],
     COMPLIANCE_SAFETY: ['overview', 'compliance-documents', 'driver-profiles', 'driver-intelligence', 'vehicle-maintenance', 'geofences-security', 'fraud-center', 'driver-camera', 'reports', 'profile'],
-    OPERATIONS: ['overview', 'command-center', 'vehicles', 'trip-mgt', 'fuel-activity', 'fuel-stations', 'driver-profiles', 'compliance-documents', 'vehicle-maintenance', 'reports', 'profile'],
+    OPERATIONS: ['overview', 'command-center', 'vehicles', 'trip-mgt', 'fuel-activity', 'driver-profiles', 'compliance-documents', 'vehicle-maintenance', 'reports', 'profile'],
     EXECUTIVE_VIEWER: ['overview', 'vehicles', 'compliance-documents', 'driver-profiles', 'fraud-center', 'reports', 'profile'],
   };
   const visibleSidebarItems =

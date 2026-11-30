@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.17.3] — 2026-11-30 *(Production & Staging)*
+### Hide Filling Stations Menu Item
+- **Client Portal (`DashboardLayout.tsx`):** Temporarily hid **Filling Stations** (`/fuel-stations`) from the sidebar navigation across all roles (page and route kept intact so it can be re-enabled anytime).
+
+---
+
 ## [v1.17.2] — 2026-11-30 *(Production & Staging)*
 ### Remove Engine & System Telemetry UI Everywhere
 - **Client Portal (`VehicleDetailsPage.tsx`, `VehicleDashboardModal.tsx`, `OdometerPage.tsx`):** Removed the **Engine & System Telemetry** card (Battery, RPM, Coolant, Airflow, Ignition, Runtime) from Vehicle Details, removed the OBD engine diagnostic tiles (Current RPM, Engine Temp, Battery, Intake Temp, Mass Air Flow, Throttle Position) from the Vehicle Maintenance Dashboard modal (retaining Fuel Level, Fuel Consumption, Odometer, and Device Service Life), and cleaned up commented-out RPM/Coolant markup from Odometer Tracking.
