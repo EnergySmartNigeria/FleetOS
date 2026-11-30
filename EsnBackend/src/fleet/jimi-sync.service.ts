@@ -459,7 +459,7 @@ export class JimiSyncService {
                 this.logger.log(`🔍 OBD sample keys: ${Object.keys(obdData[0]).join(', ')}`);
                 // this.logger.log(`🔍 OBD sample data: ${JSON.stringify(obdData[0])}`);
             } else {
-                this.logger.warn(`⚠️ OBD API returned no records for IMEIs: ${imeis.substring(0, 50)}...`);
+                this.logger.debug(`OBD API returned no records for IMEIs: ${imeis.substring(0, 50)}... (normal when parked or non-OBD)`);
             }
 
             // 3. Optional: Get historical reports for the interval (if provided)

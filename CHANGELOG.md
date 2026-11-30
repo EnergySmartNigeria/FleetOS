@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.14.7] — 2026-11-30 *(Production & Staging)*
+### Dozzle Cloud Log-Level Noise Cleanup
+- **Backend (`jimi-sync.service.ts`):** Downgraded empty-OBD batch polling logs from `WARN` to `DEBUG` (normal when vehicles are parked or using non-OBD trackers).
+- **Backend (`fuel-fraud.service.ts`):** Changed recorded fuel theft domain alerts from `ERROR` to `LOG` so routine fraud detections are audited without triggering false Dozzle Cloud backend-error alerts.
+
+---
+
 ## [v1.14.6] — 2026-11-29 *(Production & Staging)*
 ### Vendor Portal Browser Tab Title
 - **Client / Vendor Portal (`index.html`, `VendorPortalPage.tsx`):** Automatically set the browser tab title to **ESN Vendor Portal** on `vendor.energysmartng.com`, `staging-vendor.energysmartng.com`, and `/vendor*` routes before first paint.

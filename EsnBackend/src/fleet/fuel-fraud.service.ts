@@ -1448,7 +1448,7 @@ export class FuelFraudService implements OnModuleInit {
                 },
             });
             alarm = await this.alarmRepository.save(alarmEntity);
-            this.logger.error(`🚨 FUEL THEFT ALARM RECORDED in telemetry_alarms for ${vehicle.plateNumber}: ${description}`);
+            this.logger.log(`🚨 FUEL THEFT ALARM RECORDED in telemetry_alarms for ${vehicle.plateNumber}: ${description}`);
         }
 
         const existingIncident = await this.incidentRepository.findOne({
