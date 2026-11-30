@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.15.3] — 2026-11-30 *(Staging)*
+### Fraud Center: Receipt Photo Upload for Webhook Reconciliation
+- **Backend (`fraud.controller.ts`):** Added `POST /api/v1/client/fraud/receipts/upload` supporting JPG, PNG, WebP, and PDF receipt uploads up to 5 MB stored under `/uploads/fraud-receipts/`.
+- **Client Portal (`FraudGovernancePanels.tsx`, `fraudApi.ts`):** Added receipt photo/PDF picker with thumbnail preview inside **Receipt Forgery & Webhook Reconciliation** and a clickable **View Receipt Photo** link on every reconciled receipt record.
+
+---
+
 ## [v1.15.0] — 2026-11-30 *(Staging)*
 ### Fraud Center Simplification & Sensorless-Vehicle Guard
 - **Client Portal (`fraudPlaybook.ts`, `FraudCenterPage.tsx`):** Merged Side-Pumping & Drum/Jerrycan Filling into **Fuel vs. Spend Mismatch**, removed verbose **Detection Red Flags** and **Prevention Controls** text blocks across all 16 fraud scenarios, and replaced them with concise plain-English summaries and 1-line detection notes.

@@ -274,6 +274,15 @@ export const listReceiptReconciliations = async (): Promise<ReceiptReconciliatio
   return data;
 };
 
+export const uploadFraudReceiptPhoto = async (file: File): Promise<{ receiptUrl: string; filename: string }> => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const { data } = await api.post<{ receiptUrl: string; filename: string }>('/client/fraud/receipts/upload', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return data;
+};
+
 export const submitReceiptReconciliation = async (payload: {
   transactionId?: string;
   vehiclePlate?: string;
@@ -282,6 +291,7 @@ export const submitReceiptReconciliation = async (payload: {
   receiptAmount: number;
   webhookAmount?: number;
   receiptDate?: string;
+  receiptUrl?: string;
 }) => {
   const { data } = await api.post('/client/fraud/receipts', payload);
   return data;

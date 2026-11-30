@@ -6,6 +6,7 @@ import {
   removeStationWatchlist,
   listReceiptReconciliations,
   submitReceiptReconciliation,
+  uploadFraudReceiptPhoto,
   listApprovals,
   createApprovalRequest,
   reviewApprovalRequest,
@@ -37,7 +38,16 @@ export const StationsReceiptsPanel: React.FC<{
   const [webhookAmount, setWebhookAmount] = useState('');
   const [vehiclePlate, setVehiclePlate] = useState('');
   const [merchantName, setMerchantName] = useState('');
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const apiOrigin = ((import.meta.env['VITE_API_BASE_URL'] as string | undefined) || '').replace(/\/api\/v1\/?$/, '');
+  const resolveReceiptHref = (url?: string | null) => {
+    if (!url) return '';
+    if (/^https?:\/\//i.test(url)) return url;
+    return `${apiOrigin}${url.startsWith('/') ? '' : '/'}${url}`;
+  };
 
   const loadAll = async () => {
     setLoading(true);
@@ -88,23 +98,50 @@ export const StationsReceiptsPanel: React.FC<{
     }
   };
 
+  const handleReceiptFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0] || null;
+    if (!file) {
+      setReceiptFile(null);
+      setReceiptPreview(null);
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      onNotify('error', 'Receipt file must be 5 MB or smaller.');
+      return;
+    }
+    setReceiptFile(file);
+    if (file.type.startsWith('image/')) {
+      setReceiptPreview(URL.createObjectURL(file));
+    } else {
+      setReceiptPreview(null);
+    }
+  };
+
   const handleSubmitReceipt = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!receiptNumber.trim() || !receiptAmount) return;
     setSubmitting(true);
     try {
+      let uploadedReceiptUrl: string | undefined;
+      if (receiptFile) {
+        const up = await uploadFraudReceiptPhoto(receiptFile);
+        uploadedReceiptUrl = up.receiptUrl;
+      }
       const res = await submitReceiptReconciliation({
         receiptNumber: receiptNumber.trim(),
         receiptAmount: Number(receiptAmount),
         ...(webhookAmount ? { webhookAmount: Number(webhookAmount) } : {}),
         ...(vehiclePlate.trim() ? { vehiclePlate: vehiclePlate.trim() } : {}),
         ...(merchantName.trim() ? { merchantName: merchantName.trim() } : {}),
+        ...(uploadedReceiptUrl ? { receiptUrl: uploadedReceiptUrl } : {}),
       });
       setReceiptNumber('');
       setReceiptAmount('');
       setWebhookAmount('');
       setVehiclePlate('');
       setMerchantName('');
+      setReceiptFile(null);
+      setReceiptPreview(null);
       await loadAll();
       const st = res?.reconciliation?.status || 'SUBMITTED';
       if (st === 'DUPLICATE' || st === 'MISMATCH') {
@@ -290,6 +327,44 @@ export const StationsReceiptsPanel: React.FC<{
                 className="px-3 py-2 border border-gray-200 rounded-lg text-xs"
               />
             </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border border-dashed border-gray-300 rounded-lg bg-gray-50/60">
+              <label className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer min-w-0">
+                <svg className="w-4 h-4 text-orange-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <span className="truncate font-medium">
+                  {receiptFile ? receiptFile.name : 'Upload receipt photo or PDF (optional, max 5 MB)'}
+                </span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  onChange={handleReceiptFileChange}
+                  className="hidden"
+                />
+              </label>
+              <div className="flex items-center gap-2 shrink-0">
+                {receiptPreview && (
+                  <img
+                    src={receiptPreview}
+                    alt="Receipt preview"
+                    className="w-8 h-8 rounded object-cover border border-gray-200"
+                  />
+                )}
+                {receiptFile && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReceiptFile(null);
+                      setReceiptPreview(null);
+                    }}
+                    className="text-[11px] font-semibold text-red-600 hover:underline"
+                  >
+                    Remove
+                  </button>
+                )}
+              </div>
+            </div>
+
             <div className="flex gap-2">
               <input
                 type="text"
@@ -301,9 +376,9 @@ export const StationsReceiptsPanel: React.FC<{
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold shrink-0"
+                className="px-4 py-2 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-semibold shrink-0 disabled:opacity-60"
               >
-                Reconcile Receipt
+                {submitting ? 'Submitting...' : 'Reconcile Receipt'}
               </button>
             </div>
           </form>
@@ -316,10 +391,20 @@ export const StationsReceiptsPanel: React.FC<{
                 <div key={r.id} className="py-2.5 flex items-start justify-between gap-2 text-xs">
                   <div className="min-w-0">
                     <div className="font-semibold text-gray-900">
-                      #{r.receiptNumber} · ₦{Number(r.receiptAmount).toLocaleString()}
+                      {r.receiptNumber} · ₦{Number(r.receiptAmount).toLocaleString()}
                       {r.vehiclePlate && <span className="text-gray-500 font-normal"> · {r.vehiclePlate}</span>}
                     </div>
                     <div className="text-gray-500">{r.discrepancyNotes}</div>
+                    {r.receiptUrl && (
+                      <a
+                        href={resolveReceiptHref(r.receiptUrl)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-block mt-1 text-[11px] font-semibold text-orange-600 hover:underline"
+                      >
+                        View Receipt Photo
+                      </a>
+                    )}
                   </div>
                   <span
                     className={`text-[11px] font-semibold shrink-0 ${

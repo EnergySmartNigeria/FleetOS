@@ -9,7 +9,14 @@ import {
     Query,
     Body,
     UseGuards,
+    UseInterceptors,
+    UploadedFile,
+    BadRequestException,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import * as fs from 'fs';
+import * as path from 'path';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -139,6 +146,44 @@ export class FraudController {
     @ApiOperation({ summary: 'List submitted fuel receipt reconciliations' })
     listReceipts(@CurrentUser() user: any) {
         return this.governanceService.listReceiptReconciliations(user.companyId);
+    }
+
+    @Post('receipts/upload')
+    @ApiOperation({ summary: 'Upload a fuel receipt photo or PDF (max 5 MB)' })
+    @UseInterceptors(
+        FileInterceptor('file', {
+            storage: diskStorage({
+                destination: (_req, _file, cb) => {
+                    const dir = path.join(process.cwd(), 'uploads', 'fraud-receipts');
+                    if (!fs.existsSync(dir)) {
+                        fs.mkdirSync(dir, { recursive: true });
+                    }
+                    cb(null, dir);
+                },
+                filename: (_req, file, cb) => {
+                    const ext = path.extname(file.originalname || '').toLowerCase() || '.jpg';
+                    const safeExt = ['.jpg', '.jpeg', '.png', '.webp', '.pdf'].includes(ext) ? ext : '.jpg';
+                    cb(null, `rcp-${Date.now()}-${Math.round(Math.random() * 1e6)}${safeExt}`);
+                },
+            }),
+            limits: { fileSize: 5 * 1024 * 1024 },
+            fileFilter: (_req, file, cb) => {
+                const ok = /^image\/(jpeg|jpg|png|webp)$|^application\/pdf$/i.test(file.mimetype || '');
+                if (!ok) {
+                    return cb(new BadRequestException('Only JPG, PNG, WebP images or PDF files up to 5 MB are allowed.'), false);
+                }
+                cb(null, true);
+            },
+        }),
+    )
+    uploadReceiptPhoto(@UploadedFile() file: any) {
+        if (!file) {
+            throw new BadRequestException('Please attach a receipt photo or PDF file.');
+        }
+        return {
+            receiptUrl: `/uploads/fraud-receipts/${file.filename}`,
+            filename: file.filename,
+        };
     }
 
     @Post('receipts')
