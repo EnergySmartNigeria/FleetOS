@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.16.0] — 2026-11-30 *(Staging)*
+### Trip Management: Full Trip Logs Audit Ledger
+- **Client Portal (`TripManagementPage.tsx`):** Upgraded **Completed Trips** into a full **Trip Logs** ledger displaying all trip statuses (`Completed`, `In Progress`, `Scheduled`, `Cancelled`), adding a **Status filter**, **Date Range picker** (`Today`, `Last 7 Days`, `Last 30 Days`, `Custom Range`), compact **Table / Cards** view switcher (with Date/Time, Vehicle & Driver, Route, Distance/Odometer, Fuel/Cost, Max Speed/Idling, and 1-click **Playback**), and **Export CSV**.
+
+---
+
 ## [v1.15.3] — 2026-11-30 *(Staging)*
 ### Fraud Center: Receipt Photo Upload for Webhook Reconciliation
 - **Backend (`fraud.controller.ts`):** Added `POST /api/v1/client/fraud/receipts/upload` supporting JPG, PNG, WebP, and PDF receipt uploads up to 5 MB stored under `/uploads/fraud-receipts/`.

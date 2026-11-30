@@ -26,10 +26,15 @@ const TripManagementPage: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<'active-trips' | 'completed-trips' | 'trip-scheduling' | 'trip-playbacks' | 'fuel-planning' | 'driver-performance'>('active-trips');
 
-  // Completed Trips Tab Filters
+  // Trip Logs Tab Filters
   const [completedSearch, setCompletedSearch] = useState('');
   const [completedVehicleFilter, setCompletedVehicleFilter] = useState<string>('All');
   const [completedDriverFilter, setCompletedDriverFilter] = useState<string>('All');
+  const [completedStatusFilter, setCompletedStatusFilter] = useState<string>('All');
+  const [completedDateRange, setCompletedDateRange] = useState<'all' | 'today' | '7d' | '30d' | 'custom'>('all');
+  const [completedStartDate, setCompletedStartDate] = useState<string>('');
+  const [completedEndDate, setCompletedEndDate] = useState<string>('');
+  const [tripLogsViewMode, setTripLogsViewMode] = useState<'table' | 'cards'>('table');
   const [completedSortBy, setCompletedSortBy] = useState<'newest' | 'distance' | 'fuel' | 'duration'>('newest');
 
   // Playback Modal State for Active Tracking
@@ -140,29 +145,46 @@ const TripManagementPage: React.FC = () => {
     return isNaN(diff) || diff < 0 ? 0 : diff;
   };
 
-  const allCompletedTrips = React.useMemo(
-    () => trips.filter(t => t.status === 'completed'),
-    [trips]
-  );
-
   const completedFilterDrivers = React.useMemo(() => {
     const set = new Set<string>();
-    allCompletedTrips.forEach(t => {
+    trips.forEach(t => {
       const name = getTripDisplayDriver(t);
       if (name) set.add(name);
     });
     return Array.from(set).sort();
-  }, [allCompletedTrips, fleetSummary]);
+  }, [trips, fleetSummary]);
 
   const filteredCompletedTrips = React.useMemo(() => {
     const q = completedSearch.trim().toLowerCase();
-    return [...allCompletedTrips]
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const sevenDaysAgo = now.getTime() - 7 * 24 * 60 * 60 * 1000;
+    const thirtyDaysAgo = now.getTime() - 30 * 24 * 60 * 60 * 1000;
+    const customStartMs = completedStartDate ? new Date(`${completedStartDate}T00:00:00`).getTime() : null;
+    const customEndMs = completedEndDate ? new Date(`${completedEndDate}T23:59:59`).getTime() : null;
+
+    return [...trips]
       .filter(t => {
+        if (completedStatusFilter !== 'All' && t.status !== completedStatusFilter) {
+          return false;
+        }
         if (completedVehicleFilter !== 'All' && t.vehicleId !== completedVehicleFilter && getTripDisplayPlate(t) !== completedVehicleFilter) {
           return false;
         }
         if (completedDriverFilter !== 'All' && getTripDisplayDriver(t) !== completedDriverFilter) {
           return false;
+        }
+        if (completedDateRange !== 'all') {
+          const rawDate = t.startTime || t.endTime || t.scheduledStartTime || t.createdAt;
+          const ts = rawDate ? new Date(rawDate).getTime() : 0;
+          if (!ts || Number.isNaN(ts)) return false;
+          if (completedDateRange === 'today' && ts < startOfToday) return false;
+          if (completedDateRange === '7d' && ts < sevenDaysAgo) return false;
+          if (completedDateRange === '30d' && ts < thirtyDaysAgo) return false;
+          if (completedDateRange === 'custom') {
+            if (customStartMs != null && ts < customStartMs) return false;
+            if (customEndMs != null && ts > customEndMs) return false;
+          }
         }
         if (q) {
           const hay = [
@@ -172,6 +194,7 @@ const TripManagementPage: React.FC = () => {
             getTripDisplayDriver(t),
             t.startLocation || '',
             t.endLocation || '',
+            t.status || '',
             t.id || '',
           ].join(' ').toLowerCase();
           if (!hay.includes(q)) return false;
@@ -186,7 +209,18 @@ const TripManagementPage: React.FC = () => {
         const dateB = b.endTime ? new Date(b.endTime).getTime() : (b.startTime ? new Date(b.startTime).getTime() : 0);
         return dateB - dateA;
       });
-  }, [allCompletedTrips, completedSearch, completedVehicleFilter, completedDriverFilter, completedSortBy, fleetSummary]);
+  }, [
+    trips,
+    completedSearch,
+    completedVehicleFilter,
+    completedDriverFilter,
+    completedStatusFilter,
+    completedDateRange,
+    completedStartDate,
+    completedEndDate,
+    completedSortBy,
+    fleetSummary,
+  ]);
 
   const completedTripsMetrics = React.useMemo(() => {
     const count = filteredCompletedTrips.length;
@@ -251,7 +285,7 @@ const TripManagementPage: React.FC = () => {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `completed-trips-${format(new Date(), 'yyyy-MM-dd')}.csv`;
+    link.download = `fleetos-trip-logs-${format(new Date(), 'yyyy-MM-dd')}.csv`;
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -669,9 +703,9 @@ const TripManagementPage: React.FC = () => {
                       : 'border-transparent text-gray-600 hover:text-gray-900'
                       }`}
                   >
-                    <span>Completed Trips</span>
+                    <span>Trip Logs</span>
                     <span className={`px-2 py-0.5 text-[11px] font-bold rounded-full ${activeTab === 'completed-trips' ? 'bg-orange-100 text-orange-700' : 'bg-gray-100 text-gray-600'}`}>
-                      {allCompletedTrips.length}
+                      {trips.length}
                     </span>
                   </button>
                   <button
@@ -985,13 +1019,13 @@ const TripManagementPage: React.FC = () => {
                 </div>
               )}
 
-              {/* Completed Trips Tab */}
+              {/* Trip Logs Tab */}
               {activeTab === 'completed-trips' && (
                 <div className="p-6 space-y-6">
                   {/* Top Summary Strip */}
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                     <div className="p-4 bg-gray-50 rounded-xl border border-gray-100">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Completed Trips</p>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">Logged Trips</p>
                       <p className="text-2xl font-black text-gray-900 mt-1">{completedTripsMetrics.count.toLocaleString()}</p>
                       <p className="text-xs text-gray-500 mt-0.5">Avg duration: {formatDurationMins(completedTripsMetrics.avgDurationMins)}</p>
                     </div>
@@ -1098,6 +1132,45 @@ const TripManagementPage: React.FC = () => {
                       ))}
                     </select>
                     <select
+                      value={completedStatusFilter}
+                      onChange={(e) => setCompletedStatusFilter(e.target.value)}
+                      className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    >
+                      <option value="All">All Statuses</option>
+                      <option value="completed">Completed</option>
+                      <option value="in-progress">In Progress</option>
+                      <option value="scheduled">Scheduled</option>
+                      <option value="paused">Paused</option>
+                      <option value="cancelled">Cancelled</option>
+                    </select>
+                    <select
+                      value={completedDateRange}
+                      onChange={(e) => setCompletedDateRange(e.target.value as 'all' | 'today' | '7d' | '30d' | 'custom')}
+                      className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    >
+                      <option value="all">All Dates</option>
+                      <option value="today">Today</option>
+                      <option value="7d">Last 7 Days</option>
+                      <option value="30d">Last 30 Days</option>
+                      <option value="custom">Custom Range</option>
+                    </select>
+                    {completedDateRange === 'custom' && (
+                      <>
+                        <input
+                          type="date"
+                          value={completedStartDate}
+                          onChange={(e) => setCompletedStartDate(e.target.value)}
+                          className="px-2.5 py-2 bg-white border border-gray-200 rounded-lg text-xs text-gray-700"
+                        />
+                        <input
+                          type="date"
+                          value={completedEndDate}
+                          onChange={(e) => setCompletedEndDate(e.target.value)}
+                          className="px-2.5 py-2 bg-white border border-gray-200 rounded-lg text-xs text-gray-700"
+                        />
+                      </>
+                    )}
+                    <select
                       value={completedSortBy}
                       onChange={(e) => setCompletedSortBy(e.target.value as 'newest' | 'distance' | 'fuel' | 'duration')}
                       className="px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-orange-500"
@@ -1107,6 +1180,26 @@ const TripManagementPage: React.FC = () => {
                       <option value="fuel">Sort: Highest Fuel Used</option>
                       <option value="duration">Sort: Longest Duration</option>
                     </select>
+                    <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setTripLogsViewMode('table')}
+                        className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                          tripLogsViewMode === 'table' ? 'bg-orange-500 text-white' : 'text-gray-600 hover:text-gray-900'
+                        }`}
+                      >
+                        Table
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTripLogsViewMode('cards')}
+                        className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                          tripLogsViewMode === 'cards' ? 'bg-orange-500 text-white' : 'text-gray-600 hover:text-gray-900'
+                        }`}
+                      >
+                        Cards
+                      </button>
+                    </div>
                     <button
                       onClick={handleExportCompletedCsv}
                       disabled={filteredCompletedTrips.length === 0}
@@ -1119,22 +1212,158 @@ const TripManagementPage: React.FC = () => {
                     </button>
                   </div>
 
-                  {/* Completed Trips List */}
+                  {/* Trip Logs List (Table or Cards) */}
                   {filteredCompletedTrips.length === 0 ? (
                     <div className="p-12 text-center bg-gray-50 rounded-xl border border-dashed border-gray-300">
-                      <p className="text-gray-500 font-medium">No completed trips match your current filters.</p>
-                      {(completedSearch || completedVehicleFilter !== 'All' || completedDriverFilter !== 'All') && (
+                      <p className="text-gray-500 font-medium">No trip logs match your current filters.</p>
+                      {(completedSearch || completedVehicleFilter !== 'All' || completedDriverFilter !== 'All' || completedStatusFilter !== 'All' || completedDateRange !== 'all') && (
                         <button
                           onClick={() => {
                             setCompletedSearch('');
                             setCompletedVehicleFilter('All');
                             setCompletedDriverFilter('All');
+                            setCompletedStatusFilter('All');
+                            setCompletedDateRange('all');
+                            setCompletedStartDate('');
+                            setCompletedEndDate('');
                           }}
                           className="mt-3 text-xs font-bold text-orange-600 hover:underline"
                         >
                           Clear Filters
                         </button>
                       )}
+                    </div>
+                  ) : tripLogsViewMode === 'table' ? (
+                    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden shadow-sm">
+                      <div className="overflow-x-auto">
+                        <table className="min-w-full divide-y divide-gray-200 text-xs">
+                          <thead className="bg-gray-50 text-gray-500 uppercase text-[11px]">
+                            <tr>
+                              <th className="px-4 py-3 text-left font-semibold">Date &amp; Time</th>
+                              <th className="px-4 py-3 text-left font-semibold">Vehicle &amp; Driver</th>
+                              <th className="px-4 py-3 text-left font-semibold">Route</th>
+                              <th className="px-4 py-3 text-left font-semibold">Status</th>
+                              <th className="px-4 py-3 text-right font-semibold">Distance / Odo</th>
+                              <th className="px-4 py-3 text-right font-semibold">Fuel / Est. Cost</th>
+                              <th className="px-4 py-3 text-right font-semibold">Max Speed / Idle</th>
+                              <th className="px-4 py-3 text-right font-semibold">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100">
+                            {filteredCompletedTrips.map((trip) => {
+                              const displayName = getTripDisplayName(trip);
+                              const displayPlate = getTripDisplayPlate(trip);
+                              const displayDriver = getTripDisplayDriver(trip);
+                              const durationMins = getTripDurationMins(trip);
+                              const dist = Number(trip.distance) || 0;
+                              const fuel = Number(trip.fuelConsumption) || 0;
+                              const estCost = Number(trip.estimatedCost) > 0
+                                ? Math.round(Number(trip.estimatedCost))
+                                : Math.round(fuel * 1350);
+                              const startOdo = Number(trip.startMileage) || 0;
+                              const endOdo = Number(trip.endMileage) || 0;
+                              const maxSpd = Number(trip.maxSpeed) || 0;
+                              const idleMins = Number(trip.idlingDuration) || 0;
+                              const stopsCount = Array.isArray((trip as any).stops) ? (trip as any).stops.length : 0;
+                              const statusColor =
+                                trip.status === 'completed'
+                                  ? 'text-emerald-700'
+                                  : trip.status === 'in-progress'
+                                    ? 'text-blue-700'
+                                    : trip.status === 'cancelled'
+                                      ? 'text-red-700'
+                                      : 'text-amber-700';
+
+                              return (
+                                <tr key={trip.id} className="hover:bg-gray-50/70 transition-colors">
+                                  <td className="px-4 py-3 whitespace-nowrap">
+                                    <div className="font-semibold text-gray-900">
+                                      {trip.startTime
+                                        ? format(new Date(trip.startTime), 'MMM d, yyyy · h:mm a')
+                                        : trip.scheduledStartTime
+                                          ? format(new Date(trip.scheduledStartTime), 'MMM d, yyyy · h:mm a')
+                                          : '—'}
+                                    </div>
+                                    <div className="text-[11px] text-gray-500">
+                                      {trip.endTime ? `Arrived ${format(new Date(trip.endTime), 'h:mm a')}` : 'Ongoing / Scheduled'}
+                                      {durationMins > 0 ? ` · ${formatDurationMins(durationMins)}` : ''}
+                                    </div>
+                                  </td>
+                                  <td className="px-4 py-3 whitespace-nowrap">
+                                    <div className="font-bold text-gray-900">{displayPlate}</div>
+                                    <div className="text-[11px] text-gray-500">{displayDriver}</div>
+                                  </td>
+                                  <td className="px-4 py-3 max-w-[260px]">
+                                    <div className="font-semibold text-gray-900 truncate" title={displayName}>
+                                      {displayName}
+                                    </div>
+                                    <div className="text-[11px] text-gray-500 truncate" title={`${trip.startLocation || '—'} → ${trip.endLocation || '—'}`}>
+                                      {(trip.startLocation || '—').split(',')[0]} → {(trip.endLocation || '—').split(',')[0]}
+                                      {stopsCount > 0 ? ` · ${stopsCount} stop${stopsCount > 1 ? 's' : ''}` : ''}
+                                    </div>
+                                  </td>
+                                  <td className="px-4 py-3 whitespace-nowrap">
+                                    <span className={`font-semibold uppercase text-[11px] ${statusColor}`}>
+                                      {String(trip.status || '').replace(/[-_]/g, ' ')}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                                    <div className="font-bold text-gray-900">{dist > 0 ? `${dist.toFixed(1)} km` : '—'}</div>
+                                    {startOdo > 0 && endOdo > 0 && (
+                                      <div className="text-[10px] text-gray-400">
+                                        {Math.round(startOdo).toLocaleString()} → {Math.round(endOdo).toLocaleString()}
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                                    <div className="font-bold text-gray-900">{fuel > 0 ? `${fuel.toFixed(1)} L` : '—'}</div>
+                                    {estCost > 0 && (
+                                      <div className="text-[11px] text-orange-600 font-semibold">₦{estCost.toLocaleString()}</div>
+                                    )}
+                                  </td>
+                                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                                    <div className={`font-semibold ${maxSpd >= 100 ? 'text-red-700' : 'text-gray-800'}`}>
+                                      {maxSpd > 0 ? `${Math.round(maxSpd)} km/h` : '—'}
+                                    </div>
+                                    <div className="text-[11px] text-gray-500">
+                                      Idle: {idleMins > 0 ? formatDurationMins(idleMins) : '0m'}
+                                    </div>
+                                  </td>
+                                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                                    <div className="inline-flex items-center gap-1.5">
+                                      <button
+                                        onClick={() => {
+                                          setSelectedTripForPlayback(trip);
+                                          setActiveTab('trip-playbacks');
+                                          if (trip.vehicleId) {
+                                            dispatch(fetchVehiclePlayback({
+                                              id: trip.vehicleId,
+                                              ...(trip.startTime && { startTime: trip.startTime }),
+                                              ...(trip.endTime && { endTime: trip.endTime }),
+                                            }));
+                                          }
+                                        }}
+                                        className="px-2.5 py-1.5 bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-[11px] font-bold rounded-lg transition-colors"
+                                      >
+                                        Playback
+                                      </button>
+                                      <button
+                                        onClick={(e) => handleDeleteTrip(trip.id, displayName, e)}
+                                        title="Delete Trip"
+                                        className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 border border-gray-200 rounded-lg transition-colors"
+                                      >
+                                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                        </svg>
+                                      </button>
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
                     </div>
                   ) : (
                     <div className="space-y-4">
