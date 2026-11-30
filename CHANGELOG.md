@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.17.2] — 2026-11-30 *(Production & Staging)*
+### Remove Engine & System Telemetry UI Everywhere
+- **Client Portal (`VehicleDetailsPage.tsx`, `VehicleDashboardModal.tsx`, `OdometerPage.tsx`):** Removed the **Engine & System Telemetry** card (Battery, RPM, Coolant, Airflow, Ignition, Runtime) from Vehicle Details, removed the OBD engine diagnostic tiles (Current RPM, Engine Temp, Battery, Intake Temp, Mass Air Flow, Throttle Position) from the Vehicle Maintenance Dashboard modal (retaining Fuel Level, Fuel Consumption, Odometer, and Device Service Life), and cleaned up commented-out RPM/Coolant markup from Odometer Tracking.
+
+---
+
 ## [v1.17.0] — 2026-11-30 *(Production & Staging)*
 ### Production Promotion: Fraud Center (Simplified + Receipt Photo Upload) & Trip Logs
 - **Fraud Center Un-Gated on Production (`DashboardLayout.tsx`, `App.tsx`, `Sidebar.tsx`, `Dashboard.tsx`):** Re-enabled **Fraud Center** (`/fraud-center`) and Admin **Fraud & KYB Center** on Production with the streamlined 4-tab layout, concise 16-scenario summaries, pill-free typography, receipt photo/PDF upload (`POST /api/v1/client/fraud/receipts/upload`), and sensorless-vehicle + Nigeria geocoding guards.

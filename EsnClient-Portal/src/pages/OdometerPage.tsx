@@ -448,14 +448,6 @@ const OdometerPage: React.FC = () => {
                   {selectedEfficiency ? `${(selectedEfficiency.totalDistance30Days ?? 0).toLocaleString()} km` : (isPerformanceLoading ? '...' : performance ? `${(performance.totalDistance ?? 0).toLocaleString()} km` : '---')}
                 </p>
               </div>
-              {/* <div>
-                <p className='text-xs text-gray-500 mb-1'>Current RPM</p>
-                <p className='text-sm font-medium text-gray-900'>{vehicles.find((v: any) => v.id === selectedVehicleId)?.currentRPM ?? '---'} RPM</p>
-              </div>
-              <div>
-                <p className='text-xs text-gray-500 mb-1'>Coolant Temp</p>
-                <p className='text-sm font-medium text-gray-900'>{vehicles.find((v: any) => v.id === selectedVehicleId)?.coolantTemp ?? '---'} °C</p>
-              </div> */}
               <div>
                 <p className='text-xs text-gray-500 mb-1'>Tracker Model</p>
                 <p className='text-sm font-medium text-gray-900'>{vehicles.find((v: any) => v.id === selectedVehicleId)?.trackerModel ?? '---'}</p>
