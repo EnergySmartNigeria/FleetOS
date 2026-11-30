@@ -596,9 +596,10 @@ export class FuelFraudService implements OnModuleInit {
                 actualLitersAdded = Number(((Math.max(0, fuelDiff) / 100) * tankCap).toFixed(1));
             }
             const elapsedMinutes = (now.getTime() - txTimestamp.getTime()) / (60 * 1000);
+            const hasActiveFuelSensor = initialFuelLevel > 0 || maxFuelLevelSinceTx > 0;
 
-            if (fuelDiff <= 0 && elapsedMinutes >= 3 && amount >= 3000) {
-                const reason = `Cash-Back / Zero-Fuel Theft: Card was debited ₦${amount.toLocaleString()} (~${expectedLiters ?? '?'}L) but fuel level did NOT increase (${initialFuelLevel.toFixed(1)}% → ${maxFuelLevelSinceTx.toFixed(1)}%).`;
+            if (hasActiveFuelSensor && fuelDiff <= 0 && elapsedMinutes >= 10 && amount >= 3000) {
+                const reason = `Fuel vs. Spend Mismatch: ₦${amount.toLocaleString()} (~${expectedLiters ?? '?'}L) debited but tank fuel level did not increase (${initialFuelLevel.toFixed(1)}% → ${maxFuelLevelSinceTx.toFixed(1)}%).`;
                 isLegitimate = false;
                 if (!primaryReason) primaryReason = reason;
 

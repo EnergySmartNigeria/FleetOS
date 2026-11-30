@@ -242,7 +242,11 @@ const FraudCenterPage: React.FC = () => {
   }, [playbookCategory]);
 
   const playbookByType = useMemo(() => {
-    const map = new Map(FRAUD_PLAYBOOK_CASES.map((c) => [c.fraudType, c]));
+    const map = new Map<string, (typeof FRAUD_PLAYBOOK_CASES)[number]>();
+    FRAUD_PLAYBOOK_CASES.forEach((c) => {
+      map.set(c.fraudType, c);
+      (c.aliases || []).forEach((alias) => map.set(alias, c));
+    });
     return map;
   }, []);
 
@@ -258,7 +262,7 @@ const FraudCenterPage: React.FC = () => {
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Fraud & Risk Center</h1>
             <p className="text-sm text-gray-500 mt-0.5">
-              Automated fuel card anomaly engine, 17-scenario fraud playbook, and fuel log audit checklist
+              Automated fuel card anomaly engine, fraud scenarios, and fuel log audit checklist
             </p>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
@@ -349,7 +353,7 @@ const FraudCenterPage: React.FC = () => {
             { id: 'audit', label: `Audit Checklist (${auditLogs?.rows?.length ?? 0})` },
             { id: 'stations', label: 'Stations & Receipts' },
             { id: 'approvals', label: 'Approvals & 2FA' },
-            { id: 'playbook', label: '17-Case Playbook' },
+            { id: 'playbook', label: 'Fraud Scenarios' },
             { id: 'rules', label: 'Detection Rules' },
           ].map((tab) => (
             <button
@@ -537,13 +541,14 @@ const FraudCenterPage: React.FC = () => {
                               )}
                             </div>
                             {playbookMatch && (
-                              <div className="bg-orange-50/50 rounded-lg p-3 border border-orange-200 space-y-1.5">
+                              <div className="bg-orange-50/50 rounded-lg p-3 border border-orange-200 space-y-1">
                                 <div className="font-semibold text-orange-900">
-                                  Recommended Action — {playbookMatch.name}
+                                  {playbookMatch.name}
                                 </div>
-                                <p className="text-gray-700"><strong>Audit Check:</strong> {playbookMatch.auditChecklist.actionIfFlagged}</p>
-                                <p className="text-gray-700"><strong>Card Rule:</strong> {playbookMatch.prevention.cardRules}</p>
-                                <p className="text-gray-700"><strong>Telematics:</strong> {playbookMatch.prevention.telematicsChecks}</p>
+                                <p className="text-gray-700">{playbookMatch.summary}</p>
+                                <p className="text-gray-800">
+                                  <strong>Next Step:</strong> {playbookMatch.auditChecklist.actionIfFlagged}
+                                </p>
                               </div>
                             )}
                           </div>
@@ -771,13 +776,13 @@ const FraudCenterPage: React.FC = () => {
           <ApprovalsSecurityPanel onNotify={(type, text) => setBanner({ type, text })} />
         )}
 
-        {/* ── TAB 3: 17-CASE FRAUD PLAYBOOK ─────────────────────────────────── */}
+        {/* ── TAB 3: CONCISE FRAUD SCENARIOS ────────────────────────────────── */}
         {activeTab === 'playbook' && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
               {[
-                { id: 'ALL', label: 'All 17 Scenarios' },
-                { id: 'INTERNAL_DRIVER', label: 'Internal & Driver (8)' },
+                { id: 'ALL', label: 'All Scenarios (16)' },
+                { id: 'INTERNAL_DRIVER', label: 'Internal & Driver (7)' },
                 { id: 'COLLUSION_STATION', label: 'Collusion & Station (4)' },
                 { id: 'EXTERNAL_CYBER', label: 'External & Cyber (5)' },
               ].map((cat) => (
@@ -797,46 +802,37 @@ const FraudCenterPage: React.FC = () => {
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               {filteredPlaybook.map((item) => (
-                <div key={item.id} className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <span className="text-[11px] font-semibold uppercase tracking-wide text-orange-600">
-                        #{item.id} · {item.categoryLabel}
-                      </span>
-                      <h3 className="text-base font-bold text-gray-900 mt-0.5">{item.name}</h3>
-                    </div>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
-                        item.automatedInFleetOS === 'ACTIVE'
-                          ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                <div key={item.id} className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm flex flex-col justify-between gap-3">
+                  <div className="space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-[11px] font-semibold uppercase tracking-wide text-orange-600">
+                          #{item.id} · {item.categoryLabel}
+                        </span>
+                        <h3 className="text-base font-bold text-gray-900 mt-0.5">{item.name}</h3>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                          item.automatedInFleetOS === 'ACTIVE'
+                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                            : item.automatedInFleetOS === 'PARTIAL'
+                              ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                              : 'bg-slate-100 text-slate-700 border border-slate-200'
+                        }`}
+                      >
+                        {item.automatedInFleetOS === 'ACTIVE'
+                          ? 'Auto-Detected'
                           : item.automatedInFleetOS === 'PARTIAL'
-                            ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                            : 'bg-slate-100 text-slate-700 border border-slate-200'
-                      }`}
-                    >
-                      {item.automatedInFleetOS === 'ACTIVE'
-                        ? 'Auto-Detected'
-                        : item.automatedInFleetOS === 'PARTIAL'
-                          ? 'Assisted Check'
-                          : 'Process Control'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-gray-600">{item.summary}</p>
-
-                  <div className="bg-red-50/60 border border-red-100 rounded-lg p-3">
-                    <div className="text-xs font-semibold text-red-900 mb-1">Detection Red Flags</div>
-                    <ul className="list-disc list-inside space-y-1 text-xs text-red-900/90">
-                      {item.redFlags.map((rf, i) => (
-                        <li key={i}>{rf}</li>
-                      ))}
-                    </ul>
+                            ? 'Assisted Check'
+                            : 'Process Control'}
+                      </span>
+                    </div>
+                    <p className="text-sm text-gray-600 leading-relaxed">{item.summary}</p>
                   </div>
 
-                  <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 space-y-1.5 text-xs">
-                    <div className="font-semibold text-gray-900">Prevention Controls</div>
-                    <div><strong className="text-gray-700">Card Rules:</strong> <span className="text-gray-600">{item.prevention.cardRules}</span></div>
-                    <div><strong className="text-gray-700">PIN Policy:</strong> <span className="text-gray-600">{item.prevention.pinPolicy}</span></div>
-                    <div><strong className="text-gray-700">Telematics:</strong> <span className="text-gray-600">{item.prevention.telematicsChecks}</span></div>
+                  <div className="pt-2.5 border-t border-gray-100 text-xs text-gray-600">
+                    <span className="font-semibold text-gray-800">How FleetOS catches it:</span>{' '}
+                    {item.howFleetOsCatchesIt}
                   </div>
                 </div>
               ))}

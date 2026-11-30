@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.15.0] — 2026-11-30 *(Staging)*
+### Fraud Center Simplification & Sensorless-Vehicle Guard
+- **Client Portal (`fraudPlaybook.ts`, `FraudCenterPage.tsx`):** Merged Side-Pumping & Drum/Jerrycan Filling into **Fuel vs. Spend Mismatch**, removed verbose **Detection Red Flags** and **Prevention Controls** text blocks across all 16 fraud scenarios, and replaced them with concise plain-English summaries and 1-line detection notes.
+- **Backend (`fuel-fraud.service.ts`):** Added a fuel-sensor presence guard (`hasActiveFuelSensor`) so vehicles without tank sensors don't trigger false Zero Fuel Gain alerts, and extended the Jimi telemetry sync grace window from 3 to 10 minutes.
+
+---
+
 ## [v1.14.7] — 2026-11-30 *(Production & Staging)*
 ### Dozzle Cloud Log-Level Noise Cleanup
 - **Backend (`jimi-sync.service.ts`):** Downgraded empty-OBD batch polling logs from `WARN` to `DEBUG` (normal when vehicles are parked or using non-OBD trackers).
