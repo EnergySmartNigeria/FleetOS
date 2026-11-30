@@ -727,14 +727,13 @@ const FraudCenterPage: React.FC = () => {
             {/* Standard 17-Point Audit Checklist Table */}
             <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
               <div className="p-4 border-b border-gray-100">
-                <h3 className="text-sm font-semibold text-gray-900">Standard 17-Case Fuel Log Audit Checklist</h3>
+                <h3 className="text-sm font-semibold text-gray-900">Standard Fuel Log Audit Checklist</h3>
                 <p className="text-xs text-gray-500">Ready-to-use audit criteria for weekly and monthly fleet fuel log reviews.</p>
               </div>
               <div className="overflow-x-auto">
                 <table className="min-w-full text-xs text-left">
                   <thead className="bg-gray-50 text-gray-600 uppercase text-[11px]">
                     <tr>
-                      <th className="px-4 py-3">#</th>
                       <th className="px-4 py-3">Fraud Scenario</th>
                       <th className="px-4 py-3">Log Fields to Check</th>
                       <th className="px-4 py-3">Pass Threshold</th>
@@ -745,7 +744,6 @@ const FraudCenterPage: React.FC = () => {
                   <tbody className="divide-y divide-gray-100">
                     {FRAUD_PLAYBOOK_CASES.map((c) => (
                       <tr key={c.id} className="hover:bg-gray-50/70">
-                        <td className="px-4 py-3 font-semibold text-gray-500">{c.id}</td>
                         <td className="px-4 py-3">
                           <div className="font-semibold text-gray-900">{c.name}</div>
                           <div className="text-[11px] text-gray-400">{c.categoryLabel}</div>
@@ -807,7 +805,7 @@ const FraudCenterPage: React.FC = () => {
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <span className="text-[11px] font-semibold uppercase tracking-wide text-orange-600">
-                          #{item.id} · {item.categoryLabel}
+                          {item.categoryLabel}
                         </span>
                         <h3 className="text-base font-bold text-gray-900 mt-0.5">{item.name}</h3>
                       </div>
