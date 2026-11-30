@@ -4,6 +4,14 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.17.0] — 2026-11-30 *(Production & Staging)*
+### Production Promotion: Fraud Center (Simplified + Receipt Photo Upload) & Trip Logs
+- **Fraud Center Un-Gated on Production (`DashboardLayout.tsx`, `App.tsx`, `Sidebar.tsx`, `Dashboard.tsx`):** Re-enabled **Fraud Center** (`/fraud-center`) and Admin **Fraud & KYB Center** on Production with the streamlined 4-tab layout, concise 16-scenario summaries, pill-free typography, receipt photo/PDF upload (`POST /api/v1/client/fraud/receipts/upload`), and sensorless-vehicle + Nigeria geocoding guards.
+- **Trip Logs Promoted to Production (`TripManagementPage.tsx`):** Full Trip Logs ledger with Status filter, Date Range picker, Table/Cards view switcher, 1-click Playback, and CSV export.
+- **Production DB Cleanup:** Cleared pre-fix bogus `PHANTOM_REFUEL` alerts with `distanceKm > 1200` caused by foreign geocodes prior to `v1.16.1`.
+
+---
+
 ## [v1.16.1] — 2026-11-30 *(Production & Staging)*
 ### Fix False-Positive Phantom Refueling Alerts (Nigeria Geocoding Guard)
 - **Backend (`geocoding.service.ts`, `fuel-fraud.service.ts`):** Scoped ArcGIS (`sourceCountry=NGA`, score ≥ 75) and Photon (`bbox=2.5,4.0,15.0,14.0`) station geocoding strictly to Nigeria's bounding box (`lat 4.0–14.2`, `lng 2.5–15.0`) and added a sanity guard (`<= 1,200 km`) on Phantom Refueling proximity checks so Nigerian station names like *Nepal Energies* can never geocode to foreign countries and fire bogus 5,000+ km theft alerts.

@@ -29,10 +29,6 @@ interface MenuGroup {
 }
 
 const Sidebar: React.FC<SidebarProps> = ({ activeItem, onItemClick }) => {
-  const isStagingHost =
-    typeof window !== 'undefined' &&
-    /^(staging-|localhost|127\.0\.0\.1)/i.test(window.location.hostname);
-
   const menuGroups: MenuGroup[] = [
     {
       label: 'Operations',
@@ -65,7 +61,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeItem, onItemClick }) => {
     {
       label: 'System',
       items: [
-        ...(isStagingHost ? [{ id: 'fraud-oversight', label: 'Fraud & KYB Center', icon: ShieldAlert }] : []),
+        { id: 'fraud-oversight', label: 'Fraud & KYB Center', icon: ShieldAlert },
         { id: 'settings', label: 'Platform Settings', icon: ShieldAlert },
         { id: 'profile', label: 'My Profile', icon: UserIcon },
       ],

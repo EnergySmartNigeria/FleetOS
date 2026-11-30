@@ -198,18 +198,10 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
     OPERATIONS: ['overview', 'command-center', 'vehicles', 'trip-mgt', 'fuel-activity', 'fuel-stations', 'driver-profiles', 'compliance-documents', 'vehicle-maintenance', 'reports', 'profile'],
     EXECUTIVE_VIEWER: ['overview', 'vehicles', 'compliance-documents', 'driver-profiles', 'fraud-center', 'reports', 'profile'],
   };
-  const isStagingHost =
-    typeof window !== 'undefined' &&
-    /^(staging-|localhost|127\.0\.0\.1)/i.test(window.location.hostname);
-
-  const envFilteredSidebarItems = isStagingHost
-    ? sidebarItems
-    : sidebarItems.filter((item) => item.id !== 'fraud-center');
-
   const visibleSidebarItems =
     accessRole && ROLE_ALLOWED_IDS[accessRole]
-      ? envFilteredSidebarItems.filter((item) => ROLE_ALLOWED_IDS[accessRole]!.includes(item.id))
-      : envFilteredSidebarItems;
+      ? sidebarItems.filter((item) => ROLE_ALLOWED_IDS[accessRole]!.includes(item.id))
+      : sidebarItems;
 
   const isActive = (path: string) => location.pathname === path;
 

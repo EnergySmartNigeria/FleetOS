@@ -288,11 +288,7 @@ const AppRoutes: React.FC = () => {
         path="/fraud-center"
         element={
           <ProtectedRoute>
-            {typeof window !== 'undefined' && /^(staging-|localhost|127\.0\.0\.1)/i.test(window.location.hostname) ? (
-              <FraudCenterPage />
-            ) : (
-              <Navigate to="/dashboard" replace />
-            )}
+            <FraudCenterPage />
           </ProtectedRoute>
         }
       />
