@@ -20,11 +20,10 @@ import {
 import { FRAUD_PLAYBOOK_CASES } from '@/data/fraudPlaybook';
 import {
   StationsReceiptsPanel,
-  ApprovalsSecurityPanel,
   DashcamEvidenceModal,
 } from '@/components/FraudGovernancePanels';
 
-type ActiveTab = 'alerts' | 'audit' | 'stations' | 'approvals' | 'playbook' | 'rules';
+type ActiveTab = 'alerts' | 'audit' | 'stations' | 'playbook' | 'rules';
 
 const CATEGORY_LABELS: Record<FraudCategory, string> = {
   INTERNAL_DRIVER: 'Internal & Driver',
@@ -352,7 +351,6 @@ const FraudCenterPage: React.FC = () => {
             { id: 'alerts', label: `Live Alerts (${overview?.alerts?.length ?? 0})` },
             { id: 'audit', label: `Audit Checklist (${auditLogs?.rows?.length ?? 0})` },
             { id: 'stations', label: 'Stations & Receipts' },
-            { id: 'approvals', label: 'Approvals & 2FA' },
             { id: 'playbook', label: 'Fraud Scenarios' },
             { id: 'rules', label: 'Detection Rules' },
           ].map((tab) => (
@@ -770,11 +768,6 @@ const FraudCenterPage: React.FC = () => {
             onNotify={(type, text) => setBanner({ type, text })}
             onAlertCreated={() => loadOverview()}
           />
-        )}
-
-        {/* ── TAB: APPROVALS & 2FA SECURITY (PHASE 3) ──────────────────────── */}
-        {activeTab === 'approvals' && (
-          <ApprovalsSecurityPanel onNotify={(type, text) => setBanner({ type, text })} />
         )}
 
         {/* ── TAB 3: CONCISE FRAUD SCENARIOS ────────────────────────────────── */}
