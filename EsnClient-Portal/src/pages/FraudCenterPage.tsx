@@ -7,12 +7,10 @@ import {
   getFraudAuditLogs,
   updateFraudAlertStatus,
   freezeCardForFraudAlert,
-  updateFraudRules,
   getAlertDashcamEvidence,
   type FraudOverviewResponse,
   type FraudAlertRecord,
   type FraudAlertStatus,
-  type FraudRulesConfig,
   type AuditChecklistResponse,
   type FraudCategory,
   type AlertDashcamResponse,
@@ -23,7 +21,7 @@ import {
   DashcamEvidenceModal,
 } from '@/components/FraudGovernancePanels';
 
-type ActiveTab = 'alerts' | 'audit' | 'stations' | 'playbook' | 'rules';
+type ActiveTab = 'alerts' | 'audit' | 'stations' | 'playbook';
 
 const CATEGORY_LABELS: Record<FraudCategory, string> = {
   INTERNAL_DRIVER: 'Internal & Driver',
@@ -58,7 +56,6 @@ const FraudCenterPage: React.FC = () => {
   const [auditLogs, setAuditLogs] = useState<AuditChecklistResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
-  const [savingRules, setSavingRules] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Filters
@@ -69,9 +66,8 @@ const FraudCenterPage: React.FC = () => {
   const [auditDays, setAuditDays] = useState(30);
   const [playbookCategory, setPlaybookCategory] = useState<string>('ALL');
 
-  // Expanded alert & rules form
+  // Expanded alert
   const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null);
-  const [rulesDraft, setRulesDraft] = useState<FraudRulesConfig | null>(null);
   const [busyAlertId, setBusyAlertId] = useState<string | null>(null);
   const [dashcamModalData, setDashcamModalData] = useState<AlertDashcamResponse | null>(null);
   const [dashcamModalLoading, setDashcamModalLoading] = useState(false);
@@ -104,9 +100,6 @@ const FraudCenterPage: React.FC = () => {
         ...(searchTerm.trim() ? { search: searchTerm.trim() } : {}),
       });
       setOverview(data);
-      if (!rulesDraft && data.rules) {
-        setRulesDraft(data.rules);
-      }
     } catch (err: any) {
       setBanner({ type: 'error', text: err?.response?.data?.message || 'Failed to load Fraud Center data.' });
     }
@@ -173,22 +166,6 @@ const FraudCenterPage: React.FC = () => {
       setBanner({ type: 'error', text: err?.response?.data?.message || 'Could not freeze card.' });
     } finally {
       setBusyAlertId(null);
-    }
-  };
-
-  const handleSaveRules = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!rulesDraft) return;
-    setSavingRules(true);
-    setBanner(null);
-    try {
-      const res = await updateFraudRules(rulesDraft);
-      setRulesDraft(res.rules);
-      setBanner({ type: 'success', text: 'Fraud detection rules and automated thresholds saved.' });
-    } catch (err: any) {
-      setBanner({ type: 'error', text: err?.response?.data?.message || 'Failed to save fraud rules.' });
-    } finally {
-      setSavingRules(false);
     }
   };
 
@@ -352,7 +329,6 @@ const FraudCenterPage: React.FC = () => {
             { id: 'audit', label: `Audit Checklist (${auditLogs?.rows?.length ?? 0})` },
             { id: 'stations', label: 'Stations & Receipts' },
             { id: 'playbook', label: 'Fraud Scenarios' },
-            { id: 'rules', label: 'Detection Rules' },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -832,140 +808,6 @@ const FraudCenterPage: React.FC = () => {
               ))}
             </div>
           </div>
-        )}
-
-        {/* ── TAB 4: DETECTION RULES & CONTROLS ─────────────────────────────── */}
-        {activeTab === 'rules' && rulesDraft && (
-          <form onSubmit={handleSaveRules} className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm space-y-6">
-            <div>
-              <h3 className="text-base font-semibold text-gray-900">Automated Fraud Detection Thresholds</h3>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Customize how aggressively FleetOS flags transactions and whether critical alerts automatically lock the vehicle fuel card.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              <label className="block text-xs">
-                <span className="font-medium text-gray-700">GPS Proximity Radius (meters)</span>
-                <input
-                  type="number"
-                  min={100}
-                  max={5000}
-                  value={rulesDraft.proximityRadiusMeters}
-                  onChange={(e) => setRulesDraft({ ...rulesDraft, proximityRadiusMeters: Number(e.target.value) })}
-                  className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-                />
-              </label>
-
-              <label className="block text-xs">
-                <span className="font-medium text-gray-700">Volume Shortfall Threshold (%)</span>
-                <input
-                  type="number"
-                  min={5}
-                  max={80}
-                  value={rulesDraft.volumeVariancePct}
-                  onChange={(e) => setRulesDraft({ ...rulesDraft, volumeVariancePct: Number(e.target.value) })}
-                  className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-                />
-              </label>
-
-              <label className="block text-xs">
-                <span className="font-medium text-gray-700">Tank Capacity Tolerance (%)</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={30}
-                  value={rulesDraft.tankCapacityTolerancePct}
-                  onChange={(e) => setRulesDraft({ ...rulesDraft, tankCapacityTolerancePct: Number(e.target.value) })}
-                  className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-                />
-              </label>
-
-              <label className="block text-xs">
-                <span className="font-medium text-gray-700">Split Transaction Window (mins)</span>
-                <input
-                  type="number"
-                  min={5}
-                  max={120}
-                  value={rulesDraft.splitWindowMinutes}
-                  onChange={(e) => setRulesDraft({ ...rulesDraft, splitWindowMinutes: Number(e.target.value) })}
-                  className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-                />
-              </label>
-
-              <label className="block text-xs">
-                <span className="font-medium text-gray-700">Max Swipes / Hour (Velocity Burst)</span>
-                <input
-                  type="number"
-                  min={2}
-                  max={10}
-                  value={rulesDraft.velocityMaxSwipesPerHour}
-                  onChange={(e) => setRulesDraft({ ...rulesDraft, velocityMaxSwipesPerHour: Number(e.target.value) })}
-                  className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-                />
-              </label>
-
-              <label className="block text-xs">
-                <span className="font-medium text-gray-700">Impossible Travel Speed (km/h)</span>
-                <input
-                  type="number"
-                  min={80}
-                  max={300}
-                  value={rulesDraft.impossibleTravelMaxKmh}
-                  onChange={(e) => setRulesDraft({ ...rulesDraft, impossibleTravelMaxKmh: Number(e.target.value) })}
-                  className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-                />
-              </label>
-
-              <label className="block text-xs">
-                <span className="font-medium text-gray-700">Odometer GPS Divergence (%)</span>
-                <input
-                  type="number"
-                  min={2}
-                  max={40}
-                  value={rulesDraft.odometerDivergencePct}
-                  onChange={(e) => setRulesDraft({ ...rulesDraft, odometerDivergencePct: Number(e.target.value) })}
-                  className="mt-1 w-full px-3 py-2 border border-gray-200 rounded-lg text-sm"
-                />
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
-              {[
-                { key: 'flagOffHours', label: 'Flag Off-Hours & Curfew Refueling', desc: 'Triggers alerts for card spend inside company WAT curfew hours' },
-                { key: 'flagNonFuelKeywords', label: 'Flag Non-Fuel Store Purchases', desc: 'Detects retail/mart/restaurant keywords and zero-fuel micro-spends' },
-                { key: 'flagUnverifiedMerchants', label: 'Flag Unverified / Fictitious Merchants', desc: 'Checks merchant names against approved ESN filling stations' },
-                { key: 'flagMaintenanceRefuel', label: 'Flag Refueling During Active Maintenance', desc: 'Alerts when a card is used while a vehicle has an open Work Order' },
-                { key: 'autoFreezeOnCritical', label: 'Auto-Freeze Fuel Card on CRITICAL Fraud', desc: 'Automatically locks the Onafriq card on Phantom Refuel, Velocity Burst, Impossible Travel, or Zero-Fuel Theft' },
-              ].map((toggle) => (
-                <label
-                  key={toggle.key}
-                  className="flex items-start gap-3 p-3 rounded-lg border border-gray-200 hover:bg-gray-50 cursor-pointer"
-                >
-                  <input
-                    type="checkbox"
-                    checked={Boolean((rulesDraft as any)[toggle.key])}
-                    onChange={(e) => setRulesDraft({ ...rulesDraft, [toggle.key]: e.target.checked })}
-                    className="mt-1 h-4 w-4 accent-orange-600"
-                  />
-                  <div>
-                    <div className="text-xs font-semibold text-gray-900">{toggle.label}</div>
-                    <div className="text-[11px] text-gray-500">{toggle.desc}</div>
-                  </div>
-                </label>
-              ))}
-            </div>
-
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                disabled={savingRules}
-                className="px-5 py-2.5 rounded-lg bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white text-sm font-semibold"
-              >
-                {savingRules ? 'Saving...' : 'Save Fraud Rules'}
-              </button>
-            </div>
-          </form>
         )}
           </div>
         </main>
