@@ -131,7 +131,7 @@ export const StationsReceiptsPanel: React.FC<{
               Automatically flags stations where 2+ distinct fleet vehicles experienced fraud alerts within 14 days.
             </p>
           </div>
-          <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold whitespace-nowrap">
+          <span className="text-xs text-amber-700 font-semibold whitespace-nowrap">
             {clusters.length} Cluster(s)
           </span>
         </div>
@@ -227,12 +227,12 @@ export const StationsReceiptsPanel: React.FC<{
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                      className={`text-[11px] font-semibold ${
                         w.status === 'BLACKLISTED'
-                          ? 'bg-red-100 text-red-800'
+                          ? 'text-red-700'
                           : w.status === 'WHITELISTED'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-amber-100 text-amber-800'
+                            ? 'text-emerald-700'
+                            : 'text-amber-700'
                       }`}
                     >
                       {w.status}
@@ -322,12 +322,12 @@ export const StationsReceiptsPanel: React.FC<{
                     <div className="text-gray-500">{r.discrepancyNotes}</div>
                   </div>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
+                    className={`text-[11px] font-semibold shrink-0 ${
                       r.status === 'MATCHED'
-                        ? 'bg-emerald-100 text-emerald-800'
+                        ? 'text-emerald-700'
                         : r.status === 'DUPLICATE' || r.status === 'MISMATCH'
-                          ? 'bg-red-100 text-red-800'
-                          : 'bg-amber-100 text-amber-800'
+                          ? 'text-red-700'
+                          : 'text-amber-700'
                     }`}
                   >
                     {r.status}
@@ -510,8 +510,8 @@ export const ApprovalsSecurityPanel: React.FC<{
                       </>
                     ) : (
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                          req.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                        className={`text-[11px] font-semibold ${
+                          req.status === 'APPROVED' ? 'text-emerald-700' : 'text-red-700'
                         }`}
                       >
                         {req.status}
@@ -559,12 +559,12 @@ export const ApprovalsSecurityPanel: React.FC<{
                       <div className="text-[11px] text-gray-400">{new Date(l.createdAt).toLocaleString()}</div>
                     </div>
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                      className={`text-[11px] font-semibold ${
                         l.status === 'SUCCESS'
-                          ? 'bg-emerald-100 text-emerald-800'
+                          ? 'text-emerald-700'
                           : l.status === 'LOCKED' || l.status === 'FAILED'
-                            ? 'bg-red-100 text-red-800'
-                            : 'bg-amber-100 text-amber-800'
+                            ? 'text-red-700'
+                            : 'text-amber-700'
                       }`}
                     >
                       {l.status}

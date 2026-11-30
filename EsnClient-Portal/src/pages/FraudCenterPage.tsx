@@ -32,25 +32,25 @@ const CATEGORY_LABELS: Record<FraudCategory, string> = {
   EXTERNAL_CYBER: 'External & Cyber',
 };
 
-const SEVERITY_PILL: Record<string, string> = {
-  CRITICAL: 'bg-red-100 text-red-800 border border-red-200',
-  HIGH: 'bg-orange-100 text-orange-800 border border-orange-200',
-  MEDIUM: 'bg-amber-100 text-amber-800 border border-amber-200',
-  LOW: 'bg-slate-100 text-slate-700 border border-slate-200',
+const SEVERITY_TEXT: Record<string, string> = {
+  CRITICAL: 'text-red-700',
+  HIGH: 'text-orange-700',
+  MEDIUM: 'text-amber-700',
+  LOW: 'text-slate-600',
 };
 
-const STATUS_PILL: Record<string, string> = {
-  OPEN: 'bg-red-50 text-red-700 border border-red-200',
-  INVESTIGATING: 'bg-blue-50 text-blue-700 border border-blue-200',
-  CONFIRMED_FRAUD: 'bg-rose-100 text-rose-800 border border-rose-200',
-  FALSE_POSITIVE: 'bg-gray-100 text-gray-700 border border-gray-200',
-  RESOLVED: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+const STATUS_TEXT: Record<string, string> = {
+  OPEN: 'text-red-700',
+  INVESTIGATING: 'text-blue-700',
+  CONFIRMED_FRAUD: 'text-rose-700',
+  FALSE_POSITIVE: 'text-gray-600',
+  RESOLVED: 'text-emerald-700',
 };
 
-const AUDIT_PILL: Record<string, string> = {
-  FLAGGED: 'bg-red-100 text-red-800 border border-red-200',
-  REVIEW: 'bg-amber-100 text-amber-800 border border-amber-200',
-  PASS: 'bg-emerald-100 text-emerald-800 border border-emerald-200',
+const AUDIT_TEXT: Record<string, string> = {
+  FLAGGED: 'text-red-700',
+  REVIEW: 'text-amber-700',
+  PASS: 'text-emerald-700',
 };
 
 const FraudCenterPage: React.FC = () => {
@@ -297,12 +297,12 @@ const FraudCenterPage: React.FC = () => {
           </div>
         )}
 
-        {/* KPI Cards (clean uniform borders, single-line badges) */}
+        {/* KPI Cards */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide truncate">Open Risk Alerts</span>
-              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-red-100 text-red-700 font-semibold whitespace-nowrap shrink-0">
+              <span className="text-[11px] text-red-700 font-semibold whitespace-nowrap shrink-0">
                 {kpis?.criticalAlerts ?? 0} Critical
               </span>
             </div>
@@ -313,7 +313,7 @@ const FraudCenterPage: React.FC = () => {
           <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide truncate">Amount at Risk</span>
-              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold whitespace-nowrap shrink-0">
+              <span className="text-[11px] text-amber-700 font-semibold whitespace-nowrap shrink-0">
                 Risk {kpis?.avgRiskScore ?? 0}/100
               </span>
             </div>
@@ -326,8 +326,8 @@ const FraudCenterPage: React.FC = () => {
           <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide truncate">Confirmed Fraud</span>
-              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 font-semibold whitespace-nowrap shrink-0">
-                17 Rules
+              <span className="text-[11px] text-rose-700 font-semibold whitespace-nowrap shrink-0">
+                16 Rules
               </span>
             </div>
             <div className="mt-2.5 text-2xl font-bold text-gray-900">{kpis?.confirmedFraud ?? 0}</div>
@@ -337,7 +337,7 @@ const FraudCenterPage: React.FC = () => {
           <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-gray-500 uppercase tracking-wide truncate">Fleet Protection</span>
-              <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold whitespace-nowrap shrink-0">
+              <span className="text-[11px] text-emerald-700 font-semibold whitespace-nowrap shrink-0">
                 Active
               </span>
             </div>
@@ -445,17 +445,20 @@ const FraudCenterPage: React.FC = () => {
                       <div key={alert.id} className="p-4 hover:bg-gray-50/70 transition-colors">
                         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                           <div className="space-y-1 min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${SEVERITY_PILL[alert.severity] || SEVERITY_PILL['MEDIUM']}`}>
+                            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                              <span className={`font-semibold ${SEVERITY_TEXT[alert.severity] || SEVERITY_TEXT['MEDIUM']}`}>
                                 {alert.severity} · Risk {alert.riskScore}
                               </span>
-                              <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-700 border border-gray-200">
+                              <span className="text-gray-300">•</span>
+                              <span className="font-medium text-gray-600">
                                 {CATEGORY_LABELS[alert.category] || alert.category}
                               </span>
-                              <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${STATUS_PILL[alert.status] || STATUS_PILL['OPEN']}`}>
+                              <span className="text-gray-300">•</span>
+                              <span className={`font-semibold ${STATUS_TEXT[alert.status] || STATUS_TEXT['OPEN']}`}>
                                 {alert.status.replace('_', ' ')}
                               </span>
-                              <span className="text-xs text-gray-400">
+                              <span className="text-gray-300">•</span>
+                              <span className="text-gray-400">
                                 {new Date(alert.detectedAt).toLocaleString()}
                               </span>
                             </div>
@@ -699,7 +702,7 @@ const FraudCenterPage: React.FC = () => {
                             {row.distanceKm != null ? `${row.distanceKm} km` : '—'}
                           </td>
                           <td className="px-4 py-3">
-                            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${AUDIT_PILL[row.auditStatus]}`}>
+                            <span className={`text-[11px] font-semibold ${AUDIT_TEXT[row.auditStatus]}`}>
                               {row.auditStatus}
                             </span>
                           </td>
@@ -707,9 +710,9 @@ const FraudCenterPage: React.FC = () => {
                             {row.flags.length === 0 ? (
                               <span className="text-gray-400">None</span>
                             ) : (
-                              <div className="flex flex-wrap gap-1">
+                              <div className="flex flex-wrap gap-x-2 gap-y-0.5">
                                 {row.flags.map((f) => (
-                                  <span key={f.id} className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${SEVERITY_PILL[f.severity]}`}>
+                                  <span key={f.id} className={`text-[11px] font-medium ${SEVERITY_TEXT[f.severity]}`}>
                                     {f.fraudType.replace(/_/g, ' ')}
                                   </span>
                                 ))}
@@ -810,12 +813,12 @@ const FraudCenterPage: React.FC = () => {
                         <h3 className="text-base font-bold text-gray-900 mt-0.5">{item.name}</h3>
                       </div>
                       <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                        className={`text-[11px] font-semibold shrink-0 ${
                           item.automatedInFleetOS === 'ACTIVE'
-                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                            ? 'text-emerald-700'
                             : item.automatedInFleetOS === 'PARTIAL'
-                              ? 'bg-amber-100 text-amber-800 border border-amber-200'
-                              : 'bg-slate-100 text-slate-700 border border-slate-200'
+                              ? 'text-amber-700'
+                              : 'text-slate-600'
                         }`}
                       >
                         {item.automatedInFleetOS === 'ACTIVE'
