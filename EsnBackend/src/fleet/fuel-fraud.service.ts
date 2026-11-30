@@ -470,15 +470,18 @@ export class FuelFraudService implements OnModuleInit {
             mLngNum <= 15.0;
 
         if (merchantInNigeria && logAtTx?.latitude && logAtTx?.longitude) {
-            distanceKm = this.haversineDistance(
+            const rawDist = this.haversineDistance(
                 Number(logAtTx.latitude),
                 Number(logAtTx.longitude),
                 mLatNum,
                 mLngNum,
             );
+            // Ignore impossible fuzzy-geocoded distances (> 1,200 km) so bad POS name geocodes never get stored or trigger alerts
+            if (rawDist <= 1200) {
+                distanceKm = Number(rawDist.toFixed(2));
+            }
             const maxKm = (rules.proximityRadiusMeters || 500) / 1000;
-            // Ignore impossible fuzzy-geocoded distances (> 1,200 km) so bad POS name geocodes never trigger false alarms
-            if (distanceKm > maxKm && distanceKm <= 1200) {
+            if (distanceKm != null && distanceKm > maxKm) {
                 const reason = `Phantom Refueling: Vehicle ${vehicle.plateNumber} was ${distanceKm.toFixed(2)}km away from "${merchantName || 'station'}" during ₦${amount.toLocaleString()} card spend.`;
                 isLegitimate = false;
                 primaryReason = reason;
@@ -1276,7 +1279,8 @@ export class FuelFraudService implements OnModuleInit {
             const offHours = this.isInOffHoursWindow(txDate, securityPolicy);
             const merchantVerified = this.isKnownFuelMerchant(merchant, knownStations);
             const actualLiters = txAlerts.find((a) => a.actualLiters != null)?.actualLiters ?? null;
-            const distanceKm = txAlerts.find((a) => a.distanceKm != null)?.distanceKm ?? null;
+            const distanceKm =
+                txAlerts.find((a) => a.distanceKm != null && Number(a.distanceKm) <= 1200)?.distanceKm ?? null;
 
             const hasCritical = txAlerts.some((a) => a.severity === 'CRITICAL' || a.severity === 'HIGH');
             const auditStatus = hasCritical ? 'FLAGGED' : (txAlerts.length > 0 || offHours ? 'REVIEW' : 'PASS');
