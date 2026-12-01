@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.17.4] — 2026-12-01 *(Production & Staging)*
+### Fix Regional Fuel Price Column Typo in Fraud Engine
+- **Backend (`fuel-fraud.service.ts`):** Fixed `"pricePerLiter"` → `"pricePerLitre"` (and filtered `"fuelType" = 'PMS'`) in `getRegionalBenchmarkPrice()` so benchmark lookups match the `regional_fuel_prices` schema and stop throwing Postgres column mismatch errors.
+
+---
+
 ## [v1.17.3] — 2026-11-30 *(Production & Staging)*
 ### Hide Filling Stations Menu Item
 - **Client Portal (`DashboardLayout.tsx`):** Temporarily hid **Filling Stations** (`/fuel-stations`) from the sidebar navigation across all roles (page and route kept intact so it can be re-enabled anytime).

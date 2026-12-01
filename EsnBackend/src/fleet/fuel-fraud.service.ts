@@ -181,10 +181,10 @@ export class FuelFraudService implements OnModuleInit {
         }
         try {
             const rows = await this.dataSource.query(
-                `SELECT "pricePerLiter" FROM regional_fuel_prices WHERE state ILIKE 'National%' OR state ILIKE 'Lagos%' ORDER BY "updatedAt" DESC LIMIT 1`,
+                `SELECT "pricePerLitre" FROM regional_fuel_prices WHERE (state ILIKE 'National%' OR state ILIKE 'Lagos%') AND "fuelType" = 'PMS' ORDER BY "updatedAt" DESC LIMIT 1`,
             );
-            if (rows?.[0]?.pricePerLiter) {
-                const p = Number(rows[0].pricePerLiter);
+            if (rows?.[0]?.pricePerLitre) {
+                const p = Number(rows[0].pricePerLitre);
                 if (!Number.isNaN(p) && p > 200) {
                     this.cachedBenchmarkPrice = p;
                 }
