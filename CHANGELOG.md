@@ -4,7 +4,14 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
-## [v1.18.2] — 2026-12-02 *(Staging)*
+## [v1.18.3] — 2026-12-02 *(Production & Staging)*
+### Reports Center: Fix Preview & Enable PDF, Excel & CSV Downloads
+- **Backend (`reports.controller.ts`, `reports.service.ts`):** Added `/api/v1/client/reports/templates` alias so template loading never 404s, and scoped `downloadReport` to `companyId` (in addition to `userId`) so all team members can preview and download company reports.
+- **Client Portal (`reportExporter.ts`, `ReportsPage.tsx`, `ReportPreviewModal.tsx`, `releaseNotes.ts`):** Added full client-side PDF (`html2pdf.js`), Excel (`.xls`), and UTF-8 CSV exporters; wired `handleDownload` to honor the chosen format (`PDF` / `Excel` / `CSV`); added 1-click **PDF**, **Excel**, and **CSV** buttons to the Report Preview modal; bumped "What's new on FleetOS" release notes to `v1.18.3`.
+
+---
+
+## [v1.18.2] — 2026-12-02 *(Production & Staging)*
 ### Admin Price Verification Queue & Station Purchase Alerts
 - **Backend (`station-price-observation.entity.ts`, `station-refuel-detector.service.ts`, `regional-fuel-price.controller.ts`):** Queues every detected filling-station refuel (`amountPaid ÷ ΔL = ₦/L`) into `station_price_observations` as `PENDING` instead of blindly overwriting pump prices; added Admin endpoints `GET /api/v1/admin/fuel-prices/observations`, `POST .../approve` (publishes station pump price & optionally updates state benchmark), and `POST .../reject`.
 - **Admin Portal (`RegionalFuelPricesPage.tsx`, `api.ts`):** Added a live **Admin Alert Banner** when new station purchases await verification (*"Vehicle XXXX bought XX L for ₦XX,XXX (₦X,XXX/L) at Station Y"*) and a dedicated **Price Verification** tab with 1-click **Approve**, **+ State**, and **Reject** controls.

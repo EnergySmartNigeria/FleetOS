@@ -23,7 +23,7 @@ import type {
   GenerateReportDto,
   CreateReportScheduleDto
 } from '@/services/reportService';
-import { exportTransactionReportCsv } from '@/utils/transactionReportExport';
+import { exportReportByFormat } from '@/utils/reportExporter';
 
 const ReportsPage: React.FC = () => {
   const authUser = useAppSelector((state) => state.auth.user) as any;
@@ -177,14 +177,12 @@ const ReportsPage: React.FC = () => {
     }
   };
 
-  const handleDownload = async (reportId: string) => {
+  const handleDownload = async (reportId: string, overrideFormat?: string) => {
     try {
       let result;
       try {
         result = await downloadReport(reportId);
       } catch (apiErr) {
-        // If the backend API fails (e.g., 404 or not implemented),
-        // fallback to using the data we already loaded for preview if it matches!
         if (selectedReport?.id === reportId && selectedReportData) {
           result = { data: selectedReportData };
         } else {
@@ -192,42 +190,18 @@ const ReportsPage: React.FC = () => {
         }
       }
 
-      // If the backend returns an absolute file URL
       if (result?.report?.url && result.report.url.startsWith('http')) {
         window.open(result.report.url, '_blank');
-      } else if (result?.data?.rows) {
-        const reportObj = result.report || reportHistory.find(r => r.id === reportId) || selectedReport || { id: reportId, title: 'Transaction History', type: 'transaction-history' };
-        if (reportObj.type === 'transaction-history' || reportObj.title?.toLowerCase().includes('transaction')) {
-          exportTransactionReportCsv(reportObj, result.data);
-          fetchHistory();
-          return;
-        }
-
-        // Fallback to client-side CSV generation
-        const rows = result.data.rows;
-        if (rows.length === 0) {
-          alert('No data available to download.');
-          return;
-        }
-        const headers = Object.keys(rows[0]);
-        const csvContent = [
-          headers.join(','),
-          ...rows.map((row: any) => headers.map(h => `"${row[h] || ''}"`).join(','))
-        ].join('\n');
-        
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const link = document.createElement('a');
-        const url = URL.createObjectURL(blob);
-        link.setAttribute('href', url);
-        link.setAttribute('download', `report_${reportId}_${new Date().toISOString().split('T')[0]}.csv`);
-        link.style.visibility = 'hidden';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
+      } else if (result?.data) {
+        const reportObj =
+          result.report ||
+          reportHistory.find((r) => r.id === reportId) ||
+          selectedReport || { id: reportId, title: 'FleetOS Report', type: 'fleet-overview', format: 'PDF' };
+        await exportReportByFormat(reportObj, result.data, overrideFormat);
       } else {
-        alert('Download URL not available. Preview the report to see data.');
+        alert('Download data not available. Please preview the report first.');
       }
-      fetchHistory(); // Refresh to update download count
+      fetchHistory();
     } catch (err) {
       alert('Failed to download report. Please try again.');
       console.error(err);

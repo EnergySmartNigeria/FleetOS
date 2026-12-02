@@ -11,28 +11,28 @@ export interface ReleaseNotesConfig {
 }
 
 export const LATEST_RELEASE_NOTES: ReleaseNotesConfig = {
-  version: 'v1.17.0',
+  version: 'v1.18.3',
   title: "What's new on FleetOS",
   highlights: [
     {
+      id: 'reports-export',
+      icon: 'compliance',
+      text: 'Upgraded Reports Center: preview any team report and download directly in PDF, Excel (.xls), or CSV format with 1 click.',
+    },
+    {
+      id: 'live-fuel-pricing',
+      icon: 'fuel',
+      text: 'Dynamic Regional Fuel Pricing: wallet available litres, trip cost estimates, and fuel forecasts now use live ESN state & station pump benchmarks.',
+    },
+    {
       id: 'fraud-center',
       icon: 'compliance',
-      text: 'New Fraud Center: monitor fuel vs. spend mismatches, audit fuel logs, manage station watchlists, and upload receipt photos for instant webhook reconciliation.',
+      text: 'Streamlined Fraud Center with receipt photo/PDF upload, station watchlists, and verified fuel vs. spend mismatch alerts.',
     },
     {
       id: 'trip-logs',
       icon: 'speed',
-      text: 'Upgraded Trip Logs in Trip Management: filter every journey by date range, status, vehicle, or driver in a clean Table or Cards view with 1-click Playback and CSV export.',
-    },
-    {
-      id: 'fuel-mileage',
-      icon: 'fuel',
-      text: 'Track weekly & monthly mileage, daily/weekly/monthly fuel consumption breakdowns, and KM driven between fills on Fuel Logs.',
-    },
-    {
-      id: 'maintenance-wallet',
-      icon: 'maintenance',
-      text: 'Follow full workshop maintenance activity timelines, items changed, inspection photos, and itemized costs — plus fund your wallet via Bank Transfer or Paystack.',
+      text: 'Trip Logs in Trip Management: filter every journey by date range, status, vehicle, or driver with Table/Cards views, Playback, and CSV export.',
     },
   ],
 };

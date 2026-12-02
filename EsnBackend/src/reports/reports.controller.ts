@@ -73,6 +73,13 @@ export class ReportsController {
         return this.reportsService.findTemplates(user.companyId);
     }
 
+    @Get('reports/templates')
+    @ApiOperation({ summary: 'Alias for GET /client/report-templates' })
+    @ApiResponse({ status: 200, type: [ReportTemplateDto] })
+    async getTemplatesAlias(@CurrentUser() user: any) {
+        return this.reportsService.findTemplates(user.companyId);
+    }
+
     @Post('reports/generate')
     @ApiOperation({ summary: 'Generate or schedule a report (supports per-region scoping)' })
     @ApiResponse({ status: 201, type: Report })
@@ -89,7 +96,7 @@ export class ReportsController {
     @ApiParam({ name: 'id', description: 'Report ID' })
     @ApiResponse({ status: 200, description: 'Returns report metadata and data payload' })
     async downloadReport(@CurrentUser() user: any, @Param('id') id: string) {
-        return this.reportsService.downloadReport(user.id, id);
+        return this.reportsService.downloadReport(user.id, id, user.companyId);
     }
 
     @Delete('reports/:id')

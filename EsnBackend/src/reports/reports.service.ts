@@ -161,8 +161,9 @@ export class ReportsService {
 
     // ── Download (increment counter + return data) ────────────────────────────
 
-    async downloadReport(userId: string, id: string) {
-        const report = await this.reportRepository.findOne({ where: { id, userId } });
+    async downloadReport(userId: string, id: string, companyId?: string) {
+        const where: any = companyId ? [{ id, companyId }, { id, userId }] : { id, userId };
+        const report = await this.reportRepository.findOne({ where });
         if (!report) throw new NotFoundException('Report not found');
 
         report.downloadCount += 1;
