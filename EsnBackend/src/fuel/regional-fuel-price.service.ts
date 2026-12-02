@@ -78,6 +78,8 @@ export class RegionalFuelPriceService implements OnModuleInit {
     private readonly logger = new Logger(RegionalFuelPriceService.name);
     private priceCache: RegionalFuelPrice[] | null = null;
     private cacheLoadedAt = 0;
+    private stationCache: FuelStation[] | null = null;
+    private stationCacheLoadedAt = 0;
     private readonly CACHE_TTL_MS = 60_000;
 
     constructor(
@@ -595,6 +597,176 @@ export class RegionalFuelPriceService implements OnModuleInit {
             longitude: lng,
             address: address || `${lat.toFixed(4)}, ${lng.toFixed(4)}`,
             ...resolved,
+        };
+    }
+
+    /**
+     * Normalize any free-text fuel type string ('petrol', 'diesel', 'AGO', 'PMS', etc.)
+     * into a canonical RegionalFuelType.
+     */
+    normalizeFuelType(raw?: string | null): RegionalFuelType {
+        const s = (raw || '').trim().toUpperCase();
+        if (s === 'AGO' || s.includes('DIESEL')) return 'AGO';
+        if (s === 'DPK' || s.includes('KERO')) return 'DPK';
+        return 'PMS';
+    }
+
+    /**
+     * Tier 4 fallback: return the active ESN National Default price per litre
+     * from regional_fuel_prices (cached 60s, Admin-managed).
+     */
+    async getNationalDefaultPrice(fuelType: RegionalFuelType = 'PMS'): Promise<number> {
+        const all = await this.getCachedPrices();
+        const row = all.find(
+            (r) => r.fuelType === fuelType && r.state.toLowerCase() === 'national default',
+        );
+        if (row && Number(row.pricePerLitre) > 200) {
+            return Number(row.pricePerLitre);
+        }
+        const lagosRow = all.find(
+            (r) => r.fuelType === fuelType && r.state.toLowerCase() === 'lagos',
+        );
+        if (lagosRow && Number(lagosRow.pricePerLitre) > 200) {
+            return Number(lagosRow.pricePerLitre);
+        }
+        return fuelType === 'AGO' ? 1480 : 1350;
+    }
+
+    private async getCachedStations(): Promise<FuelStation[]> {
+        if (this.stationCache && Date.now() - this.stationCacheLoadedAt < this.CACHE_TTL_MS) {
+            return this.stationCache;
+        }
+        const rows = await this.stationRepo.find();
+        this.stationCache = rows;
+        this.stationCacheLoadedAt = Date.now();
+        return rows;
+    }
+
+    /**
+     * FleetOS Unified Fuel Price Resolution Waterfall (Tier 1 -> Tier 3 -> Tier 4):
+     *   1. Verified Receipt / Station Pump Price (exact receipt ₦/L or matched station price)
+     *   3. ESN Regional Benchmark (by State / GPS + Fuel Type, Admin-managed + auto-learned)
+     *   4. ESN National Default (Admin-managed fallback — no scattered hardcoded constants)
+     */
+    async resolveEffectiveFuelPrice(opts?: {
+        fuelType?: string | null;
+        receiptPricePerLitre?: number | null;
+        receiptAmount?: number | null;
+        receiptLitres?: number | null;
+        stationName?: string | null;
+        addressOrState?: string | null;
+        lat?: number | null;
+        lng?: number | null;
+    }): Promise<{
+        pricePerLitre: number;
+        tier: 1 | 3 | 4;
+        source: string;
+        state: string;
+        fuelType: RegionalFuelType;
+    }> {
+        const ft = this.normalizeFuelType(opts?.fuelType);
+
+        // Tier 1A: Explicit verified receipt price per litre
+        if (opts?.receiptPricePerLitre != null) {
+            const p = Number(opts.receiptPricePerLitre);
+            if (Number.isFinite(p) && p >= 300 && p <= 5000) {
+                return {
+                    pricePerLitre: Math.round(p * 100) / 100,
+                    tier: 1,
+                    source: 'Verified Receipt',
+                    state: 'Receipt',
+                    fuelType: ft,
+                };
+            }
+        }
+
+        // Tier 1B: Derived from verified receipt amount / litres
+        if (opts?.receiptAmount != null && opts?.receiptLitres != null) {
+            const amt = Number(opts.receiptAmount);
+            const lit = Number(opts.receiptLitres);
+            if (Number.isFinite(amt) && Number.isFinite(lit) && amt > 0 && lit > 0) {
+                const implied = amt / lit;
+                if (implied >= 300 && implied <= 5000) {
+                    return {
+                        pricePerLitre: Math.round(implied * 100) / 100,
+                        tier: 1,
+                        source: 'Verified Receipt',
+                        state: 'Receipt',
+                        fuelType: ft,
+                    };
+                }
+            }
+        }
+
+        // Tier 1C: Matched filling station pump price from directory
+        if (opts?.stationName && opts.stationName.trim().length >= 3) {
+            const needle = opts.stationName.trim().toLowerCase();
+            const stations = await this.getCachedStations();
+            const matchedStation = stations.find((st) => {
+                const n = (st.name || '').toLowerCase();
+                return n && (needle.includes(n) || n.includes(needle));
+            });
+            if (matchedStation) {
+                const rawPump =
+                    ft === 'AGO'
+                        ? matchedStation.agoPrice
+                        : ft === 'DPK'
+                            ? matchedStation.dpkPrice
+                            : matchedStation.pmsPrice;
+                const pumpPrice = rawPump != null ? Number(rawPump) : NaN;
+                if (Number.isFinite(pumpPrice) && pumpPrice >= 300 && pumpPrice <= 5000) {
+                    return {
+                        pricePerLitre: pumpPrice,
+                        tier: 1,
+                        source: `Station Pump (${matchedStation.name})`,
+                        state: matchedStation.state || 'Station',
+                        fuelType: ft,
+                    };
+                }
+            }
+        }
+
+        // Tier 3: ESN Regional Benchmark (State / Address / GPS)
+        if (opts?.addressOrState && opts.addressOrState.trim()) {
+            const loc = await this.resolvePriceForLocation(opts.addressOrState, ft);
+            if (loc.matched) {
+                return {
+                    pricePerLitre: loc.pricePerLitre,
+                    tier: 3,
+                    source: `${loc.state} Benchmark`,
+                    state: loc.state,
+                    fuelType: ft,
+                };
+            }
+        }
+
+        if (
+            opts?.lat != null &&
+            opts?.lng != null &&
+            Number.isFinite(Number(opts.lat)) &&
+            Number.isFinite(Number(opts.lng)) &&
+            (Number(opts.lat) !== 0 || Number(opts.lng) !== 0)
+        ) {
+            const geo = await this.resolvePriceForCoordinates(Number(opts.lat), Number(opts.lng), ft);
+            if (geo.matched) {
+                return {
+                    pricePerLitre: geo.pricePerLitre,
+                    tier: 3,
+                    source: `${geo.state} Benchmark`,
+                    state: geo.state,
+                    fuelType: ft,
+                };
+            }
+        }
+
+        // Tier 4: ESN National Default fallback
+        const national = await this.getNationalDefaultPrice(ft);
+        return {
+            pricePerLitre: national,
+            tier: 4,
+            source: 'ESN National Default',
+            state: 'National Default',
+            fuelType: ft,
         };
     }
 

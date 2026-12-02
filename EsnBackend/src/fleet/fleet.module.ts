@@ -54,6 +54,7 @@ import { VendorPortalController } from './vendor-portal.controller';
 import { MaintenanceAlertsService } from './maintenance-alerts.service';
 import { User } from '../users/entities/user.entity';
 import { WalletModule } from '../wallet/wallet.module';
+import { FuelModule } from '../fuel/fuel.module';
 
 @Module({
     imports: [
@@ -84,6 +85,7 @@ import { WalletModule } from '../wallet/wallet.module';
         StorageModule,
         forwardRef(() => OnafriqModule),
         forwardRef(() => WalletModule),
+        forwardRef(() => FuelModule),
         HttpModule,
     ],
     controllers: [FleetController, GeofenceController, FleetIncidentsController, JimiWebhookController, PublicVendorJobsController, SecurityController, CardLoadController, DriverCameraController, FraudController, ComplianceController, VendorPortalController],

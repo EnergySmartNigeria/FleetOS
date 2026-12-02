@@ -1,9 +1,10 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger, Inject, forwardRef } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, MoreThanOrEqual, In, Between } from 'typeorm';
 import { FuelLog } from './entities/fuel-log.entity';
 import { JimiClient } from '../common/clients/jimi.client';
 import { FleetService } from '../fleet/fleet.service';
+import { RegionalFuelPriceService } from './regional-fuel-price.service';
 
 import { FuelStatusDashboardDto, ActivityFeedItemDto, AlertDto } from './dto/fuel-status-dashboard.dto';
 import { Vehicle } from '../fleet/entities/vehicle.entity';
@@ -41,7 +42,9 @@ export class FuelService {
         @InjectRepository(TelemetryLog)
         private readonly telemetryLogRepository: Repository<TelemetryLog>,
         private readonly jimiClient: JimiClient,
+        @Inject(forwardRef(() => FleetService))
         private readonly fleetService: FleetService,
+        private readonly regionalFuelPriceService: RegionalFuelPriceService,
     ) { }
 
     async getFuelLogs(companyId: string, query: FuelLogQueryDto): Promise<FuelLogHistoryResponseDto> {
@@ -582,12 +585,13 @@ export class FuelService {
     }
 
     async getForecasts(companyId: string): Promise<FuelForecastResponseDto> {
+        const defaultFuelPrice = await this.regionalFuelPriceService.getNationalDefaultPrice('PMS').catch(() => 1350);
         // 1. Get historical monthly data
         let historicalData = await this.transactionRepository.query(`
             SELECT 
                 DATE_TRUNC('month', t."createdAt") as "month",
                 SUM(ABS(t.amount)) as "cost",
-                SUM(COALESCE((t.metadata->'onafriqData'->>'litres')::float, (t.metadata->'fuelDetails'->>'litres')::float, ABS(t.amount) / 1350)) as "liters",
+                SUM(COALESCE((t.metadata->'onafriqData'->>'litres')::float, (t.metadata->'fuelDetails'->>'litres')::float, ABS(t.amount) / $2)) as "liters",
                 AVG(NULLIF(v."fuelBaseline", 0)) as "avgBaseline"
             FROM transactions t
             LEFT JOIN users u ON u.id::text = t."userId"::text
@@ -596,7 +600,7 @@ export class FuelService {
               AND t.type = 'card_spend'
             GROUP BY 1
             ORDER BY 1 ASC
-        `, [companyId]);
+        `, [companyId, defaultFuelPrice]);
 
         // 2. Process historical data into DTO format
         const monthlyForecast: ForecastDataPointDto[] = historicalData.map((row: any) => {
@@ -758,7 +762,7 @@ export class FuelService {
         // Weekly pattern — real day-of-week aggregation from last 90 days
         let weeklyRaw = await this.transactionRepository.query(`
             SELECT EXTRACT(DOW FROM t."createdAt") as dow,
-                   SUM(COALESCE((t.metadata->'onafriqData'->>'litres')::float, (t.metadata->'fuelDetails'->>'litres')::float, ABS(t.amount) / 1350)) as liters
+                   SUM(COALESCE((t.metadata->'onafriqData'->>'litres')::float, (t.metadata->'fuelDetails'->>'litres')::float, ABS(t.amount) / $2)) as liters
             FROM transactions t
             LEFT JOIN users u ON u.id::text = t."userId"::text
             LEFT JOIN vehicles v ON v.id::text = t."vehicleId"::text
@@ -767,7 +771,7 @@ export class FuelService {
               AND t."createdAt" >= NOW() - INTERVAL '90 days'
             GROUP BY 1
             ORDER BY 1
-        `, [companyId]);
+        `, [companyId, defaultFuelPrice]);
 
         const dowMap: Record<number, number> = {};
         weeklyRaw.forEach((r: any) => { dowMap[parseInt(r.dow)] = Math.round(parseFloat(r.liters) / 13); }); // avg over ~13 weeks

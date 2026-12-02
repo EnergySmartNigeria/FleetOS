@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { FuelLog } from './entities/fuel-log.entity';
 import { FuelService } from './fuel.service';
@@ -36,7 +36,7 @@ import {
             Wallet,
             TelemetryLog,
         ]),
-        FleetModule,
+        forwardRef(() => FleetModule),
     ],
     controllers: [
         FuelController,

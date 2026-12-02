@@ -685,16 +685,25 @@ const VehicleDetailsPage: React.FC = () => {
                     </div>
                     <div className="text-right">
                       <p className="text-[11px] font-bold text-gray-500 uppercase tracking-widest mb-1">Available Litres</p>
-                      <p className="text-xl font-bold text-gray-900">
-                        {(
-                          Number((data.balance as any)?.litres) > 0
-                            ? Number((data.balance as any).litres)
-                            : Number(data.balance?.balance || 0) > 0
-                              ? Number(data.balance?.balance) / 1350
-                              : 0
-                        ).toFixed(1)} L
-                      </p>
-                      <p className="text-[10px] text-gray-500 font-medium mt-0.5">Est. @ ₦1,350/L</p>
+                      {(() => {
+                        const livePrice = Number((data.vehicle as any)?.activeFuelPrice) > 0
+                          ? Number((data.vehicle as any).activeFuelPrice)
+                          : 1350;
+                        const priceSource = (data.vehicle as any)?.fuelPriceSource || 'ESN Benchmark';
+                        const availLitres = Number((data.balance as any)?.litres) > 0
+                          ? Number((data.balance as any).litres)
+                          : Number(data.balance?.balance || 0) > 0
+                            ? Number(data.balance?.balance) / livePrice
+                            : 0;
+                        return (
+                          <>
+                            <p className="text-xl font-bold text-gray-900">{availLitres.toFixed(1)} L</p>
+                            <p className="text-[10px] text-gray-500 font-medium mt-0.5">
+                              Est. @ ₦{Math.round(livePrice).toLocaleString()}/L • {priceSource}
+                            </p>
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>

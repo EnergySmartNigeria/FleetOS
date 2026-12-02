@@ -4,6 +4,14 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.18.0] — 2026-12-02 *(Staging)*
+### FleetOS Unified Fuel Price Logic (1 → 3 → 4 Waterfall)
+- **Backend (`regional-fuel-price.service.ts`, `regional-fuel-price.controller.ts`):** Added `resolveEffectiveFuelPrice()` implementing the 3-tier waterfall: **Tier 1** Verified Receipt / Station Pump Price → **Tier 3** ESN Regional Benchmark (by State / GPS + Fuel Type `PMS`/`AGO`/`DPK`, Admin-managed & auto-learned daily at 3 AM) → **Tier 4** ESN National Default fallback, plus `GET /api/v1/client/fuel-prices/effective`.
+- **Backend (`fleet.service.ts`, `fuel.service.ts`, `fleet.module.ts`, `fuel.module.ts`):** Eliminated hardcoded `₦1,350/L` across fleet summary, driver cost/km, and fuel forecast SQL queries; exposed `activeFuelPrice`, `fuelPriceSource`, and `fuelPriceTier` on `getVehicleDashboard`.
+- **Client Portal (`VehicleDetailsPage.tsx`, `TripManagementPage.tsx`):** Replaced hardcoded `1350` in Wallet Available Litres (now shows `Est. @ ₦X/L • <Source>`) and all Trip Management cost/savings calculations with the live effective fuel price.
+
+---
+
 ## [v1.17.4] — 2026-12-01 *(Production & Staging)*
 ### Fix Regional Fuel Price Column Typo in Fraud Engine
 - **Backend (`fuel-fraud.service.ts`):** Fixed `"pricePerLiter"` → `"pricePerLitre"` (and filtered `"fuelType" = 'PMS'`) in `getRegionalBenchmarkPrice()` so benchmark lookups match the `regional_fuel_prices` schema and stop throwing Postgres column mismatch errors.

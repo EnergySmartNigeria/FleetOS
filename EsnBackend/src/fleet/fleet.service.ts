@@ -32,6 +32,7 @@ import { WorkOrder, WorkOrderStatus, WorkOrderType } from './entities/work-order
 import { CreateWorkOrderDto, UpdateWorkOrderDto } from './dto/work-order.dto';
 import { GeocodingService } from './geocoding.service';
 import { MaintenanceVendorsService } from './maintenance-vendors.service';
+import { RegionalFuelPriceService } from '../fuel/regional-fuel-price.service';
 
 @Injectable()
 export class FleetService {
@@ -61,6 +62,7 @@ export class FleetService {
         private readonly geocodingService: GeocodingService,
         @Inject(forwardRef(() => OnafriqService)) private readonly onafriqService: OnafriqService,
         @Inject(forwardRef(() => MaintenanceVendorsService)) private readonly maintenanceVendorsService: MaintenanceVendorsService,
+        @Inject(forwardRef(() => RegionalFuelPriceService)) private readonly regionalFuelPriceService: RegionalFuelPriceService,
         @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
     ) { }
 
@@ -593,6 +595,21 @@ export class FleetService {
             resolvedAddress = await this.geocodingService.reverseGeocode(resolvedLat, resolvedLng).catch(() => null);
         }
 
+        const effectiveFuelPrice = await this.regionalFuelPriceService
+            .resolveEffectiveFuelPrice({
+                fuelType: (vehicle as any).fuelType,
+                addressOrState: resolvedAddress,
+                lat: resolvedLat,
+                lng: resolvedLng,
+            })
+            .catch(() => ({
+                pricePerLitre: 1350,
+                tier: 4 as const,
+                source: 'ESN National Default',
+                state: 'National Default',
+                fuelType: 'PMS' as const,
+            }));
+
         return {
             vehicle: {
                 ...vehicle,
@@ -605,6 +622,9 @@ export class FleetService {
                 monthlyMileage: Math.round(monthlyMileage * 10) / 10,
                 totalFuelUsed: Math.round(totalFuelUsed * 100) / 100,
                 fuelConsumption,
+                activeFuelPrice: effectiveFuelPrice.pricePerLitre,
+                fuelPriceSource: effectiveFuelPrice.source,
+                fuelPriceTier: effectiveFuelPrice.tier,
             },
             card,
             balance,
@@ -1049,6 +1069,8 @@ export class FleetService {
             }),
         );
 
+        const nationalPmsPrice = await this.regionalFuelPriceService.getNationalDefaultPrice('PMS').catch(() => 1350);
+
         const result = vehicles.map((vehicle) => {
             // Pick the primary (first active) card assigned to this vehicle
             const card = vehicle.cards?.find(c => c.status !== CardStatus.REQUESTED) || vehicle.cards?.[0] || null;
@@ -1059,7 +1081,7 @@ export class FleetService {
 
             const hasIot = Boolean(vehicle.imei && vehicle.imei.trim() !== '');
             const cardSpendToday = usedTodayMap[vehicle.id] || 0;
-            const cardLitresToday = cardSpendToday > 0 ? Math.round((cardSpendToday / 1350) * 10) / 10 : 0;
+            const cardLitresToday = cardSpendToday > 0 ? Math.round((cardSpendToday / nationalPmsPrice) * 10) / 10 : 0;
             const fuelUsedToday = hasIot && (todayFuelUsedMap[vehicle.id] || 0) > 0
                 ? todayFuelUsedMap[vehicle.id]
                 : cardLitresToday;
@@ -1843,6 +1865,7 @@ export class FleetService {
             driverEntries.set(key, entry);
         }
 
+        const benchmarkFuelPrice = await this.regionalFuelPriceService.getNationalDefaultPrice('PMS').catch(() => 1350);
         const scoreboard: any[] = [];
         for (const entry of driverEntries.values()) {
             const dIncidents = allIncidents.filter(
@@ -1877,10 +1900,10 @@ export class FleetService {
                 if (baselineL100 > 0) fuelEfficiency = 100 / baselineL100;
             }
 
-            // Compute Cost/KM using Lagos ₦1,350/L fuel price if card spend wasn't available
+            // Compute Cost/KM using active ESN benchmark fuel price if card spend wasn't available
             const costPerKm = totalDistance > 0 && totalFuel > 0
-                ? (totalFuel * 1350) / totalDistance
-                : (fuelEfficiency > 0 ? 1350 / fuelEfficiency : 0);
+                ? (totalFuel * benchmarkFuelPrice) / totalDistance
+                : (fuelEfficiency > 0 ? benchmarkFuelPrice / fuelEfficiency : 0);
 
             // Aligned scoring logic with Driver Intelligence
             const safetyDeductions =

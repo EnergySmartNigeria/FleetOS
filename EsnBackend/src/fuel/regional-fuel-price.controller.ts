@@ -175,4 +175,22 @@ export class ClientRegionalFuelPriceController {
         }
         return this.service.resolvePriceForLocation(address, ft);
     }
+
+    @Get('effective')
+    @ApiOperation({ summary: 'Resolve effective fuel price using FleetOS 1 -> 3 -> 4 waterfall (Receipt/Station -> Regional -> National Default)' })
+    async effective(
+        @Query('fuelType') fuelType?: string,
+        @Query('stationName') stationName?: string,
+        @Query('address') address?: string,
+        @Query('lat') lat?: string,
+        @Query('lng') lng?: string,
+    ) {
+        return this.service.resolveEffectiveFuelPrice({
+            fuelType,
+            stationName,
+            addressOrState: address,
+            lat: lat != null && !isNaN(Number(lat)) ? Number(lat) : null,
+            lng: lng != null && !isNaN(Number(lng)) ? Number(lng) : null,
+        });
+    }
 }

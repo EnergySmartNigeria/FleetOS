@@ -10,6 +10,7 @@ import { fetchFuelForecasts } from '@/store/slices/fuelForecastSlice';
 import { fetchVehiclePlayback, fetchFleetSummary } from '@/store/slices/vehiclesSlice';
 import { fetchTrips, fetchActiveTrips, fetchTripSummary, createTrip, updateTripStatus, deleteTrip, calculateTripFuelPlan } from '@/store/slices/tripManagementSlice';
 import { updateTripStopStatus, type TripStop } from '@/services/tripService';
+import api from '@/services/api';
 import { fetchDriverScorecard } from '@/store/slices/odometerSlice';
 import { format, subDays, startOfWeek, endOfWeek } from 'date-fns';
 
@@ -25,6 +26,20 @@ const TripManagementPage: React.FC = () => {
   const { driverScorecard, isDriverScorecardLoading } = useAppSelector((state) => state.odometer);
 
   const [activeTab, setActiveTab] = useState<'active-trips' | 'completed-trips' | 'trip-scheduling' | 'trip-playbacks' | 'fuel-planning' | 'driver-performance'>('active-trips');
+  const [benchmarkFuelPrice, setBenchmarkFuelPrice] = useState<number>(1350);
+
+  useEffect(() => {
+    let mounted = true;
+    api.get('/client/fuel-prices/effective')
+      .then((res: any) => {
+        const p = Number(res?.data?.pricePerLitre);
+        if (mounted && Number.isFinite(p) && p > 200) {
+          setBenchmarkFuelPrice(p);
+        }
+      })
+      .catch(() => {});
+    return () => { mounted = false; };
+  }, []);
 
   // Trip Logs Tab Filters
   const [completedSearch, setCompletedSearch] = useState('');
@@ -229,7 +244,7 @@ const TripManagementPage: React.FC = () => {
     const totalCost = filteredCompletedTrips.reduce((s, t) => {
       const est = Number(t.estimatedCost || 0);
       const fuel = Number(t.fuelConsumption || 0);
-      return s + (est > 0 ? est : fuel * 1350);
+      return s + (est > 0 ? est : fuel * benchmarkFuelPrice);
     }, 0);
     const totalMins = filteredCompletedTrips.reduce((s, t) => s + getTripDurationMins(t), 0);
     const avgEff = totalFuel > 0 ? totalDist / totalFuel : 0;
@@ -241,7 +256,7 @@ const TripManagementPage: React.FC = () => {
       avgDurationMins: count > 0 ? Math.round(totalMins / count) : 0,
       avgEff: Math.round(avgEff * 10) / 10,
     };
-  }, [filteredCompletedTrips]);
+  }, [filteredCompletedTrips, benchmarkFuelPrice]);
 
   const handleExportCompletedCsv = () => {
     if (filteredCompletedTrips.length === 0) return;
@@ -256,7 +271,7 @@ const TripManagementPage: React.FC = () => {
       const dist = Number(t.distance) || 0;
       const fuel = Number(t.fuelConsumption) || 0;
       const eff = fuel > 0 ? (dist / fuel).toFixed(1) : (t.fuelEfficiency ? (100 / Number(t.fuelEfficiency)).toFixed(1) : '0');
-      const cost = Number(t.estimatedCost) > 0 ? Math.round(Number(t.estimatedCost)) : Math.round(fuel * 1350);
+      const cost = Number(t.estimatedCost) > 0 ? Math.round(Number(t.estimatedCost)) : Math.round(fuel * benchmarkFuelPrice);
       return [
         formatTripCode(t),
         getTripDisplayName(t),
@@ -381,10 +396,10 @@ const TripManagementPage: React.FC = () => {
       avgEfficiency: Math.round(avgEfficiency * 10) / 10,
       onTimeRate,
       fuelSaved: Math.round(totalDistance * 0.05), // Estimated based on 5% optimization
-      costSavings: Math.round(totalDistance * 0.05 * 1350), // 1,350 NGN per liter savings
+      costSavings: Math.round(totalDistance * 0.05 * benchmarkFuelPrice),
       recentHistory: completedTrips.slice(0, 5)
     };
-  }, [trips, summary]);
+  }, [trips, summary, benchmarkFuelPrice]);
 
   const [tripForm, setTripForm] = useState({
     title: '',
@@ -1259,7 +1274,7 @@ const TripManagementPage: React.FC = () => {
                               const fuel = Number(trip.fuelConsumption) || 0;
                               const estCost = Number(trip.estimatedCost) > 0
                                 ? Math.round(Number(trip.estimatedCost))
-                                : Math.round(fuel * 1350);
+                                : Math.round(fuel * benchmarkFuelPrice);
                               const startOdo = Number(trip.startMileage) || 0;
                               const endOdo = Number(trip.endMileage) || 0;
                               const maxSpd = Number(trip.maxSpeed) || 0;
@@ -1381,7 +1396,7 @@ const TripManagementPage: React.FC = () => {
                           : (Number(trip.fuelEfficiency) > 0 ? 100 / Number(trip.fuelEfficiency) : 0);
                         const estCost = Number(trip.estimatedCost) > 0
                           ? Math.round(Number(trip.estimatedCost))
-                          : Math.round(fuel * 1350);
+                          : Math.round(fuel * benchmarkFuelPrice);
                         const costPerKm = dist > 0 && estCost > 0 ? Math.round(estCost / dist) : 0;
                         const startOdo = Number(trip.startMileage) || 0;
                         const endOdo = Number(trip.endMileage) || 0;
