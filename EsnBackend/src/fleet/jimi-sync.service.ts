@@ -1,4 +1,4 @@
-import { Injectable, Logger, Inject } from '@nestjs/common';
+import { Injectable, Logger, Inject, forwardRef } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -13,6 +13,7 @@ import { SafetyIncident, IncidentType, IncidentSeverity } from './entities/safet
 import { Driver } from './entities/driver.entity';
 import { JimiClient } from '../common/clients/jimi.client';
 import { FuelConsumptionService } from '../fuel/fuel-consumption.service';
+import { StationRefuelDetectorService } from '../fuel/station-refuel-detector.service';
 import { GeocodingService } from './geocoding.service';
 import { AlertNotificationService } from '../email/alert-notification.service';
 
@@ -37,6 +38,8 @@ export class JimiSyncService {
         private readonly driverRepository: Repository<Driver>,
         private readonly jimiClient: JimiClient,
         private readonly fuelConsumptionService: FuelConsumptionService,
+        @Inject(forwardRef(() => StationRefuelDetectorService))
+        private readonly stationRefuelDetector: StationRefuelDetectorService,
         private readonly geocodingService: GeocodingService,
         private readonly alertNotificationService: AlertNotificationService,
         @Inject(CACHE_MANAGER)
@@ -752,6 +755,9 @@ export class JimiSyncService {
                     else if (obd.totalMileage != null) rawDeviceMileage = parseFloat(obd.totalMileage) / 1000;
                 }
 
+                // Capture pre-update fuel level for station refuel delta detection
+                const prevRemainingFuel = vehicle.remainingFuel != null ? Number(vehicle.remainingFuel) : null;
+
                 // --- STEP 2: OBD Diagnostics (ALWAYS run if OBD data is available, independent of mileage) ---
                 if (obd) {
                     // Instantaneous RPM — API field is currentRPM per jimi.device.obd.list spec
@@ -1012,6 +1018,19 @@ export class JimiSyncService {
 
                     await this.telemetryRepository.save(telemetry);
                     this.logger.log(`📝 Telemetry Log: Saved new path/data for Vehicle ${vehicle.plateNumber}.`);
+
+                    // Station-anchored refuel detection & live pump price auto-discovery (non-blocking)
+                    await this.stationRefuelDetector.evaluateTelemetryPoint({
+                        vehicle,
+                        prevRemainingFuel,
+                        newRemainingFuel: vehicle.remainingFuel != null ? Number(vehicle.remainingFuel) : null,
+                        lat: vehicle.lastLatitude != null ? Number(vehicle.lastLatitude) : null,
+                        lng: vehicle.lastLongitude != null ? Number(vehicle.lastLongitude) : null,
+                        speed: Number(vehicle.currentSpeed || 0),
+                        timestamp: vehicle.lastLocationUpdate || new Date(),
+                    }).catch((err) => {
+                        this.logger.debug(`Station refuel detector skipped for ${vehicle.plateNumber}: ${err.message}`);
+                    });
 
                     // 3. Save new Alarms (with deduplication)
                     if (vehicleAlarms.length > 0) {

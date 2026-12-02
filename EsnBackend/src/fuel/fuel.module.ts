@@ -17,6 +17,7 @@ import { RegionalFuelPrice } from './entities/regional-fuel-price.entity';
 import { FuelStation } from './entities/fuel-station.entity';
 import { FuelStationBrand } from './entities/fuel-station-brand.entity';
 import { RegionalFuelPriceService } from './regional-fuel-price.service';
+import { StationRefuelDetectorService } from './station-refuel-detector.service';
 import {
     AdminRegionalFuelPriceController,
     ClientRegionalFuelPriceController,
@@ -43,7 +44,7 @@ import {
         AdminRegionalFuelPriceController,
         ClientRegionalFuelPriceController,
     ],
-    providers: [FuelService, FuelConsumptionService, RegionalFuelPriceService],
-    exports: [FuelService, FuelConsumptionService, RegionalFuelPriceService],
+    providers: [FuelService, FuelConsumptionService, RegionalFuelPriceService, StationRefuelDetectorService],
+    exports: [FuelService, FuelConsumptionService, RegionalFuelPriceService, StationRefuelDetectorService],
 })
 export class FuelModule { }

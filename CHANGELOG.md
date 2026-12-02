@@ -4,7 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
-## [v1.18.0] — 2026-12-02 *(Staging)*
+## [v1.18.1] — 2026-12-02 *(Staging)*
+### Station-Anchored Refuel Detection & Crowd-Sourced Live Pump Pricing
+- **Backend (`station-refuel-detector.service.ts`, `fuel.module.ts`, `jimi-sync.service.ts`):** Detects filling-station stops (`≤ 5 km/h` within 120m of `fuel_stations` or auto-discovered via OpenStreetMap `amenity=fuel`), tracks pre-refuel tank level (`L_before`), detects physical fuel increases (`ΔL ≥ 5 L`), cross-matches with Onafriq `card_spend` (±45 mins), auto-updates live station `pmsPrice`/`agoPrice` when within ±18% of state benchmark, logs verified `FuelLog` entries, and runs a 20-minute backfill sweep for quick refuels between 10-minute Jimi polls.
+
+---
+
+## [v1.18.0] — 2026-12-02 *(Production & Staging)*
 ### FleetOS Unified Fuel Price Logic (1 → 3 → 4 Waterfall)
 - **Backend (`regional-fuel-price.service.ts`, `regional-fuel-price.controller.ts`):** Added `resolveEffectiveFuelPrice()` implementing the 3-tier waterfall: **Tier 1** Verified Receipt / Station Pump Price → **Tier 3** ESN Regional Benchmark (by State / GPS + Fuel Type `PMS`/`AGO`/`DPK`, Admin-managed & auto-learned daily at 3 AM) → **Tier 4** ESN National Default fallback, plus `GET /api/v1/client/fuel-prices/effective`.
 - **Backend (`fleet.service.ts`, `fuel.service.ts`, `fleet.module.ts`, `fuel.module.ts`):** Eliminated hardcoded `₦1,350/L` across fleet summary, driver cost/km, and fuel forecast SQL queries; exposed `activeFuelPrice`, `fuelPriceSource`, and `fuelPriceTier` on `getVehicleDashboard`.
