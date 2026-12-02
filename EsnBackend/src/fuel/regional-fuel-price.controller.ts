@@ -6,6 +6,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { Role } from '../common/enums/role.enum';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RegionalFuelPriceService } from './regional-fuel-price.service';
+import { StationRefuelDetectorService } from './station-refuel-detector.service';
 import { RegionalFuelType } from './entities/regional-fuel-price.entity';
 
 @ApiTags('Admin Regional Fuel Pricing')
@@ -14,7 +15,38 @@ import { RegionalFuelType } from './entities/regional-fuel-price.entity';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles(Role.ADMIN)
 export class AdminRegionalFuelPriceController {
-    constructor(private readonly service: RegionalFuelPriceService) {}
+    constructor(
+        private readonly service: RegionalFuelPriceService,
+        private readonly stationRefuelDetector: StationRefuelDetectorService,
+    ) {}
+
+    @Get('observations')
+    @ApiOperation({ summary: 'List detected station refuel price observations awaiting Admin verification' })
+    async listObservations(@Query('status') status?: string) {
+        return this.stationRefuelDetector.listObservations(status);
+    }
+
+    @Post('observations/:id/approve')
+    @ApiOperation({ summary: 'Approve a detected station refuel price observation and publish to filling station' })
+    async approveObservation(
+        @CurrentUser() user: any,
+        @Param('id') id: string,
+        @Body() body?: { updateRegionalBenchmark?: boolean; notes?: string },
+    ) {
+        const reviewer = user?.email || user?.firstName || 'Admin';
+        return this.stationRefuelDetector.approveObservation(id, reviewer, body);
+    }
+
+    @Post('observations/:id/reject')
+    @ApiOperation({ summary: 'Reject a detected station refuel price observation' })
+    async rejectObservation(
+        @CurrentUser() user: any,
+        @Param('id') id: string,
+        @Body() body?: { notes?: string },
+    ) {
+        const reviewer = user?.email || user?.firstName || 'Admin';
+        return this.stationRefuelDetector.rejectObservation(id, reviewer, body?.notes);
+    }
 
     @Get()
     @ApiOperation({ summary: 'List all regional fuel price benchmarks across Nigerian states' })

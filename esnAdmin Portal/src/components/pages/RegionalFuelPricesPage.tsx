@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Building2, CloudDownload, Fuel, ImagePlus, MapPin, Plus, RefreshCw, Save, Sparkles, Trash2 } from 'lucide-react';
-import { apiService, type AdminFuelBrandRecord, type RegionalFuelPriceRecord } from '../../services/api';
+import { Bell, Building2, CheckCircle2, CloudDownload, Fuel, ImagePlus, MapPin, Plus, RefreshCw, Save, Sparkles, Trash2, XCircle } from 'lucide-react';
+import { apiService, type AdminFuelBrandRecord, type RegionalFuelPriceRecord, type StationPriceObservationRecord } from '../../services/api';
 import './RegionalFuelPricesPage.css';
 
 const GPS_PRESETS = [
@@ -12,7 +12,12 @@ const GPS_PRESETS = [
 ];
 
 const RegionalFuelPricesPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'benchmarks' | 'brands'>('benchmarks');
+  const [activeTab, setActiveTab] = useState<'benchmarks' | 'verification' | 'brands'>('benchmarks');
+  const [observations, setObservations] = useState<StationPriceObservationRecord[]>([]);
+  const [pendingObsCount, setPendingObsCount] = useState(0);
+  const [obsFilter, setObsFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
+  const [obsLoading, setObsLoading] = useState(false);
+  const [obsActionId, setObsActionId] = useState<string | null>(null);
   const [prices, setPrices] = useState<RegionalFuelPriceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -90,9 +95,57 @@ const RegionalFuelPricesPage: React.FC = () => {
     }
   };
 
+  const loadObservations = async (status: 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' = obsFilter) => {
+    setObsLoading(true);
+    try {
+      const res = await apiService.getStationPriceObservations(status);
+      setObservations(Array.isArray(res?.items) ? res.items : []);
+      setPendingObsCount(Number(res?.pendingCount || 0));
+    } catch {
+      // Non-blocking
+    } finally {
+      setObsLoading(false);
+    }
+  };
+
+  const handleApproveObservation = async (obs: StationPriceObservationRecord, updateRegionalBenchmark = false) => {
+    setObsActionId(obs.id);
+    setBanner(null);
+    try {
+      await apiService.approveStationPriceObservation(obs.id, { updateRegionalBenchmark });
+      await Promise.all([loadObservations(obsFilter), loadPrices()]);
+      setBanner({
+        type: 'success',
+        text: `Verified & published ₦${Math.round(Number(obs.calculatedPricePerLitre)).toLocaleString()}/L for ${obs.stationName}${updateRegionalBenchmark ? ` and updated ${obs.stationState} (${obs.fuelType}) benchmark` : ''}.`,
+      });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to approve price observation.' });
+    } finally {
+      setObsActionId(null);
+    }
+  };
+
+  const handleRejectObservation = async (obs: StationPriceObservationRecord) => {
+    setObsActionId(obs.id);
+    setBanner(null);
+    try {
+      await apiService.rejectStationPriceObservation(obs.id, 'Rejected by Admin during verification');
+      await loadObservations(obsFilter);
+      setBanner({
+        type: 'success',
+        text: `Rejected observation for ${obs.vehiclePlate} at ${obs.stationName}.`,
+      });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to reject price observation.' });
+    } finally {
+      setObsActionId(null);
+    }
+  };
+
   useEffect(() => {
     loadPrices();
     loadBrands();
+    loadObservations('ALL');
   }, []);
 
   const filteredBrands = useMemo(() => {
@@ -427,7 +480,48 @@ const RegionalFuelPricesPage: React.FC = () => {
         </div>
       )}
 
-      {/* Section Tabs: State Benchmarks vs Filling Station Brands */}
+      {pendingObsCount > 0 && (() => {
+        const latest = observations.find((o) => o.status === 'PENDING') || observations[0];
+        return (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              padding: '12px 16px',
+              marginBottom: '16px',
+              borderRadius: '12px',
+              background: '#fff7ed',
+              border: '1px solid #fed7aa',
+              color: '#9a3412',
+              fontSize: '13px',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <Bell size={16} color="#ea580c" />
+              <span>
+                <strong>{pendingObsCount} fuel purchase{pendingObsCount > 1 ? 's' : ''} awaiting price verification</strong>
+                {latest ? (
+                  <> — Vehicle <strong>{latest.vehiclePlate}</strong> bought <strong>{Number(latest.litresAdded).toFixed(1)} L</strong> for <strong>₦{Math.round(Number(latest.amountPaid)).toLocaleString()}</strong> (<strong>₦{Math.round(Number(latest.calculatedPricePerLitre)).toLocaleString()}/L</strong>) at <strong>{latest.stationName}</strong>.</>
+                ) : null}
+              </span>
+            </div>
+            {activeTab !== 'verification' && (
+              <button
+                type="button"
+                className="rfp-btn rfp-btn-primary"
+                style={{ padding: '6px 12px', fontSize: '12px', whiteSpace: 'nowrap' }}
+                onClick={() => setActiveTab('verification')}
+              >
+                Verify Prices
+              </button>
+            )}
+          </div>
+        );
+      })()}
+
+      {/* Section Tabs: State Benchmarks vs Price Verification Queue vs Filling Station Brands */}
       <div className="rfp-tabs">
         <button
           type="button"
@@ -439,6 +533,17 @@ const RegionalFuelPricesPage: React.FC = () => {
         </button>
         <button
           type="button"
+          className={`rfp-tab-btn ${activeTab === 'verification' ? 'active' : ''}`}
+          onClick={() => {
+            setActiveTab('verification');
+            loadObservations(obsFilter);
+          }}
+        >
+          <Bell size={15} />
+          <span>Price Verification ({pendingObsCount > 0 ? `${pendingObsCount} Pending` : observations.length})</span>
+        </button>
+        <button
+          type="button"
           className={`rfp-tab-btn ${activeTab === 'brands' ? 'active' : ''}`}
           onClick={() => setActiveTab('brands')}
         >
@@ -447,7 +552,155 @@ const RegionalFuelPricesPage: React.FC = () => {
         </button>
       </div>
 
-      {activeTab === 'brands' ? (
+      {activeTab === 'verification' ? (
+        <div className="rfp-card">
+          <div className="rfp-toolbar">
+            <div className="rfp-filters">
+              {(['ALL', 'PENDING', 'APPROVED', 'REJECTED'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  className={`rfp-btn ${obsFilter === st ? 'rfp-btn-primary' : 'rfp-btn-secondary'}`}
+                  style={{ padding: '6px 12px', fontSize: '12px' }}
+                  onClick={() => {
+                    setObsFilter(st);
+                    loadObservations(st);
+                  }}
+                >
+                  {st === 'ALL' ? 'All' : st.charAt(0) + st.slice(1).toLowerCase()}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="rfp-btn rfp-btn-secondary"
+              onClick={() => loadObservations(obsFilter)}
+              disabled={obsLoading}
+            >
+              <RefreshCw size={14} />
+              <span>{obsLoading ? 'Refreshing...' : 'Refresh Queue'}</span>
+            </button>
+          </div>
+
+          <div className="rfp-table-wrap">
+            <table className="rfp-table">
+              <thead>
+                <tr>
+                  <th>Detected</th>
+                  <th>Vehicle</th>
+                  <th>Filling Station</th>
+                  <th>Amount Paid</th>
+                  <th>Litres Added (ΔL)</th>
+                  <th>Calculated ₦/L</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {obsLoading && observations.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} style={{ textAlign: 'center', padding: '28px', color: '#6b7280' }}>
+                      Loading detected station refuels...
+                    </td>
+                  </tr>
+                ) : observations.length === 0 ? (
+                  <tr>
+                    <td colSpan={8} style={{ textAlign: 'center', padding: '28px', color: '#6b7280' }}>
+                      No station fuel purchases detected yet. When a tracked vehicle stops at a filling station and refuels with an Onafriq card, it will appear here automatically for price verification.
+                    </td>
+                  </tr>
+                ) : (
+                  observations.map((obs) => {
+                    const calcPrice = Math.round(Number(obs.calculatedPricePerLitre));
+                    const variance = obs.variancePercent != null ? Number(obs.variancePercent) : null;
+                    const busy = obsActionId === obs.id;
+                    return (
+                      <tr key={obs.id}>
+                        <td style={{ whiteSpace: 'nowrap', fontSize: '12px', color: '#4b5563' }}>
+                          {new Date(obs.detectedAt).toLocaleString()}
+                        </td>
+                        <td style={{ fontWeight: 600 }}>{obs.vehiclePlate}</td>
+                        <td>
+                          <div style={{ fontWeight: 600 }}>{obs.stationName}</div>
+                          <div style={{ fontSize: '11px', color: '#6b7280' }}>{obs.stationState} • {obs.fuelType}</div>
+                        </td>
+                        <td style={{ fontWeight: 600 }}>₦{Math.round(Number(obs.amountPaid)).toLocaleString()}</td>
+                        <td>{Number(obs.litresAdded).toFixed(1)} L</td>
+                        <td>
+                          <div style={{ fontWeight: 700, color: '#ea580c' }}>₦{calcPrice.toLocaleString()}/L</div>
+                          {variance != null && (
+                            <div style={{ fontSize: '11px', color: Math.abs(variance) > 15 ? '#dc2626' : '#6b7280' }}>
+                              {variance > 0 ? `+${variance.toFixed(1)}%` : `${variance.toFixed(1)}%`} vs benchmark
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <span
+                            style={{
+                              fontSize: '12px',
+                              fontWeight: 600,
+                              color:
+                                obs.status === 'APPROVED'
+                                  ? '#15803d'
+                                  : obs.status === 'REJECTED'
+                                    ? '#b91c1c'
+                                    : '#b45309',
+                            }}
+                          >
+                            {obs.status === 'PENDING' ? 'Pending Verification' : obs.status === 'APPROVED' ? 'Approved' : 'Rejected'}
+                          </span>
+                          {obs.reviewedBy && (
+                            <div style={{ fontSize: '11px', color: '#6b7280' }}>by {obs.reviewedBy}</div>
+                          )}
+                        </td>
+                        <td>
+                          {obs.status === 'PENDING' ? (
+                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="rfp-btn rfp-btn-primary"
+                                style={{ padding: '5px 10px', fontSize: '12px' }}
+                                disabled={busy}
+                                onClick={() => handleApproveObservation(obs, false)}
+                                title="Approve and publish this pump price to the filling station"
+                              >
+                                <CheckCircle2 size={13} />
+                                <span>Approve</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="rfp-btn rfp-btn-secondary"
+                                style={{ padding: '5px 10px', fontSize: '12px' }}
+                                disabled={busy}
+                                onClick={() => handleApproveObservation(obs, true)}
+                                title="Approve station price AND update the state benchmark"
+                              >
+                                <span>+ State</span>
+                              </button>
+                              <button
+                                type="button"
+                                className="rfp-btn rfp-btn-secondary"
+                                style={{ padding: '5px 10px', fontSize: '12px', color: '#b91c1c' }}
+                                disabled={busy}
+                                onClick={() => handleRejectObservation(obs)}
+                              >
+                                <XCircle size={13} />
+                                <span>Reject</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <span style={{ fontSize: '12px', color: '#9ca3af' }}>—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : activeTab === 'brands' ? (
         <div className="rfp-card">
           <div className="rfp-toolbar">
             <div className="rfp-filters">

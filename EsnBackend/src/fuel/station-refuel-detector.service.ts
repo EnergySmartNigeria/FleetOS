@@ -1,9 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Between, MoreThanOrEqual } from 'typeorm';
+import { Repository, Between, MoreThanOrEqual, DataSource } from 'typeorm';
 import { Cron } from '@nestjs/schedule';
 import { FuelStation } from './entities/fuel-station.entity';
 import { FuelLog } from './entities/fuel-log.entity';
+import { StationPriceObservation, PriceObservationStatus } from './entities/station-price-observation.entity';
 import { Vehicle } from '../fleet/entities/vehicle.entity';
 import { Transaction } from '../transactions/entities/transaction.entity';
 import { TelemetryLog } from '../fleet/entities/telemetry-log.entity';
@@ -22,7 +23,7 @@ interface ActiveStationVisit {
 }
 
 @Injectable()
-export class StationRefuelDetectorService {
+export class StationRefuelDetectorService implements OnModuleInit {
     private readonly logger = new Logger(StationRefuelDetectorService.name);
     private readonly activeVisits = new Map<string, ActiveStationVisit>();
     private readonly osmGridCache = new Map<string, { checkedAt: number; stationId: string | null }>();
@@ -35,15 +36,47 @@ export class StationRefuelDetectorService {
         private readonly stationRepo: Repository<FuelStation>,
         @InjectRepository(FuelLog)
         private readonly fuelLogRepo: Repository<FuelLog>,
+        @InjectRepository(StationPriceObservation)
+        private readonly observationRepo: Repository<StationPriceObservation>,
         @InjectRepository(Vehicle)
         private readonly vehicleRepo: Repository<Vehicle>,
         @InjectRepository(Transaction)
         private readonly txRepo: Repository<Transaction>,
         @InjectRepository(TelemetryLog)
         private readonly telemetryRepo: Repository<TelemetryLog>,
+        private readonly dataSource: DataSource,
         private readonly geocodingService: GeocodingService,
         private readonly regionalFuelPriceService: RegionalFuelPriceService,
     ) {}
+
+    async onModuleInit() {
+        await this.dataSource.query(`
+            CREATE TABLE IF NOT EXISTS "station_price_observations" (
+                "id" uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+                "vehicleId" varchar(64) NOT NULL,
+                "vehiclePlate" varchar(40) NOT NULL,
+                "stationId" varchar(64),
+                "stationName" varchar(160) NOT NULL,
+                "stationState" varchar(80) NOT NULL DEFAULT 'Lagos',
+                "fuelType" varchar(16) NOT NULL DEFAULT 'PMS',
+                "amountPaid" numeric(12,2) NOT NULL,
+                "litresAdded" numeric(10,2) NOT NULL,
+                "calculatedPricePerLitre" numeric(10,2) NOT NULL,
+                "benchmarkPriceAtTime" numeric(10,2),
+                "variancePercent" numeric(6,2),
+                "transactionId" varchar(64),
+                "status" varchar(20) NOT NULL DEFAULT 'PENDING',
+                "reviewedBy" varchar(120),
+                "reviewedAt" timestamp,
+                "notes" text,
+                "detectedAt" timestamp NOT NULL DEFAULT NOW(),
+                "createdAt" timestamp NOT NULL DEFAULT NOW(),
+                "updatedAt" timestamp NOT NULL DEFAULT NOW()
+            )
+        `).catch((err) => {
+            this.logger.warn(`station_price_observations table ensure skipped: ${err.message}`);
+        });
+    }
 
     private haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
         const R = 6371000;
@@ -255,30 +288,42 @@ export class StationRefuelDetectorService {
         if (matchingTx && Math.abs(Number(matchingTx.amount)) >= 3000) {
             const paid = Math.abs(Number(matchingTx.amount));
             finalCost = paid;
-            const impliedPrice = paid / deltaLitres;
+            const impliedPrice = Math.round((paid / deltaLitres) * 100) / 100;
             const benchmark = await this.regionalFuelPriceService.resolvePriceForLocation(visit.stationState, fuelType);
-            const minSafe = Math.max(700, benchmark.pricePerLitre * 0.82);
-            const maxSafe = Math.min(2500, benchmark.pricePerLitre * 1.18);
+            const variancePct =
+                benchmark.pricePerLitre > 0
+                    ? Math.round(((impliedPrice - benchmark.pricePerLitre) / benchmark.pricePerLitre) * 10000) / 100
+                    : null;
 
-            if (impliedPrice >= minSafe && impliedPrice <= maxSafe) {
-                const roundedPrice = Math.round(impliedPrice);
-                const station = await this.stationRepo.findOne({ where: { id: visit.stationId } });
-                if (station) {
-                    if (fuelType === 'AGO') station.agoPrice = roundedPrice;
-                    else if (fuelType === 'DPK') station.dpkPrice = roundedPrice;
-                    else station.pmsPrice = roundedPrice;
-                    station.source = 'FleetOS Auto-Verified';
-                    station.lastUpdated = new Date();
-                    await this.stationRepo.save(station);
-                    this.logger.log(
-                        `💰 Live Station Pump Price Updated: ${station.name} (${fuelType}) -> ₦${roundedPrice}/L ` +
-                        `from ${vehicle.plateNumber} (₦${paid.toLocaleString()} ÷ ${deltaLitres.toFixed(1)}L)`,
-                    );
-                }
-                note += ` • Matched card spend ₦${paid.toLocaleString()} (₦${roundedPrice}/L)`;
-            } else {
-                note += ` • Card spend ₦${paid.toLocaleString()} implied ₦${Math.round(impliedPrice)}/L (outside ±18% benchmark — station price not updated)`;
+            // Queue a PENDING price observation for Admin verification (deduped within ±30m)
+            const existingObs = await this.observationRepo.findOne({
+                where: { vehicleId: vehicle.id, detectedAt: Between(dedupStart, dedupEnd) },
+            });
+            if (!existingObs && impliedPrice >= 300 && impliedPrice <= 5000) {
+                const obs = this.observationRepo.create({
+                    vehicleId: vehicle.id,
+                    vehiclePlate: vehicle.plateNumber || 'Unknown',
+                    stationId: visit.stationId,
+                    stationName: visit.stationName,
+                    stationState: visit.stationState || 'Lagos',
+                    fuelType,
+                    amountPaid: paid,
+                    litresAdded: Math.round(deltaLitres * 100) / 100,
+                    calculatedPricePerLitre: impliedPrice,
+                    benchmarkPriceAtTime: benchmark.pricePerLitre,
+                    variancePercent: variancePct,
+                    transactionId: matchingTx.id,
+                    status: 'PENDING',
+                    notes: `Vehicle ${vehicle.plateNumber} purchased ₦${paid.toLocaleString()} for ${deltaLitres.toFixed(1)}L at ${visit.stationName} (₦${Math.round(impliedPrice).toLocaleString()}/L)`,
+                    detectedAt: eventTime,
+                });
+                await this.observationRepo.save(obs);
+                this.logger.log(
+                    `🔔 Admin Price Verification Queued: ${vehicle.plateNumber} at ${visit.stationName} — ` +
+                    `₦${paid.toLocaleString()} ÷ ${deltaLitres.toFixed(1)}L = ₦${Math.round(impliedPrice)}/L`,
+                );
             }
+            note += ` • Matched card spend ₦${paid.toLocaleString()} (₦${Math.round(impliedPrice)}/L — queued for Admin verification)`;
         } else {
             const eff = await this.regionalFuelPriceService.resolveEffectiveFuelPrice({
                 fuelType,
@@ -370,5 +415,79 @@ export class StationRefuelDetectorService {
         } catch (err) {
             this.logger.warn(`Station refuel sweep skipped: ${err.message}`);
         }
+    }
+
+    async listObservations(status?: string): Promise<{
+        items: StationPriceObservation[];
+        pendingCount: number;
+    }> {
+        const normalized = (status || 'ALL').toUpperCase();
+        const where: any =
+            normalized === 'PENDING' || normalized === 'APPROVED' || normalized === 'REJECTED'
+                ? { status: normalized as PriceObservationStatus }
+                : {};
+        const [items, pendingCount] = await Promise.all([
+            this.observationRepo.find({
+                where,
+                order: { detectedAt: 'DESC' },
+                take: 100,
+            }),
+            this.observationRepo.count({ where: { status: 'PENDING' } }),
+        ]);
+        return { items, pendingCount };
+    }
+
+    async approveObservation(
+        id: string,
+        reviewedBy: string,
+        opts?: { updateRegionalBenchmark?: boolean; notes?: string },
+    ): Promise<StationPriceObservation> {
+        const obs = await this.observationRepo.findOne({ where: { id } });
+        if (!obs) throw new NotFoundException('Price observation not found');
+
+        const roundedPrice = Math.round(Number(obs.calculatedPricePerLitre));
+        if (obs.stationId) {
+            const station = await this.stationRepo.findOne({ where: { id: obs.stationId } });
+            if (station) {
+                if (obs.fuelType === 'AGO') station.agoPrice = roundedPrice;
+                else if (obs.fuelType === 'DPK') station.dpkPrice = roundedPrice;
+                else station.pmsPrice = roundedPrice;
+                station.source = `Admin Verified (${obs.vehiclePlate})`;
+                station.lastUpdated = new Date();
+                await this.stationRepo.save(station);
+            }
+        }
+
+        if (opts?.updateRegionalBenchmark && obs.stationState) {
+            await this.regionalFuelPriceService.upsert(
+                {
+                    state: obs.stationState,
+                    fuelType: obs.fuelType,
+                    pricePerLitre: roundedPrice,
+                    source: `Admin Verified Refuel (${obs.stationName})`,
+                },
+                reviewedBy,
+            );
+        }
+
+        obs.status = 'APPROVED';
+        obs.reviewedBy = reviewedBy;
+        obs.reviewedAt = new Date();
+        if (opts?.notes) obs.notes = opts.notes;
+        return this.observationRepo.save(obs);
+    }
+
+    async rejectObservation(
+        id: string,
+        reviewedBy: string,
+        notes?: string,
+    ): Promise<StationPriceObservation> {
+        const obs = await this.observationRepo.findOne({ where: { id } });
+        if (!obs) throw new NotFoundException('Price observation not found');
+        obs.status = 'REJECTED';
+        obs.reviewedBy = reviewedBy;
+        obs.reviewedAt = new Date();
+        if (notes) obs.notes = notes;
+        return this.observationRepo.save(obs);
     }
 }

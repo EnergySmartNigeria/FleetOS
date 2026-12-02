@@ -1182,6 +1182,39 @@ class ApiService {
     });
   }
 
+  async getStationPriceObservations(status: 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' = 'ALL'): Promise<{
+    items: StationPriceObservationRecord[];
+    pendingCount: number;
+  }> {
+    return this.request({
+      method: 'GET',
+      url: 'admin/fuel-prices/observations',
+      params: { status },
+    });
+  }
+
+  async approveStationPriceObservation(
+    id: string,
+    body?: { updateRegionalBenchmark?: boolean; notes?: string },
+  ): Promise<StationPriceObservationRecord> {
+    return this.request({
+      method: 'POST',
+      url: `admin/fuel-prices/observations/${id}/approve`,
+      data: body || {},
+    });
+  }
+
+  async rejectStationPriceObservation(
+    id: string,
+    notes?: string,
+  ): Promise<StationPriceObservationRecord> {
+    return this.request({
+      method: 'POST',
+      url: `admin/fuel-prices/observations/${id}/reject`,
+      data: { notes },
+    });
+  }
+
   async recalculateRegionalPricesFromFleet(days = 30): Promise<{
     samplesAnalyzed: number;
     statesUpdated: number;
@@ -1596,6 +1629,28 @@ export interface RegionalFuelPriceRecord {
   updatedBy: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface StationPriceObservationRecord {
+  id: string;
+  vehicleId: string;
+  vehiclePlate: string;
+  stationId: string | null;
+  stationName: string;
+  stationState: string;
+  fuelType: 'PMS' | 'AGO' | 'DPK';
+  amountPaid: number;
+  litresAdded: number;
+  calculatedPricePerLitre: number;
+  benchmarkPriceAtTime: number | null;
+  variancePercent: number | null;
+  transactionId: string | null;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  notes: string | null;
+  detectedAt: string;
+  createdAt: string;
 }
 
 // Create and export singleton instance

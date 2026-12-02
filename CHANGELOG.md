@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.18.2] — 2026-12-02 *(Staging)*
+### Admin Price Verification Queue & Station Purchase Alerts
+- **Backend (`station-price-observation.entity.ts`, `station-refuel-detector.service.ts`, `regional-fuel-price.controller.ts`):** Queues every detected filling-station refuel (`amountPaid ÷ ΔL = ₦/L`) into `station_price_observations` as `PENDING` instead of blindly overwriting pump prices; added Admin endpoints `GET /api/v1/admin/fuel-prices/observations`, `POST .../approve` (publishes station pump price & optionally updates state benchmark), and `POST .../reject`.
+- **Admin Portal (`RegionalFuelPricesPage.tsx`, `api.ts`):** Added a live **Admin Alert Banner** when new station purchases await verification (*"Vehicle XXXX bought XX L for ₦XX,XXX (₦X,XXX/L) at Station Y"*) and a dedicated **Price Verification** tab with 1-click **Approve**, **+ State**, and **Reject** controls.
+
+---
+
 ## [v1.18.1] — 2026-12-02 *(Staging)*
 ### Station-Anchored Refuel Detection & Crowd-Sourced Live Pump Pricing
 - **Backend (`station-refuel-detector.service.ts`, `fuel.module.ts`, `jimi-sync.service.ts`):** Detects filling-station stops (`≤ 5 km/h` within 120m of `fuel_stations` or auto-discovered via OpenStreetMap `amenity=fuel`), tracks pre-refuel tank level (`L_before`), detects physical fuel increases (`ΔL ≥ 5 L`), cross-matches with Onafriq `card_spend` (±45 mins), auto-updates live station `pmsPrice`/`agoPrice` when within ±18% of state benchmark, logs verified `FuelLog` entries, and runs a 20-minute backfill sweep for quick refuels between 10-minute Jimi polls.

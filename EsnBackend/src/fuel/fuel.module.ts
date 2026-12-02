@@ -16,6 +16,7 @@ import { FuelConsumptionService } from './fuel-consumption.service';
 import { RegionalFuelPrice } from './entities/regional-fuel-price.entity';
 import { FuelStation } from './entities/fuel-station.entity';
 import { FuelStationBrand } from './entities/fuel-station-brand.entity';
+import { StationPriceObservation } from './entities/station-price-observation.entity';
 import { RegionalFuelPriceService } from './regional-fuel-price.service';
 import { StationRefuelDetectorService } from './station-refuel-detector.service';
 import {
@@ -30,6 +31,7 @@ import {
             RegionalFuelPrice,
             FuelStation,
             FuelStationBrand,
+            StationPriceObservation,
             Vehicle,
             Transaction,
             FuelTransaction,
