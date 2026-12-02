@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.18.4] — 2026-12-02 *(Production & Staging)*
+### Approved-Only Auto-Learn from Fleet
+- **Backend (`regional-fuel-price.service.ts`):** Updated `recalculateFromFleetRefuels()` (used by both the 3:00 AM cron and the **Auto-Learn from Fleet** button) to learn strictly from **Admin-Approved** `station_price_observations` (separating `PMS`/`AGO`/`DPK`) plus verified manual `fuel_logs`, preventing unverified or rejected swipes from ever altering regional benchmarks.
+
+---
+
 ## [v1.18.3] — 2026-12-02 *(Production & Staging)*
 ### Reports Center: Fix Preview & Enable PDF, Excel & CSV Downloads
 - **Backend (`reports.controller.ts`, `reports.service.ts`):** Added `/api/v1/client/reports/templates` alias so template loading never 404s, and scoped `downloadReport` to `companyId` (in addition to `userId`) so all team members can preview and download company reports.

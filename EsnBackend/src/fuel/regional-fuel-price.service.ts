@@ -6,6 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { RegionalFuelPrice, RegionalFuelType } from './entities/regional-fuel-price.entity';
 import { FuelStation } from './entities/fuel-station.entity';
 import { FuelStationBrand } from './entities/fuel-station-brand.entity';
+import { StationPriceObservation } from './entities/station-price-observation.entity';
 import { FuelLog } from './entities/fuel-log.entity';
 import { Transaction } from '../transactions/entities/transaction.entity';
 import { TelemetryLog } from '../fleet/entities/telemetry-log.entity';
@@ -89,6 +90,8 @@ export class RegionalFuelPriceService implements OnModuleInit {
         private readonly stationRepo: Repository<FuelStation>,
         @InjectRepository(FuelStationBrand)
         private readonly brandRepo: Repository<FuelStationBrand>,
+        @InjectRepository(StationPriceObservation)
+        private readonly observationRepo: Repository<StationPriceObservation>,
         @InjectRepository(FuelLog)
         private readonly fuelLogRepo: Repository<FuelLog>,
         @InjectRepository(Transaction)
@@ -838,49 +841,39 @@ export class RegionalFuelPriceService implements OnModuleInit {
             return resolved.matched ? resolved.state : null;
         };
 
-        // 1. Source A: Verified FuelLogs (amount >= 5L, cost > 0)
+        // 1. Source A (Primary): Admin-APPROVED station price observations (exact state + PMS/AGO/DPK)
+        const approvedObs = await this.observationRepo.find({
+            where: {
+                status: 'APPROVED',
+                detectedAt: MoreThanOrEqual(since),
+            },
+            take: 500,
+            order: { detectedAt: 'DESC' },
+        });
+        for (const obs of approvedObs) {
+            const p = Number(obs.calculatedPricePerLitre || 0);
+            if (obs.stationState && p >= 700 && p <= 2500) {
+                addSample(obs.stationState, this.normalizeFuelType(obs.fuelType), p);
+            }
+        }
+
+        // 2. Source B (Secondary): Verified manual FuelLogs (excluding unverified auto-detected rows)
         const logs = await this.fuelLogRepo.find({
             where: { createdAt: MoreThanOrEqual(since) },
             take: 300,
             order: { createdAt: 'DESC' },
         });
         for (const log of logs) {
+            const noteStr = String((log as any).notes || '').toLowerCase();
+            if (noteStr.includes('queued for admin verification') || noteStr.includes('no matching onafriq card spend')) {
+                continue;
+            }
             const litres = Number(log.amount || 0);
             const cost = Number(log.cost || 0);
             if (litres < 5 || cost <= 0) continue;
             const implied = cost / litres;
             if (implied < 700 || implied > 2500) continue;
             const state = await resolveVehicleStateAt(log.vehicleId, log.createdAt);
-            if (state) addSample(state, 'PMS', implied);
-        }
-
-        // 2. Source B: Onafriq card spend ÷ OBD tank jump ΔL within ±45 mins
-        const recentTxs = await this.txRepo.find({
-            where: { createdAt: MoreThanOrEqual(since) },
-            take: 250,
-            order: { createdAt: 'DESC' },
-        });
-        for (const tx of recentTxs) {
-            const vehicleId = (tx as any).vehicleId;
-            const amountPaid = Math.abs(Number(tx.amount || 0));
-            if (!vehicleId || amountPaid < 5000) continue;
-            const txTime = tx.createdAt || new Date();
-            const winStart = new Date(txTime.getTime() - 45 * 60 * 1000);
-            const winEnd = new Date(txTime.getTime() + 45 * 60 * 1000);
-            const windowLogs = await this.telemetryRepo.find({
-                where: { vehicleId, timestamp: Between(winStart, winEnd) },
-                order: { timestamp: 'ASC' },
-            });
-            if (windowLogs.length < 2) continue;
-            const fuels = windowLogs
-                .map((l) => Number(l.remainingFuel))
-                .filter((f) => Number.isFinite(f) && f > 0);
-            if (fuels.length < 2) continue;
-            const deltaLitres = Math.max(...fuels) - Math.min(...fuels);
-            if (deltaLitres < 5) continue;
-            const implied = amountPaid / deltaLitres;
-            if (implied < 700 || implied > 2500) continue;
-            const state = await resolveVehicleStateAt(vehicleId, txTime);
             if (state) addSample(state, 'PMS', implied);
         }
 
