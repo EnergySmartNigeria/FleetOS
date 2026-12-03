@@ -4,6 +4,16 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.19.0] — 2026-12-03 *(Staging)*
+### User Provisioning & Lifecycle Audit Trail
+- **Backend (`user-audit-log.entity.ts`, `user-audit.service.ts`, `users.service.ts`, `users.controller.ts`, `auth.service.ts`, `admin/auth.controller.ts`, `client/auth.controller.ts`, `companies.service.ts`, `client-onboarding.service.ts`):**
+  - Added append-only `user_audit_logs` table and additive provisioning columns on `users` (`registrationSource`, `createdByUserId`, `createdByEmail`, `registrationIp`, `registrationDevice`, `registrationLocation`, `lastLoginAt`, `lastLoginIp`) via safe `ADD COLUMN IF NOT EXISTS`.
+  - Captures how each user was added (`ADMIN_PORTAL`, `CORPORATE_ONBOARDING`, `COMPANY_SIGNUP`, `SELF_REGISTRATION`, `SYSTEM_PROCESS`), who added them, registration timestamp, real client IP, parsed device/OS, and async cached city/country geolocation.
+  - Added `GET /api/v1/admin/users/audit-trail` and `GET /api/v1/admin/users/:id/audit-trail`.
+- **Admin Portal (`UserAuditTrailPage.tsx`, `Sidebar.tsx`, `Dashboard.tsx`, `api.ts`):** Added **System → User Audit Trail** with User Registration Origins, Full Event Timeline, search/process/action filters, and 1-click CSV export.
+
+---
+
 ## [v1.18.4] — 2026-12-02 *(Production & Staging)*
 ### Approved-Only Auto-Learn from Fleet
 - **Backend (`regional-fuel-price.service.ts`):** Updated `recalculateFromFleetRefuels()` (used by both the 3:00 AM cron and the **Auto-Learn from Fleet** button) to learn strictly from **Admin-Approved** `station_price_observations` (separating `PMS`/`AGO`/`DPK`) plus verified manual `fuel_logs`, preventing unverified or rejected swipes from ever altering regional benchmarks.

@@ -2,6 +2,7 @@ import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { DataSource } from 'typeorm';
 import { UsersService } from '../users/users.service';
+import { UserAuditService } from '../users/user-audit.service';
 import { WalletService } from '../wallet/wallet.service';
 import { EmailService } from '../email/email.service';
 import { LoginDto } from './dto/login.dto';
@@ -18,6 +19,7 @@ export class AuthService {
 
   constructor(
     private readonly usersService: UsersService,
+    private readonly userAuditService: UserAuditService,
     private readonly walletService: WalletService,
     private readonly jwtService: JwtService,
     private readonly dataSource: DataSource,
@@ -172,6 +174,21 @@ export class AuthService {
       reason: 'Authenticated',
       ipAddress: reqMeta?.ip,
       userAgent: reqMeta?.userAgent,
+    });
+    await this.userAuditService.recordEvent({
+      action: 'LOGIN_SUCCESS',
+      targetUserId: user.id,
+      targetEmail: user.email,
+      targetRole: user.role,
+      companyId: user.companyId || null,
+      context: {
+        source: user.role === Role.ADMIN ? 'ADMIN_PORTAL' : 'SELF_REGISTRATION',
+        actorUserId: user.id,
+        actorEmail: user.email,
+        actorRole: user.role,
+        ipAddress: reqMeta?.ip || null,
+        userAgent: reqMeta?.userAgent || null,
+      },
     });
 
     const payload = { email: user.email, sub: user.id, role: user.role };

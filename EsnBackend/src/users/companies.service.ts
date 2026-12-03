@@ -107,15 +107,18 @@ export class CompaniesService implements OnModuleInit {
         const savedCompany = await this.companyRepository.save(company);
 
         // 2. Create the initial admin user for this company
-        await this.usersService.create({
-            firstName: 'Company',
-            lastName: 'Admin',
-            email: dto.contactEmail,
-            password: dto.password,
-            companyId: savedCompany.id,
-            role: undefined, // Defaults to CLIENT which is what we want for client company admins
-            status: UserStatus.ACTIVE,
-        });
+        await this.usersService.create(
+            {
+                firstName: 'Company',
+                lastName: 'Admin',
+                email: dto.contactEmail,
+                password: dto.password,
+                companyId: savedCompany.id,
+                role: undefined, // Defaults to CLIENT which is what we want for client company admins
+                status: UserStatus.ACTIVE,
+            },
+            { source: 'COMPANY_SIGNUP', actorEmail: 'Company Onboarding', actorRole: 'system' },
+        );
 
         return savedCompany;
     }

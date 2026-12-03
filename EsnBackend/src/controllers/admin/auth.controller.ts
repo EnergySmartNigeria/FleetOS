@@ -1,6 +1,7 @@
-import { Controller, Post, Body, HttpCode, HttpStatus, Get, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, HttpCode, HttpStatus, Get, UseGuards, Req } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse } from '@nestjs/swagger';
 import { AuthService } from '../../auth/auth.service';
+import { UserAuditService } from '../../users/user-audit.service';
 import { LoginDto } from '../../auth/dto/login.dto';
 import { Role } from '../../common/enums/role.enum';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -38,8 +39,11 @@ export class AdminAuthController {
     },
   })
   @ApiResponse({ status: 401, description: 'Invalid credentials or not an admin account' })
-  async login(@Body() loginDto: LoginDto) {
-    return this.authService.login(loginDto, Role.ADMIN);
+  async login(@Body() loginDto: LoginDto, @Req() req: any) {
+    return this.authService.login(loginDto, Role.ADMIN, {
+      ip: UserAuditService.extractIp(req) || undefined,
+      userAgent: req?.headers?.['user-agent'] || undefined,
+    });
   }
 
   @Get('me')

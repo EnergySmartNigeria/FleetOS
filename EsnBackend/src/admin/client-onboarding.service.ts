@@ -389,17 +389,25 @@ export class ClientOnboardingService implements OnModuleInit {
             const mgrPass = hub.managerPassword && hub.managerPassword.length >= 8 ? hub.managerPassword : payload.password;
 
             try {
-                const mgr = await this.usersService.create({
-                    firstName,
-                    lastName,
-                    email: mgrEmail,
-                    phoneNumber: hub.managerPhone?.trim() || undefined,
-                    password: mgrPass,
-                    role: Role.CLIENT,
-                    companyId: company.id,
-                    region: hub.name.trim(),
-                    status: UserStatus.ACTIVE,
-                });
+                const mgr = await this.usersService.create(
+                    {
+                        firstName,
+                        lastName,
+                        email: mgrEmail,
+                        phoneNumber: hub.managerPhone?.trim() || undefined,
+                        password: mgrPass,
+                        role: Role.CLIENT,
+                        companyId: company.id,
+                        region: hub.name.trim(),
+                        status: UserStatus.ACTIVE,
+                    },
+                    {
+                        source: 'CORPORATE_ONBOARDING',
+                        actorEmail: payload.contactEmail || 'Corporate Onboarding',
+                        actorRole: 'onboarding',
+                        metadata: { hubName: hub.name.trim(), accessRole: 'REGIONAL_MANAGER' },
+                    },
+                );
                 await this.userRepo.update(mgr.id, { accessRole: 'REGIONAL_MANAGER' });
                 createdEmails.add(mgrEmail);
                 managersCreated++;
@@ -425,17 +433,25 @@ export class ClientOnboardingService implements OnModuleInit {
             const sPass = s.password && s.password.length >= 8 ? s.password : payload.password;
 
             try {
-                const createdUser = await this.usersService.create({
-                    firstName,
-                    lastName,
-                    email,
-                    phoneNumber: s.phoneNumber?.trim() || undefined,
-                    password: sPass,
-                    role: Role.CLIENT,
-                    companyId: company.id,
-                    region: scopedRegion,
-                    status: UserStatus.ACTIVE,
-                });
+                const createdUser = await this.usersService.create(
+                    {
+                        firstName,
+                        lastName,
+                        email,
+                        phoneNumber: s.phoneNumber?.trim() || undefined,
+                        password: sPass,
+                        role: Role.CLIENT,
+                        companyId: company.id,
+                        region: scopedRegion,
+                        status: UserStatus.ACTIVE,
+                    },
+                    {
+                        source: 'CORPORATE_ONBOARDING',
+                        actorEmail: payload.contactEmail || 'Corporate Onboarding',
+                        actorRole: 'onboarding',
+                        metadata: { accessRole: roleKey, region: scopedRegion },
+                    },
+                );
                 await this.userRepo.update(createdUser.id, { accessRole: roleKey });
                 createdEmails.add(email);
                 stakeholdersCreated++;

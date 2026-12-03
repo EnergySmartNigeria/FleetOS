@@ -9,6 +9,7 @@ import { Role } from '../common/enums/role.enum';
 import { CompaniesService } from './companies.service';
 import { UserStatus } from '../common/enums/user-status.enum';
 import { EmailService } from '../email/email.service';
+import { UserAuditService, AuditRequestContext } from './user-audit.service';
 
 @Injectable()
 export class UsersService {
@@ -17,9 +18,10 @@ export class UsersService {
     private readonly userRepository: Repository<User>,
     private readonly companiesService: CompaniesService,
     private readonly emailService: EmailService,
+    private readonly userAuditService: UserAuditService,
   ) { }
 
-  async create(createUserDto: CreateUserDto): Promise<User> {
+  async create(createUserDto: CreateUserDto, auditContext?: AuditRequestContext): Promise<User> {
     const existingUser = await this.userRepository.findOne({
       where: { email: createUserDto.email },
     });
@@ -51,6 +53,26 @@ export class UsersService {
 
     const savedUser = await this.userRepository.save(user);
 
+    await this.userAuditService.recordEvent({
+      action: 'USER_CREATED',
+      targetUserId: savedUser.id,
+      targetEmail: savedUser.email,
+      targetRole: savedUser.role,
+      companyId: savedUser.companyId || null,
+      context: {
+        source: auditContext?.source || 'SYSTEM_PROCESS',
+        ...auditContext,
+        metadata: {
+          ...(auditContext?.metadata || {}),
+          firstName: savedUser.firstName,
+          lastName: savedUser.lastName,
+          accessRole: (savedUser as any).accessRole || null,
+          region: (savedUser as any).region || null,
+          status: savedUser.status,
+        },
+      },
+    });
+
     // Send welcome email with plaintext password BEFORE hashing (hashed in create logic above)
     // Wait, the hashing happens at line 29: const hashedPassword = await bcrypt.hash(createUserDto.password, 10);
     // So we use createUserDto.password which is the plaintext one.
@@ -80,16 +102,34 @@ export class UsersService {
     });
   }
 
-  async approve(id: string): Promise<User> {
+  async approve(id: string, auditContext?: AuditRequestContext): Promise<User> {
     const user = await this.findOne(id);
     user.status = UserStatus.ACTIVE;
-    return this.userRepository.save(user);
+    const saved = await this.userRepository.save(user);
+    await this.userAuditService.recordEvent({
+      action: 'USER_APPROVED',
+      targetUserId: saved.id,
+      targetEmail: saved.email,
+      targetRole: saved.role,
+      companyId: saved.companyId || null,
+      context: { source: 'ADMIN_PORTAL', ...auditContext },
+    });
+    return saved;
   }
 
-  async reject(id: string): Promise<User> {
+  async reject(id: string, auditContext?: AuditRequestContext): Promise<User> {
     const user = await this.findOne(id);
     user.status = UserStatus.REJECTED;
-    return this.userRepository.save(user);
+    const saved = await this.userRepository.save(user);
+    await this.userAuditService.recordEvent({
+      action: 'USER_REJECTED',
+      targetUserId: saved.id,
+      targetEmail: saved.email,
+      targetRole: saved.role,
+      companyId: saved.companyId || null,
+      context: { source: 'ADMIN_PORTAL', ...auditContext },
+    });
+    return saved;
   }
 
   async findForAuth(id: string): Promise<User | null> {

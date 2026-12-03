@@ -25,6 +25,7 @@ import IntegrationsDirectoryPage from '../components/pages/IntegrationsDirectory
 import ProfilePage from '../components/pages/ProfilePage';
 import SettingsPage from '../components/pages/SettingsPage';
 import FraudOversightPage from '../components/pages/FraudOversightPage';
+import UserAuditTrailPage from '../components/pages/UserAuditTrailPage';
 import ClientOnboardingPage from '../components/pages/ClientOnboardingPage';
 import AnalyticsPage from '../components/pages/AnalyticsPage';
 import { apiService, type AdminDashboardSummary, type AdminDashboardAnalytics } from '../services/api';
@@ -223,6 +224,8 @@ const Dashboard: React.FC = () => {
               <AnalyticsPage />
             ) : activeMenuItem === 'fraud-oversight' ? (
               <FraudOversightPage />
+            ) : activeMenuItem === 'user-audit-trail' ? (
+              <UserAuditTrailPage />
             ) : activeMenuItem === 'settings' ? (
               <SettingsPage />
             ) : activeMenuItem === 'profile' ? (

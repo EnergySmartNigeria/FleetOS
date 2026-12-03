@@ -1182,6 +1182,28 @@ class ApiService {
     });
   }
 
+  async getUserAuditTrail(params?: {
+    search?: string;
+    source?: string;
+    action?: string;
+    limit?: number;
+  }): Promise<{
+    items: UserAuditLogRecord[];
+    users: UserProvisioningSummary[];
+    stats: {
+      totalEvents: number;
+      createdEvents: number;
+      loginEvents: number;
+      totalUsers: number;
+    };
+  }> {
+    return this.request({
+      method: 'GET',
+      url: 'admin/users/audit-trail',
+      params,
+    });
+  }
+
   async getStationPriceObservations(status: 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' = 'ALL'): Promise<{
     items: StationPriceObservationRecord[];
     pendingCount: number;
@@ -1629,6 +1651,42 @@ export interface RegionalFuelPriceRecord {
   updatedBy: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface UserAuditLogRecord {
+  id: string;
+  targetUserId: string | null;
+  targetEmail: string;
+  targetRole: string | null;
+  companyId: string | null;
+  action: string;
+  registrationSource: string;
+  actorUserId: string | null;
+  actorEmail: string | null;
+  actorRole: string | null;
+  ipAddress: string | null;
+  device: string | null;
+  userAgent: string | null;
+  location: string | null;
+  createdAt: string;
+}
+
+export interface UserProvisioningSummary {
+  id: string;
+  email: string;
+  firstName: string | null;
+  lastName: string | null;
+  role: string;
+  status: string;
+  companyId: string | null;
+  registrationSource: string | null;
+  createdByEmail: string | null;
+  registrationIp: string | null;
+  registrationDevice: string | null;
+  registrationLocation: string | null;
+  lastLoginAt: string | null;
+  lastLoginIp: string | null;
+  createdAt: string;
 }
 
 export interface StationPriceObservationRecord {

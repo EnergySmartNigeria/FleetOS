@@ -1,6 +1,7 @@
-import { Controller, Post, Body, HttpCode, HttpStatus, Get, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, HttpCode, HttpStatus, Get, UseGuards, Req } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse } from '@nestjs/swagger';
 import { AuthService } from '../../auth/auth.service';
+import { UserAuditService } from '../../users/user-audit.service';
 import { RegisterDto } from '../../auth/dto/register.dto';
 import { LoginDto } from '../../auth/dto/login.dto';
 import { AuthResponseDto } from '../../auth/dto/auth-response.dto';
@@ -23,8 +24,11 @@ export class ClientAuthController {
     type: AuthResponseDto,
   })
   @ApiResponse({ status: 401, description: 'Invalid credentials' })
-  async login(@Body() loginDto: LoginDto) {
-    return this.authService.login(loginDto, Role.CLIENT);
+  async login(@Body() loginDto: LoginDto, @Req() req: any) {
+    return this.authService.login(loginDto, Role.CLIENT, {
+      ip: UserAuditService.extractIp(req) || undefined,
+      userAgent: req?.headers?.['user-agent'] || undefined,
+    });
   }
 
   @Post('logout')
