@@ -257,4 +257,8 @@ export class Vehicle {
     @ApiProperty({ description: 'If true, ignores Jimi IoT fuel hardware sensor and calculates consumption mathematically based on GPS distance.', example: false })
     @Column({ default: false })
     useVirtualFuelTracking: boolean;
+
+    @ApiProperty({ description: 'Whether the vehicle engine/fuel relay is currently immobilized via remote cut-off', example: false })
+    @Column({ default: false })
+    isImmobilized: boolean;
 }

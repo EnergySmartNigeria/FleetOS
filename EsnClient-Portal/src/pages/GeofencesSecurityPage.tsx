@@ -948,6 +948,16 @@ const GeofencesSecurityPage: React.FC = () => {
                                   </button>
                                 )}
                                 {b.hasIot ? (
+                                  b.relaySupported === false ? (
+                                    <button
+                                      type="button"
+                                      disabled
+                                      title={`Remote engine cut-off is not supported on ${b.trackerModel || 'OBD-II'} plug-in trackers`}
+                                      className="px-3 py-1.5 rounded-lg text-xs font-semibold border bg-gray-50 border-gray-200 text-gray-400 cursor-not-allowed"
+                                    >
+                                      {b.trackerModel || 'OBD-II'} (No Relay)
+                                    </button>
+                                  ) : (
                                   <>
                                     <button
                                       type="button"
@@ -961,7 +971,7 @@ const GeofencesSecurityPage: React.FC = () => {
                                       }
                                       className="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
                                     >
-                                      Immobilize Engine
+                                      {b.isImmobilized ? 'Immobilized' : 'Immobilize Engine'}
                                     </button>
                                     <button
                                       type="button"
@@ -978,6 +988,7 @@ const GeofencesSecurityPage: React.FC = () => {
                                       Restore Engine
                                     </button>
                                   </>
+                                  )
                                 ) : (
                                   <button
                                     type="button"

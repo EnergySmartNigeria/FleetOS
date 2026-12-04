@@ -47,6 +47,9 @@ export interface SecurityBreachItem {
   plateNumber: string;
   model: string;
   hasIot: boolean;
+  relaySupported?: boolean;
+  trackerModel?: string | null;
+  isImmobilized?: boolean;
   lat: number | null;
   lng: number | null;
   distanceMeters?: number;

@@ -54,6 +54,8 @@ export interface FleetVehicle {
     usedToday?: number;
     metadata?: Record<string, any>;
     useVirtualFuelTracking?: boolean;
+    isImmobilized?: boolean;
+    relaySupported?: boolean;
 }
 
 export interface SafetyIncident {
@@ -335,7 +337,7 @@ export const getVehicleIncidents = async (id: string): Promise<SafetyIncident[]>
 export const controlVehicleEngine = async (
     id: string,
     action: 'cutoff' | 'restore',
-): Promise<{ success: boolean; action: 'cutoff' | 'restore'; message: string }> => {
+): Promise<{ success: boolean; action: 'cutoff' | 'restore'; isImmobilized?: boolean; message: string }> => {
     const response = await api.post(`/client/vehicles/${id}/engine-control`, { action });
     return response.data;
 };
@@ -396,6 +398,8 @@ export interface VehicleDashboardVehicle {
     isOnline: boolean;
     lastHeartbeat: string;
     useVirtualFuelTracking?: boolean;
+    isImmobilized?: boolean;
+    relaySupported?: boolean;
 }
 
 export interface VehicleDashboardCard {

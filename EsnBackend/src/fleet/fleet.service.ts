@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException, Logger, Inject, forwardRef } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, ConflictException, Logger, Inject, forwardRef, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
@@ -33,9 +33,12 @@ import { CreateWorkOrderDto, UpdateWorkOrderDto } from './dto/work-order.dto';
 import { GeocodingService } from './geocoding.service';
 import { MaintenanceVendorsService } from './maintenance-vendors.service';
 import { RegionalFuelPriceService } from '../fuel/regional-fuel-price.service';
+import { SecurityAuditLog } from './entities/security-audit-log.entity';
+
+const NON_RELAY_TRACKER_MODELS = ['VG502', 'VL502', 'VL502_E', 'JC181', 'PB705', 'PB708'];
 
 @Injectable()
-export class FleetService {
+export class FleetService implements OnModuleInit {
     private readonly logger = new Logger(FleetService.name);
     constructor(
         @InjectRepository(Vehicle)
@@ -58,6 +61,8 @@ export class FleetService {
         private readonly incidentRepository: Repository<SafetyIncident>,
         @InjectRepository(WorkOrder)
         private readonly workOrderRepository: Repository<WorkOrder>,
+        @InjectRepository(SecurityAuditLog)
+        private readonly securityAuditRepository: Repository<SecurityAuditLog>,
         private readonly jimiClient: JimiClient,
         private readonly geocodingService: GeocodingService,
         @Inject(forwardRef(() => OnafriqService)) private readonly onafriqService: OnafriqService,
@@ -65,6 +70,24 @@ export class FleetService {
         @Inject(forwardRef(() => RegionalFuelPriceService)) private readonly regionalFuelPriceService: RegionalFuelPriceService,
         @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
     ) { }
+
+    async onModuleInit() {
+        try {
+            await this.vehicleRepository.query(
+                `ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS "isImmobilized" boolean NOT NULL DEFAULT false`,
+            );
+        } catch (err: any) {
+            this.logger.warn(`Could not ensure vehicles.isImmobilized column: ${err?.message}`);
+        }
+    }
+
+    static isRelaySupported(trackerModel?: string | null): boolean {
+        if (!trackerModel || !trackerModel.trim()) return true;
+        const normalized = trackerModel.trim().toUpperCase();
+        return !NON_RELAY_TRACKER_MODELS.some(
+            (m) => normalized === m || normalized.startsWith(`${m}_`) || normalized.startsWith(`${m}-`),
+        );
+    }
 
     /** Get all journeys for a company */
     async getCompanyTrips(companyId: string): Promise<Trip[]> {
@@ -625,6 +648,8 @@ export class FleetService {
                 activeFuelPrice: effectiveFuelPrice.pricePerLitre,
                 fuelPriceSource: effectiveFuelPrice.source,
                 fuelPriceTier: effectiveFuelPrice.tier,
+                isImmobilized: Boolean(vehicle.isImmobilized),
+                relaySupported: FleetService.isRelaySupported(vehicle.trackerModel),
             },
             card,
             balance,
@@ -645,20 +670,52 @@ export class FleetService {
         id: string,
         action: 'cutoff' | 'restore',
         companyId?: string,
-    ): Promise<{ success: boolean; action: 'cutoff' | 'restore'; message: string; raw?: any }> {
+        options?: { userEmail?: string; skipAudit?: boolean },
+    ): Promise<{ success: boolean; action: 'cutoff' | 'restore'; isImmobilized: boolean; message: string; raw?: any }> {
         const vehicle = await this.findOne(userId, id, companyId);
         if (!vehicle.imei || !vehicle.imei.trim()) {
             throw new BadRequestException('This vehicle does not have a GPS tracker IMEI configured for remote shutdown.');
         }
 
+        if (!FleetService.isRelaySupported(vehicle.trackerModel)) {
+            throw new BadRequestException(
+                `Remote engine shutdown is not supported on ${vehicle.trackerModel} trackers (OBD-II plug-in devices have no physical cut-off relay).`,
+            );
+        }
+
         try {
             const raw = await this.jimiClient.sendRelayCommand(vehicle.imei.trim(), action);
+            const isImmobilized = action === 'cutoff';
+            await this.vehicleRepository.update(vehicle.id, { isImmobilized });
+
             const msg =
                 action === 'cutoff'
                     ? `Shutdown command (RELAY,1#) sent to ${vehicle.plateNumber}. Engine/fuel relay will cut off once speed is below 20 km/h.`
                     : `Restore command (RELAY,0#) sent to ${vehicle.plateNumber}. Vehicle power/fuel supply restored.`;
             this.logger.warn(`🔐 Remote engine control [${action}] succeeded for ${vehicle.plateNumber} (IMEI: ${vehicle.imei})`);
-            return { success: true, action, message: msg, raw };
+
+            if (!options?.skipAudit && (vehicle.companyId || companyId)) {
+                try {
+                    const auditRow = this.securityAuditRepository.create({
+                        companyId: vehicle.companyId || companyId!,
+                        userId,
+                        userEmail: options?.userEmail || null,
+                        action: isImmobilized ? 'ENGINE_CUTOFF' : 'ENGINE_RESTORE',
+                        targetType: 'VEHICLE',
+                        targetId: vehicle.id,
+                        targetLabel: vehicle.plateNumber,
+                        reason: isImmobilized
+                            ? 'Remote engine shutdown from Vehicle Details'
+                            : 'Remote engine power restore from Vehicle Details',
+                        metadata: { imei: vehicle.imei, trackerModel: vehicle.trackerModel, message: msg },
+                    });
+                    await this.securityAuditRepository.save(auditRow);
+                } catch (auditErr: any) {
+                    this.logger.warn(`Failed to write engine control audit log: ${auditErr?.message}`);
+                }
+            }
+
+            return { success: true, action, isImmobilized, message: msg, raw };
         } catch (error) {
             this.logger.error(`❌ Remote engine control [${action}] failed for ${vehicle.plateNumber}: ${error.message}`);
             throw new BadRequestException(

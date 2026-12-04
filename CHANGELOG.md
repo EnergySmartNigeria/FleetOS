@@ -4,7 +4,19 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
-## [v1.19.0] — 2026-12-03 *(Staging)*
+## [v1.19.1] — 2026-12-04 *(Production & Staging)*
+### Remote Engine Shutdown Reliability & OBD-II Relay Guard
+- **Backend (`vehicle.entity.ts`, `fleet.service.ts`, `fleet.controller.ts`, `security.service.ts`):**
+  - Mapped `vehicles.isImmobilized` (with safe additive `ADD COLUMN IF NOT EXISTS` on startup) and persisted immobilized state after every successful `RELAY,1#` / `RELAY,0#` command.
+  - Added hardware relay compatibility guard (`FleetService.isRelaySupported`) blocking remote cut-off on OBD-II plug-in / non-relay models (`VG502`, `VL502`, `VL502_E`, `JC181`, `PB705`, `PB708`) with a clear error message.
+  - Logged Vehicle Details engine cut-off/restore commands to `security_audit_logs` and exposed `isImmobilized` + `relaySupported` on vehicle dashboard and security breach payloads.
+- **Client Portal (`VehicleDetailsPage.tsx`, `GeofencesSecurityPage.tsx`, `vehicleService.ts`, `securityApi.ts`):**
+  - Synced `isEngineShutDown` from persisted `vehicle.isImmobilized` across page refreshes and added an explicit **Engine Currently Immobilized / Relay Cut-Off Active** banner with **Restore Vehicle Power**.
+  - Disabled remote shutdown controls with a clear hardware notice on OBD-II trackers (`VG502`, `VL502_E`) that have no physical relay wire.
+
+---
+
+## [v1.19.0] — 2026-12-03 *(Production & Staging)*
 ### User Provisioning & Lifecycle Audit Trail
 - **Backend (`user-audit-log.entity.ts`, `user-audit.service.ts`, `users.service.ts`, `users.controller.ts`, `auth.service.ts`, `admin/auth.controller.ts`, `client/auth.controller.ts`, `companies.service.ts`, `client-onboarding.service.ts`):**
   - Added append-only `user_audit_logs` table and additive provisioning columns on `users` (`registrationSource`, `createdByUserId`, `createdByEmail`, `registrationIp`, `registrationDevice`, `registrationLocation`, `lastLoginAt`, `lastLoginIp`) via safe `ADD COLUMN IF NOT EXISTS`.

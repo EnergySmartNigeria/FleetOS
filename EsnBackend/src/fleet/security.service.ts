@@ -304,6 +304,9 @@ export class SecurityService implements OnModuleInit {
                             plateNumber: v.plateNumber,
                             model: `${v.year || ''} ${v.make || ''} ${v.model || ''}`.trim(),
                             hasIot: Boolean(v.imei && v.imei.trim()),
+                            relaySupported: FleetService.isRelaySupported(v.trackerModel),
+                            trackerModel: v.trackerModel || null,
+                            isImmobilized: Boolean(v.isImmobilized),
                             lat,
                             lng,
                             cardId: card?.id || null,
@@ -324,6 +327,9 @@ export class SecurityService implements OnModuleInit {
                             plateNumber: v.plateNumber,
                             model: `${v.year || ''} ${v.make || ''} ${v.model || ''}`.trim(),
                             hasIot: Boolean(v.imei && v.imei.trim()),
+                            relaySupported: FleetService.isRelaySupported(v.trackerModel),
+                            trackerModel: v.trackerModel || null,
+                            isImmobilized: Boolean(v.isImmobilized),
                             lat,
                             lng,
                             distanceMeters: check.distanceMeters,
@@ -352,6 +358,9 @@ export class SecurityService implements OnModuleInit {
                     plateNumber: v.plateNumber,
                     model: `${v.year || ''} ${v.make || ''} ${v.model || ''}`.trim(),
                     hasIot: Boolean(v.imei && v.imei.trim()),
+                    relaySupported: FleetService.isRelaySupported(v.trackerModel),
+                    trackerModel: v.trackerModel || null,
+                    isImmobilized: Boolean(v.isImmobilized),
                     lat: hasCoords ? lat : null,
                     lng: hasCoords ? lng : null,
                     cardId: card?.id || null,
@@ -495,7 +504,10 @@ export class SecurityService implements OnModuleInit {
         const vehicle = await this.vehicleRepo.findOne({ where: { id: body.vehicleId, companyId } });
         if (!vehicle) throw new NotFoundException('Vehicle not found');
 
-        const result = await this.fleetService.controlVehicleEngine(user.id, vehicle.id, action, companyId);
+        const result = await this.fleetService.controlVehicleEngine(user.id, vehicle.id, action, companyId, {
+            userEmail: user?.email,
+            skipAudit: true,
+        });
 
         await this.logAudit({
             companyId,

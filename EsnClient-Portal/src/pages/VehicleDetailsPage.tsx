@@ -41,6 +41,24 @@ const VehicleDetailsPage: React.FC = () => {
   const [engineActionLoading, setEngineActionLoading] = useState(false);
   const [engineFeedback, setEngineFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const nonRelayModels = ['VG502', 'VL502', 'VL502_E', 'JC181', 'PB705', 'PB708'];
+  const normalizedTrackerModel = (data?.vehicle?.trackerModel || '').trim().toUpperCase();
+  const isRelaySupported =
+    data?.vehicle?.relaySupported !== false &&
+    (!normalizedTrackerModel ||
+      !nonRelayModels.some(
+        (m) =>
+          normalizedTrackerModel === m ||
+          normalizedTrackerModel.startsWith(`${m}_`) ||
+          normalizedTrackerModel.startsWith(`${m}-`),
+      ));
+
+  useEffect(() => {
+    if (typeof data?.vehicle?.isImmobilized === 'boolean') {
+      setIsEngineShutDown(data.vehicle.isImmobilized);
+    }
+  }, [data?.vehicle?.id, data?.vehicle?.isImmobilized]);
+
   const handleEngineControlConfirm = async () => {
     if (!data?.vehicle?.id) return;
     const action: 'cutoff' | 'restore' = isEngineShutDown ? 'restore' : 'cutoff';
@@ -48,7 +66,7 @@ const VehicleDetailsPage: React.FC = () => {
     setEngineFeedback(null);
     try {
       const res = await controlVehicleEngine(data.vehicle.id, action);
-      setIsEngineShutDown(action === 'cutoff');
+      setIsEngineShutDown(typeof res.isImmobilized === 'boolean' ? res.isImmobilized : action === 'cutoff');
       setEngineFeedback({ type: 'success', text: res.message });
       setShowShutdownModal(false);
     } catch (err: any) {
@@ -362,31 +380,52 @@ const VehicleDetailsPage: React.FC = () => {
 
                   {/* Remote Engine Shutdown / Restore Control */}
                   <div className="mt-4">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEngineFeedback(null);
-                        setShowShutdownModal(true);
-                      }}
-                      disabled={engineActionLoading}
-                      className={`w-full py-3.5 px-5 rounded-2xl text-sm font-bold shadow-sm transition-all flex items-center justify-center gap-2.5 active:scale-[0.99] disabled:opacity-60 ${
-                        isEngineShutDown
-                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20'
-                          : 'bg-red-600 hover:bg-red-700 text-white shadow-red-600/20'
-                      }`}
-                    >
-                      {/* Power On/Off Icon */}
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M12 3v9m6.364-5.364a9 9 0 11-12.728 0" />
-                      </svg>
-                      <span>
-                        {engineActionLoading
-                          ? 'Sending Command...'
-                          : isEngineShutDown
-                            ? 'Restore Vehicle Power'
-                            : 'Shut Down Vehicle'}
-                      </span>
-                    </button>
+                    {isRelaySupported ? (
+                      <>
+                        {isEngineShutDown && (
+                          <div className="mb-2.5 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center justify-between gap-2">
+                            <span>Engine Currently Immobilized</span>
+                            <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold uppercase tracking-wide">
+                              Relay Cut-Off Active
+                            </span>
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEngineFeedback(null);
+                            setShowShutdownModal(true);
+                          }}
+                          disabled={engineActionLoading}
+                          className={`w-full py-3.5 px-5 rounded-2xl text-sm font-bold shadow-sm transition-all flex items-center justify-center gap-2.5 active:scale-[0.99] disabled:opacity-60 ${
+                            isEngineShutDown
+                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20'
+                              : 'bg-red-600 hover:bg-red-700 text-white shadow-red-600/20'
+                          }`}
+                        >
+                          {/* Power On/Off Icon */}
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M12 3v9m6.364-5.364a9 9 0 11-12.728 0" />
+                          </svg>
+                          <span>
+                            {engineActionLoading
+                              ? 'Sending Command...'
+                              : isEngineShutDown
+                                ? 'Restore Vehicle Power'
+                                : 'Shut Down Vehicle'}
+                          </span>
+                        </button>
+                      </>
+                    ) : (
+                      <div className="w-full py-3 px-4 rounded-2xl bg-gray-100 border border-gray-200 text-gray-500 text-xs font-medium flex items-center gap-2.5">
+                        <svg className="w-4 h-4 shrink-0 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+                        </svg>
+                        <span>
+                          Remote shutdown unavailable — <strong>{data.vehicle.trackerModel || 'OBD-II'}</strong> plug-in tracker has no physical cut-off relay.
+                        </span>
+                      </div>
+                    )}
 
                     {engineFeedback && (
                       <div

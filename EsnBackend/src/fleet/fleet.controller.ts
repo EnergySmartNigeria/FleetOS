@@ -362,7 +362,9 @@ export class FleetController {
         @Body() body: { action?: 'cutoff' | 'restore' },
     ) {
         const action = body?.action === 'restore' ? 'restore' : 'cutoff';
-        return this.fleetService.controlVehicleEngine(user.id, id, action, user.companyId);
+        return this.fleetService.controlVehicleEngine(user.id, id, action, user.companyId, {
+            userEmail: user?.email,
+        });
     }
 
     @Get(':id')
