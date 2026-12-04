@@ -1306,7 +1306,9 @@ const GeofencesSecurityPage: React.FC = () => {
             >
               <div className="px-6 py-4 border-b border-gray-200">
                 <h3 className="text-base font-bold text-gray-900">
-                  Confirm {engineConfirm.action === 'cutoff' ? 'Remote Engine Immobilization' : 'Engine Power Restore'}
+                  {engineConfirm.action === 'cutoff'
+                    ? `Are you sure you want to shut down ${engineConfirm.plateNumber}?`
+                    : `Are you sure you want to restore power to ${engineConfirm.plateNumber}?`}
                 </h3>
                 <p className="text-xs text-gray-500 mt-1">
                   Vehicle: <strong>{engineConfirm.plateNumber}</strong>. Safety check: relay cut-off only engages once vehicle speed drops below 20 km/h.
@@ -1335,7 +1337,11 @@ const GeofencesSecurityPage: React.FC = () => {
                     type="button"
                     disabled={playbookBusyId === engineConfirm.vehicleId}
                     onClick={handleConfirmEngineAction}
-                    className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
+                    className={`px-4 py-2 text-white rounded-lg text-xs font-semibold disabled:opacity-50 ${
+                      engineConfirm.action === 'cutoff'
+                        ? 'bg-red-600 hover:bg-red-700'
+                        : 'bg-emerald-600 hover:bg-emerald-700'
+                    }`}
                   >
                     {playbookBusyId === engineConfirm.vehicleId
                       ? 'Sending Command...'

@@ -866,7 +866,9 @@ const VehicleDetailsPage: React.FC = () => {
               </div>
               <div>
                 <h3 className="text-lg font-bold text-gray-900">
-                  {isEngineShutDown ? 'Restore Vehicle Power?' : 'Shut Down Vehicle?'}
+                  {isEngineShutDown
+                    ? `Are you sure you want to restore power to ${data.vehicle.plateNumber}?`
+                    : `Are you sure you want to shut down ${data.vehicle.plateNumber}?`}
                 </h3>
                 <p className="text-xs text-gray-500">
                   {data.vehicle.plateNumber} • {data.vehicle.make} {data.vehicle.model}
