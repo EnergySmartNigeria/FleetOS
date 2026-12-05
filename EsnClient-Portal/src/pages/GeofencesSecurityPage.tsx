@@ -1310,9 +1310,6 @@ const GeofencesSecurityPage: React.FC = () => {
                     ? `Are you sure you want to shut down ${engineConfirm.plateNumber}?`
                     : `Are you sure you want to restore power to ${engineConfirm.plateNumber}?`}
                 </h3>
-                <p className="text-xs text-gray-500 mt-1">
-                  Vehicle: <strong>{engineConfirm.plateNumber}</strong>. Safety check: relay cut-off only engages once vehicle speed drops below 20 km/h.
-                </p>
               </div>
               <div className="p-6 space-y-4">
                 <div>

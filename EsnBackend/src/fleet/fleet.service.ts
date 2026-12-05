@@ -690,8 +690,8 @@ export class FleetService implements OnModuleInit {
 
             const msg =
                 action === 'cutoff'
-                    ? `Shutdown command (RELAY,1#) sent to ${vehicle.plateNumber}. Engine/fuel relay will cut off once speed is below 20 km/h.`
-                    : `Restore command (RELAY,0#) sent to ${vehicle.plateNumber}. Vehicle power/fuel supply restored.`;
+                    ? `Shutdown command sent to ${vehicle.plateNumber}. Vehicle will immobilize safely.`
+                    : `Power restore command sent to ${vehicle.plateNumber}.`;
             this.logger.warn(`🔐 Remote engine control [${action}] succeeded for ${vehicle.plateNumber} (IMEI: ${vehicle.imei})`);
 
             if (!options?.skipAudit && (vehicle.companyId || companyId)) {

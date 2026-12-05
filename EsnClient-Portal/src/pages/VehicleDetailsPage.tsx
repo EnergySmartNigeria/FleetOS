@@ -856,7 +856,7 @@ const VehicleDetailsPage: React.FC = () => {
       {showShutdownModal && data?.vehicle && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-gray-100">
-            <div className="flex items-center gap-3 mb-4">
+            <div className="flex items-center gap-3 mb-6">
               <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
                 isEngineShutDown ? 'bg-emerald-100 text-emerald-600' : 'bg-red-100 text-red-600'
               }`}>
@@ -875,18 +875,6 @@ const VehicleDetailsPage: React.FC = () => {
                 </p>
               </div>
             </div>
-
-            <p className="text-sm text-gray-600 leading-relaxed mb-5">
-              {isEngineShutDown ? (
-                <>
-                  This will send a remote <strong>RESTORE (RELAY,0#)</strong> instruction to the GPS tracker, re-enabling the fuel/ignition relay so the vehicle can start normally.
-                </>
-              ) : (
-                <>
-                  This will send a remote <strong>CUT-OFF (RELAY,1#)</strong> instruction to immobilize <strong>{data.vehicle.plateNumber}</strong>. For safety, the tracker will only cut power once the vehicle speed drops below <strong>20 km/h</strong> with a valid GPS lock (requires an installed cut-off relay).
-                </>
-              )}
-            </p>
 
             <div className="flex items-center justify-end gap-3">
               <button

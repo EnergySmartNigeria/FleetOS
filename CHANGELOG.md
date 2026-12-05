@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.19.3] — 2026-12-05 *(Production & Staging)*
+### Minimal Engine Shutdown Confirmation Copy
+- **Client Portal (`VehicleDetailsPage.tsx`, `GeofencesSecurityPage.tsx`) & Backend (`fleet.service.ts`):** Removed technical `RELAY,1#` / speed / GPS lock details from shutdown confirmation modals and user-facing success banners, keeping a clean `"Are you sure you want to shut down {plateNumber}?"` prompt.
+
+---
+
 ## [v1.19.2] — 2026-12-04 *(Production & Staging)*
 ### Explicit Plate-Level Shutdown Confirmation Prompt
 - **Client Portal (`VehicleDetailsPage.tsx`, `GeofencesSecurityPage.tsx`):** Updated remote engine control confirmation modals to explicitly ask `"Are you sure you want to shut down {plateNumber}?"` and `"Are you sure you want to restore power to {plateNumber}?"`, with matching red/emerald action button styling on Geofences & Security.
