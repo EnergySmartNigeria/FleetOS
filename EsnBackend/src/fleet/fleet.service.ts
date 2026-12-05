@@ -6,7 +6,7 @@ import { Repository, MoreThanOrEqual, Between, In, Not } from 'typeorm';
 
 const EXCLUDED_ALARM_TYPE_IDS = ['41', '120', '241', 'ACC_ON', 'ACC_OFF', '197', '198', '1001', '1002'];
 import { Vehicle } from './entities/vehicle.entity';
-import { JimiClient } from '../common/clients/jimi.client';
+import { JimiClient, RelayControlMode } from '../common/clients/jimi.client';
 import { OnafriqCard } from '../onafriq/entities/onafriq-card.entity';
 import { CardStatus } from '../common/enums/card-status.enum';
 
@@ -76,9 +76,20 @@ export class FleetService implements OnModuleInit {
             await this.vehicleRepository.query(
                 `ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS "isImmobilized" boolean NOT NULL DEFAULT false`,
             );
+            await this.vehicleRepository.query(
+                `ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS "immobilizationMode" varchar(32) NULL`,
+            );
         } catch (err: any) {
-            this.logger.warn(`Could not ensure vehicles.isImmobilized column: ${err?.message}`);
+            this.logger.warn(`Could not ensure vehicles immobilization columns: ${err?.message}`);
         }
+    }
+
+    static normalizeRelayMode(mode?: string | null): RelayControlMode {
+        const upper = (mode || '').trim().toUpperCase();
+        if (upper === 'ACC_OFF' || upper === 'PROGRESSIVE' || upper === 'IMMEDIATE') {
+            return upper;
+        }
+        return 'SAFE_STOP';
     }
 
     static isRelaySupported(trackerModel?: string | null): boolean {
@@ -649,6 +660,7 @@ export class FleetService implements OnModuleInit {
                 fuelPriceSource: effectiveFuelPrice.source,
                 fuelPriceTier: effectiveFuelPrice.tier,
                 isImmobilized: Boolean(vehicle.isImmobilized),
+                immobilizationMode: vehicle.immobilizationMode || null,
                 relaySupported: FleetService.isRelaySupported(vehicle.trackerModel),
             },
             card,
@@ -670,8 +682,16 @@ export class FleetService implements OnModuleInit {
         id: string,
         action: 'cutoff' | 'restore',
         companyId?: string,
-        options?: { userEmail?: string; skipAudit?: boolean },
-    ): Promise<{ success: boolean; action: 'cutoff' | 'restore'; isImmobilized: boolean; message: string; raw?: any }> {
+        options?: { userEmail?: string; skipAudit?: boolean; mode?: string; safeSpeed?: number },
+    ): Promise<{
+        success: boolean;
+        action: 'cutoff' | 'restore';
+        isImmobilized: boolean;
+        immobilizationMode: RelayControlMode | null;
+        commandSent: string;
+        message: string;
+        raw?: any;
+    }> {
         const vehicle = await this.findOne(userId, id, companyId);
         if (!vehicle.imei || !vehicle.imei.trim()) {
             throw new BadRequestException('This vehicle does not have a GPS tracker IMEI configured for remote shutdown.');
@@ -683,16 +703,30 @@ export class FleetService implements OnModuleInit {
             );
         }
 
+        // For restore, always honor the shutdown method stored on the vehicle so RELAY2/RELAY3 restore correctly.
+        const effectiveMode =
+            action === 'restore'
+                ? FleetService.normalizeRelayMode(vehicle.immobilizationMode || options?.mode)
+                : FleetService.normalizeRelayMode(options?.mode);
+        const safeSpeed = action === 'cutoff' || options?.safeSpeed !== undefined ? options?.safeSpeed : undefined;
+        const spec = this.jimiClient.resolveRelayInstruction(action, effectiveMode, safeSpeed);
+
         try {
-            const raw = await this.jimiClient.sendRelayCommand(vehicle.imei.trim(), action);
+            const raw = await this.jimiClient.sendRelayCommand(vehicle.imei.trim(), action, effectiveMode, safeSpeed);
             const isImmobilized = action === 'cutoff';
-            await this.vehicleRepository.update(vehicle.id, { isImmobilized });
+            const nextMode: RelayControlMode | null = isImmobilized ? effectiveMode : null;
+            await this.vehicleRepository.update(vehicle.id, {
+                isImmobilized,
+                immobilizationMode: nextMode,
+            });
 
             const msg =
                 action === 'cutoff'
                     ? `Shutdown command sent to ${vehicle.plateNumber}. Vehicle will immobilize safely.`
-                    : `Power restore command sent to ${vehicle.plateNumber}.`;
-            this.logger.warn(`🔐 Remote engine control [${action}] succeeded for ${vehicle.plateNumber} (IMEI: ${vehicle.imei})`);
+                    : `Power restore command sent to ${vehicle.plateNumber}. Please cycle the ignition OFF → ON before starting.`;
+            this.logger.warn(
+                `🔐 Remote engine control [${action}/${effectiveMode} -> ${spec.commandText}] succeeded for ${vehicle.plateNumber} (IMEI: ${vehicle.imei})`,
+            );
 
             if (!options?.skipAudit && (vehicle.companyId || companyId)) {
                 try {
@@ -705,9 +739,15 @@ export class FleetService implements OnModuleInit {
                         targetId: vehicle.id,
                         targetLabel: vehicle.plateNumber,
                         reason: isImmobilized
-                            ? 'Remote engine shutdown from Vehicle Details'
-                            : 'Remote engine power restore from Vehicle Details',
-                        metadata: { imei: vehicle.imei, trackerModel: vehicle.trackerModel, message: msg },
+                            ? `Remote engine shutdown (${effectiveMode}) from Vehicle Details`
+                            : `Remote engine power restore (${effectiveMode}) from Vehicle Details`,
+                        metadata: {
+                            imei: vehicle.imei,
+                            trackerModel: vehicle.trackerModel,
+                            mode: effectiveMode,
+                            command: spec.commandText,
+                            message: msg,
+                        },
                     });
                     await this.securityAuditRepository.save(auditRow);
                 } catch (auditErr: any) {
@@ -715,9 +755,17 @@ export class FleetService implements OnModuleInit {
                 }
             }
 
-            return { success: true, action, isImmobilized, message: msg, raw };
+            return {
+                success: true,
+                action,
+                isImmobilized,
+                immobilizationMode: nextMode,
+                commandSent: spec.commandText,
+                message: msg,
+                raw,
+            };
         } catch (error) {
-            this.logger.error(`❌ Remote engine control [${action}] failed for ${vehicle.plateNumber}: ${error.message}`);
+            this.logger.error(`❌ Remote engine control [${action}/${effectiveMode}] failed for ${vehicle.plateNumber}: ${error.message}`);
             throw new BadRequestException(
                 `Tracker rejected remote ${action === 'cutoff' ? 'shutdown' : 'restore'} command: ${error.message}`,
             );

@@ -29,7 +29,10 @@ export class SecurityController {
 
     @Post('playbook/engine')
     @ApiOperation({ summary: 'Execute remote engine cut-off or restore with security audit logging' })
-    executeEngine(@CurrentUser() user: any, @Body() body: { vehicleId: string; action: 'cutoff' | 'restore'; reason?: string }) {
+    executeEngine(
+        @CurrentUser() user: any,
+        @Body() body: { vehicleId: string; action: 'cutoff' | 'restore'; mode?: string; safeSpeed?: number; reason?: string },
+    ) {
         return this.securityService.executeEnginePlaybook(user.companyId, user, body);
     }
 

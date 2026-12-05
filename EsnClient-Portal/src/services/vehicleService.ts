@@ -55,8 +55,42 @@ export interface FleetVehicle {
     metadata?: Record<string, any>;
     useVirtualFuelTracking?: boolean;
     isImmobilized?: boolean;
+    immobilizationMode?: EngineControlMode | null;
     relaySupported?: boolean;
 }
+
+export type EngineControlMode = 'SAFE_STOP' | 'ACC_OFF' | 'PROGRESSIVE' | 'IMMEDIATE';
+
+export interface EngineControlModeOption {
+    value: EngineControlMode;
+    label: string;
+    hint: string;
+    danger?: boolean;
+}
+
+export const ENGINE_CONTROL_MODES: EngineControlModeOption[] = [
+    {
+        value: 'SAFE_STOP',
+        label: 'Safe Stop',
+        hint: 'Cuts power once speed drops to 10 km/h or below',
+    },
+    {
+        value: 'ACC_OFF',
+        label: 'After Ignition Off',
+        hint: 'Prevents restart once ignition is turned off',
+    },
+    {
+        value: 'PROGRESSIVE',
+        label: 'Progressive Slowdown',
+        hint: 'Cycles power pulses to gradually slow a moving vehicle',
+    },
+    {
+        value: 'IMMEDIATE',
+        label: 'Immediate Cut-Off',
+        hint: 'Cuts power right away without waiting for lower speed',
+        danger: true,
+    },
+];
 
 export interface SafetyIncident {
     id: string;
@@ -337,8 +371,19 @@ export const getVehicleIncidents = async (id: string): Promise<SafetyIncident[]>
 export const controlVehicleEngine = async (
     id: string,
     action: 'cutoff' | 'restore',
-): Promise<{ success: boolean; action: 'cutoff' | 'restore'; isImmobilized?: boolean; message: string }> => {
-    const response = await api.post(`/client/vehicles/${id}/engine-control`, { action });
+    mode?: EngineControlMode,
+): Promise<{
+    success: boolean;
+    action: 'cutoff' | 'restore';
+    isImmobilized?: boolean;
+    immobilizationMode?: EngineControlMode | null;
+    commandSent?: string;
+    message: string;
+}> => {
+    const response = await api.post(`/client/vehicles/${id}/engine-control`, {
+        action,
+        ...(mode ? { mode } : {}),
+    });
     return response.data;
 };
 
@@ -399,6 +444,7 @@ export interface VehicleDashboardVehicle {
     lastHeartbeat: string;
     useVirtualFuelTracking?: boolean;
     isImmobilized?: boolean;
+    immobilizationMode?: EngineControlMode | null;
     relaySupported?: boolean;
 }
 

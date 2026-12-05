@@ -10,7 +10,7 @@ import FuelClusterGauge from '@/components/FuelClusterGauge';
 import { format } from 'date-fns';
 import evCarImage from '@/assets/ev-car.png';
 import { resolveFuelConsumption, formatConsumption } from '@/utils/fuelConsumptionTracker';
-import { controlVehicleEngine } from '@/services/vehicleService';
+import { controlVehicleEngine, ENGINE_CONTROL_MODES, type EngineControlMode } from '@/services/vehicleService';
 
 const VehicleDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -38,6 +38,8 @@ const VehicleDetailsPage: React.FC = () => {
   const [showTrainModal, setShowTrainModal] = useState(false);
   const [showShutdownModal, setShowShutdownModal] = useState(false);
   const [isEngineShutDown, setIsEngineShutDown] = useState(false);
+  const [activeImmobilizationMode, setActiveImmobilizationMode] = useState<EngineControlMode | null>(null);
+  const [selectedShutdownMode, setSelectedShutdownMode] = useState<EngineControlMode>('SAFE_STOP');
   const [engineActionLoading, setEngineActionLoading] = useState(false);
   const [engineFeedback, setEngineFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -57,7 +59,13 @@ const VehicleDetailsPage: React.FC = () => {
     if (typeof data?.vehicle?.isImmobilized === 'boolean') {
       setIsEngineShutDown(data.vehicle.isImmobilized);
     }
-  }, [data?.vehicle?.id, data?.vehicle?.isImmobilized]);
+    if (data?.vehicle?.immobilizationMode !== undefined) {
+      setActiveImmobilizationMode(data.vehicle.immobilizationMode || null);
+    }
+  }, [data?.vehicle?.id, data?.vehicle?.isImmobilized, data?.vehicle?.immobilizationMode]);
+
+  const activeModeLabel =
+    ENGINE_CONTROL_MODES.find((m) => m.value === activeImmobilizationMode)?.label || 'Relay Cut-Off Active';
 
   const handleEngineControlConfirm = async () => {
     if (!data?.vehicle?.id) return;
@@ -65,8 +73,13 @@ const VehicleDetailsPage: React.FC = () => {
     setEngineActionLoading(true);
     setEngineFeedback(null);
     try {
-      const res = await controlVehicleEngine(data.vehicle.id, action);
+      const res = await controlVehicleEngine(
+        data.vehicle.id,
+        action,
+        action === 'cutoff' ? selectedShutdownMode : activeImmobilizationMode || undefined,
+      );
       setIsEngineShutDown(typeof res.isImmobilized === 'boolean' ? res.isImmobilized : action === 'cutoff');
+      setActiveImmobilizationMode(res.immobilizationMode ?? (action === 'cutoff' ? selectedShutdownMode : null));
       setEngineFeedback({ type: 'success', text: res.message });
       setShowShutdownModal(false);
     } catch (err: any) {
@@ -386,7 +399,7 @@ const VehicleDetailsPage: React.FC = () => {
                           <div className="mb-2.5 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold flex items-center justify-between gap-2">
                             <span>Engine Currently Immobilized</span>
                             <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold uppercase tracking-wide">
-                              Relay Cut-Off Active
+                              {activeModeLabel}
                             </span>
                           </div>
                         )}
@@ -856,7 +869,7 @@ const VehicleDetailsPage: React.FC = () => {
       {showShutdownModal && data?.vehicle && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-gray-100">
-            <div className="flex items-center gap-3 mb-6">
+            <div className="flex items-center gap-3 mb-5">
               <div className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${
                 isEngineShutDown ? 'bg-emerald-100 text-emerald-600' : 'bg-red-100 text-red-600'
               }`}>
@@ -875,6 +888,43 @@ const VehicleDetailsPage: React.FC = () => {
                 </p>
               </div>
             </div>
+
+            {!isEngineShutDown ? (
+              <div className="space-y-2 mb-5">
+                <p className="text-xs font-semibold text-gray-600">Shutdown Method</p>
+                {ENGINE_CONTROL_MODES.map((opt) => (
+                  <label
+                    key={opt.value}
+                    className={`flex items-start gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-colors ${
+                      selectedShutdownMode === opt.value
+                        ? opt.danger
+                          ? 'border-red-300 bg-red-50/70'
+                          : 'border-gray-900 bg-gray-50'
+                        : 'border-gray-200 hover:bg-gray-50'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="shutdown-mode"
+                      value={opt.value}
+                      checked={selectedShutdownMode === opt.value}
+                      onChange={() => setSelectedShutdownMode(opt.value)}
+                      className="mt-0.5 accent-red-600"
+                    />
+                    <div className="min-w-0">
+                      <p className={`text-xs font-bold ${opt.danger ? 'text-red-700' : 'text-gray-900'}`}>
+                        {opt.label}
+                      </p>
+                      <p className="text-[11px] text-gray-500 leading-snug">{opt.hint}</p>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-gray-600 bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 mb-5">
+                After power is restored, <strong>cycle the ignition OFF → ON</strong> before starting.
+              </p>
+            )}
 
             <div className="flex items-center justify-end gap-3">
               <button

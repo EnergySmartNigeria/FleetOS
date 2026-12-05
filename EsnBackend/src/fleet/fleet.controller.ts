@@ -359,11 +359,13 @@ export class FleetController {
     async controlVehicleEngine(
         @CurrentUser() user: any,
         @Param('id') id: string,
-        @Body() body: { action?: 'cutoff' | 'restore' },
+        @Body() body: { action?: 'cutoff' | 'restore'; mode?: string; safeSpeed?: number },
     ) {
         const action = body?.action === 'restore' ? 'restore' : 'cutoff';
         return this.fleetService.controlVehicleEngine(user.id, id, action, user.companyId, {
             userEmail: user?.email,
+            mode: body?.mode,
+            safeSpeed: body?.safeSpeed,
         });
     }
 

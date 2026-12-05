@@ -4,6 +4,17 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.20.0] — 2026-12-05 *(Production & Staging)*
+### Multi-Mode Remote Engine Shutdown & Matched Restore
+- **Backend (`jimi.client.ts`, `vehicle.entity.ts`, `fleet.service.ts`, `fleet.controller.ts`, `security.controller.ts`, `security.service.ts`):**
+  - Added support for 4 Jimi `VL863` relay control modes (`SAFE_STOP` → `RELAY,1#`, `ACC_OFF` → `RELAY2,1#`, `PROGRESSIVE` → `RELAY3,ON,10,5#`, `IMMEDIATE` → `PRELAY,1#`) via Tracksolid Pro built-in IDs `113`/`114` and custom command `99`.
+  - Persisted `vehicles.immobilizationMode` (via safe `ADD COLUMN IF NOT EXISTS`) so every **Restore** automatically dispatches the matching restore instruction (`RELAY,0#`, `RELAY2,0#`, or `RELAY3,OFF#`).
+  - Added post-restore guidance (`Cycle the ignition OFF → ON before starting`) to restore responses.
+- **Client Portal (`VehicleDetailsPage.tsx`, `GeofencesSecurityPage.tsx`, `vehicleService.ts`, `securityApi.ts`):**
+  - Added clean shutdown method selector inside shutdown confirmation modals and ignition `OFF → ON` reminder inside restore confirmations.
+
+---
+
 ## [v1.19.3] — 2026-12-05 *(Production & Staging)*
 ### Minimal Engine Shutdown Confirmation Copy
 - **Client Portal (`VehicleDetailsPage.tsx`, `GeofencesSecurityPage.tsx`) & Backend (`fleet.service.ts`):** Removed technical `RELAY,1#` / speed / GPS lock details from shutdown confirmation modals and user-facing success banners, keeping a clean `"Are you sure you want to shut down {plateNumber}?"` prompt.

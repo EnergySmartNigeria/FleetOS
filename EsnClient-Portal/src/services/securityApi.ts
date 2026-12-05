@@ -1,4 +1,5 @@
 import api from './api';
+import type { EngineControlMode } from './vehicleService';
 
 export type ZoneCategory = 'OPERATING' | 'RESTRICTED' | 'DEPOT';
 
@@ -50,6 +51,7 @@ export interface SecurityBreachItem {
   relaySupported?: boolean;
   trackerModel?: string | null;
   isImmobilized?: boolean;
+  immobilizationMode?: EngineControlMode | null;
   lat: number | null;
   lng: number | null;
   distanceMeters?: number;
@@ -176,9 +178,15 @@ export const updateSecurityPolicy = async (
 export const executeEnginePlaybook = async (payload: {
   vehicleId: string;
   action: 'cutoff' | 'restore';
+  mode?: EngineControlMode;
   reason?: string;
-}): Promise<{ success: boolean; message: string }> => {
-  const res = await api.post<{ success: boolean; message: string }>('/client/security/playbook/engine', payload);
+}): Promise<{
+  success: boolean;
+  isImmobilized?: boolean;
+  immobilizationMode?: EngineControlMode | null;
+  message: string;
+}> => {
+  const res = await api.post('/client/security/playbook/engine', payload);
   return res.data;
 };
 

@@ -261,4 +261,8 @@ export class Vehicle {
     @ApiProperty({ description: 'Whether the vehicle engine/fuel relay is currently immobilized via remote cut-off', example: false })
     @Column({ default: false })
     isImmobilized: boolean;
+
+    @ApiProperty({ description: 'Shutdown mode used to immobilize the vehicle so restore dispatches the matching command', example: 'SAFE_STOP', nullable: true })
+    @Column({ type: 'varchar', length: 32, nullable: true })
+    immobilizationMode: string | null;
 }

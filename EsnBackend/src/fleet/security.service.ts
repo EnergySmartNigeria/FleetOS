@@ -307,6 +307,7 @@ export class SecurityService implements OnModuleInit {
                             relaySupported: FleetService.isRelaySupported(v.trackerModel),
                             trackerModel: v.trackerModel || null,
                             isImmobilized: Boolean(v.isImmobilized),
+                            immobilizationMode: v.immobilizationMode || null,
                             lat,
                             lng,
                             cardId: card?.id || null,
@@ -330,6 +331,7 @@ export class SecurityService implements OnModuleInit {
                             relaySupported: FleetService.isRelaySupported(v.trackerModel),
                             trackerModel: v.trackerModel || null,
                             isImmobilized: Boolean(v.isImmobilized),
+                            immobilizationMode: v.immobilizationMode || null,
                             lat,
                             lng,
                             distanceMeters: check.distanceMeters,
@@ -361,6 +363,7 @@ export class SecurityService implements OnModuleInit {
                     relaySupported: FleetService.isRelaySupported(v.trackerModel),
                     trackerModel: v.trackerModel || null,
                     isImmobilized: Boolean(v.isImmobilized),
+                    immobilizationMode: v.immobilizationMode || null,
                     lat: hasCoords ? lat : null,
                     lng: hasCoords ? lng : null,
                     cardId: card?.id || null,
@@ -497,7 +500,7 @@ export class SecurityService implements OnModuleInit {
     async executeEnginePlaybook(
         companyId: string,
         user: any,
-        body: { vehicleId: string; action: 'cutoff' | 'restore'; reason?: string },
+        body: { vehicleId: string; action: 'cutoff' | 'restore'; mode?: string; safeSpeed?: number; reason?: string },
     ) {
         if (!body?.vehicleId) throw new BadRequestException('vehicleId is required');
         const action = body.action === 'restore' ? 'restore' : 'cutoff';
@@ -507,6 +510,8 @@ export class SecurityService implements OnModuleInit {
         const result = await this.fleetService.controlVehicleEngine(user.id, vehicle.id, action, companyId, {
             userEmail: user?.email,
             skipAudit: true,
+            mode: body.mode,
+            safeSpeed: body.safeSpeed,
         });
 
         await this.logAudit({
@@ -518,7 +523,12 @@ export class SecurityService implements OnModuleInit {
             targetId: vehicle.id,
             targetLabel: vehicle.plateNumber,
             reason: body.reason?.trim() || (action === 'cutoff' ? 'Security immobilization via Playbook' : 'Engine restored via Playbook'),
-            metadata: { imei: vehicle.imei, message: result.message },
+            metadata: {
+                imei: vehicle.imei,
+                mode: result.immobilizationMode || body.mode || 'SAFE_STOP',
+                command: result.commandSent,
+                message: result.message,
+            },
         });
 
         return result;

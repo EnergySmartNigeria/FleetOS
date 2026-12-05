@@ -4,6 +4,34 @@ import { HttpService } from '@nestjs/axios';
 import * as crypto from 'crypto';
 import { firstValueFrom } from 'rxjs';
 
+export type RelayControlMode = 'SAFE_STOP' | 'ACC_OFF' | 'PROGRESSIVE' | 'IMMEDIATE';
+
+export interface RelayInstructionSpec {
+    mode: RelayControlMode;
+    instId: string;
+    instTemplate: string;
+    params: string[];
+    commandText: string;
+}
+
+const CUSTOM_MODE_COMMANDS: Record<
+    Exclude<RelayControlMode, 'SAFE_STOP'>,
+    { cutoff: string; restore: { instId: string; instTemplate: string; params: string[]; commandText: string } }
+> = {
+    ACC_OFF: {
+        cutoff: 'RELAY2,1#',
+        restore: { instId: '99', instTemplate: '{0}', params: ['RELAY2,0#'], commandText: 'RELAY2,0#' },
+    },
+    PROGRESSIVE: {
+        cutoff: 'RELAY3,ON,10,5#',
+        restore: { instId: '99', instTemplate: '{0}', params: ['RELAY3,OFF#'], commandText: 'RELAY3,OFF#' },
+    },
+    IMMEDIATE: {
+        cutoff: 'PRELAY,1#',
+        restore: { instId: '114', instTemplate: 'RELAY,0#', params: [], commandText: 'RELAY,0#' },
+    },
+};
+
 @Injectable()
 export class JimiClient {
     private readonly logger = new Logger(JimiClient.name);
@@ -604,17 +632,62 @@ export class JimiClient {
         });
     }
 
-    /** Send remote fuel/engine relay cut-off (RELAY,1#) or restore (RELAY,0#) instruction */
-    async sendRelayCommand(imei: string, action: 'cutoff' | 'restore') {
-        const instTemplate = action === 'cutoff' ? 'RELAY,1#' : 'RELAY,0#';
-        const instId = action === 'cutoff' ? '113' : '114';
-        this.logger.warn(`Sending Jimi relay command (${instTemplate}) to IMEI: ${imei}`);
+    /** Build the Tracksolid Pro instruction payload for a given relay action & mode */
+    resolveRelayInstruction(
+        action: 'cutoff' | 'restore',
+        mode: RelayControlMode = 'SAFE_STOP',
+        safeSpeed?: number,
+    ): RelayInstructionSpec {
+        const clampedSpeed =
+            typeof safeSpeed === 'number' && !Number.isNaN(safeSpeed)
+                ? Math.min(30, Math.max(0, Math.round(safeSpeed)))
+                : undefined;
+
+        if (mode !== 'SAFE_STOP' && CUSTOM_MODE_COMMANDS[mode]) {
+            const spec = CUSTOM_MODE_COMMANDS[mode];
+            if (action === 'cutoff') {
+                return {
+                    mode,
+                    instId: '99',
+                    instTemplate: '{0}',
+                    params: [spec.cutoff],
+                    commandText: spec.cutoff,
+                };
+            }
+            return { mode, ...spec.restore };
+        }
+
+        if (clampedSpeed !== undefined) {
+            const cmd = `RELAY,${action === 'cutoff' ? 1 : 0},${clampedSpeed}#`;
+            return {
+                mode: 'SAFE_STOP',
+                instId: '99',
+                instTemplate: '{0}',
+                params: [cmd],
+                commandText: cmd,
+            };
+        }
+
+        return action === 'cutoff'
+            ? { mode: 'SAFE_STOP', instId: '113', instTemplate: 'RELAY,1#', params: [], commandText: 'RELAY,1#' }
+            : { mode: 'SAFE_STOP', instId: '114', instTemplate: 'RELAY,0#', params: [], commandText: 'RELAY,0#' };
+    }
+
+    /** Send remote fuel/engine relay cut-off or matched restore instruction */
+    async sendRelayCommand(
+        imei: string,
+        action: 'cutoff' | 'restore',
+        mode: RelayControlMode = 'SAFE_STOP',
+        safeSpeed?: number,
+    ) {
+        const spec = this.resolveRelayInstruction(action, mode, safeSpeed);
+        this.logger.warn(`Sending Jimi relay command (${spec.commandText}, mode=${spec.mode}) to IMEI: ${imei}`);
         return this.execute('jimi.open.instruction.send', {
             imei,
             inst_param_json: JSON.stringify({
-                inst_id: instId,
-                inst_template: instTemplate,
-                params: [],
+                inst_id: spec.instId,
+                inst_template: spec.instTemplate,
+                params: spec.params,
                 is_cover: 'true',
             }),
         });

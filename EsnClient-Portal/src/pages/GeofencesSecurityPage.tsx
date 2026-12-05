@@ -36,6 +36,7 @@ import {
   type SecurityPolicy,
   type ZoneCategory,
 } from '@/services/securityApi';
+import { ENGINE_CONTROL_MODES, type EngineControlMode } from '@/services/vehicleService';
 
 const CATEGORY_META: Record<ZoneCategory, { label: string; color: string; pill: string; desc: string }> = {
   OPERATING: {
@@ -153,7 +154,9 @@ const GeofencesSecurityPage: React.FC = () => {
     vehicleId: string;
     plateNumber: string;
     action: 'cutoff' | 'restore';
+    immobilizationMode?: EngineControlMode | null;
   } | null>(null);
+  const [engineMode, setEngineMode] = useState<EngineControlMode>('SAFE_STOP');
   const [engineReason, setEngineReason] = useState('');
   const [playbookBusyId, setPlaybookBusyId] = useState<string | null>(null);
 
@@ -307,14 +310,18 @@ const GeofencesSecurityPage: React.FC = () => {
     if (!engineConfirm) return;
     try {
       setPlaybookBusyId(engineConfirm.vehicleId);
+      const resolvedMode =
+        engineConfirm.action === 'cutoff' ? engineMode : engineConfirm.immobilizationMode || undefined;
       const res = await executeEnginePlaybook({
         vehicleId: engineConfirm.vehicleId,
         action: engineConfirm.action,
+        ...(resolvedMode ? { mode: resolvedMode } : {}),
         ...(engineReason.trim() ? { reason: engineReason.trim() } : {}),
       });
       notify('success', res.message);
       setEngineConfirm(null);
       setEngineReason('');
+      setEngineMode('SAFE_STOP');
       await loadData();
     } catch (err: any) {
       notify('error', err?.response?.data?.message || 'Engine command failed');
@@ -981,6 +988,7 @@ const GeofencesSecurityPage: React.FC = () => {
                                           vehicleId: b.vehicleId,
                                           plateNumber: b.plateNumber,
                                           action: 'restore',
+                                          immobilizationMode: b.immobilizationMode ?? null,
                                         })
                                       }
                                       className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-700 rounded-lg text-xs font-semibold disabled:opacity-50"
@@ -1312,6 +1320,42 @@ const GeofencesSecurityPage: React.FC = () => {
                 </h3>
               </div>
               <div className="p-6 space-y-4">
+                {engineConfirm.action === 'cutoff' ? (
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-semibold text-gray-700">Shutdown Method</label>
+                    {ENGINE_CONTROL_MODES.map((opt) => (
+                      <label
+                        key={opt.value}
+                        className={`flex items-start gap-2.5 p-2 rounded-lg border cursor-pointer transition-colors ${
+                          engineMode === opt.value
+                            ? opt.danger
+                              ? 'border-red-300 bg-red-50/70'
+                              : 'border-gray-900 bg-gray-50'
+                            : 'border-gray-200 hover:bg-gray-50'
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="playbook-shutdown-mode"
+                          value={opt.value}
+                          checked={engineMode === opt.value}
+                          onChange={() => setEngineMode(opt.value)}
+                          className="mt-0.5 accent-red-600"
+                        />
+                        <div className="min-w-0">
+                          <p className={`text-xs font-bold ${opt.danger ? 'text-red-700' : 'text-gray-900'}`}>
+                            {opt.label}
+                          </p>
+                          <p className="text-[11px] text-gray-500 leading-snug">{opt.hint}</p>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-xs text-gray-600 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                    After power is restored, <strong>cycle the ignition OFF → ON</strong> before starting.
+                  </p>
+                )}
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Reason (recorded in Security Audit Log)</label>
                   <input
