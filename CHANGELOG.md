@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.20.1] — 2026-12-07 *(Production & Staging)*
+### Card Action Terminology Update ("Block Card")
+- **Client Portal (`GeofencesSecurityPage.tsx`, `FraudCenterPage.tsx`):** Updated card lock/freeze wording to **`Block Card` / `Unblock Card`** (`Card Blocked`, `Auto-block linked fuel card on breach`, confirmation prompts, and policy description).
+
+---
+
 ## [v1.20.0] — 2026-12-05 *(Production & Staging)*
 ### Multi-Mode Remote Engine Shutdown & Matched Restore
 - **Backend (`jimi.client.ts`, `vehicle.entity.ts`, `fleet.service.ts`, `fleet.controller.ts`, `security.controller.ts`, `security.service.ts`):**

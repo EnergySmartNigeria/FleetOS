@@ -156,14 +156,14 @@ const FraudCenterPage: React.FC = () => {
   };
 
   const handleFreezeCard = async (alert: FraudAlertRecord) => {
-    if (!window.confirm(`Freeze fuel card for ${alert.vehiclePlate || 'this vehicle'} immediately?`)) return;
+    if (!window.confirm(`Block fuel card for ${alert.vehiclePlate || 'this vehicle'} immediately?`)) return;
     setBusyAlertId(alert.id);
     try {
-      await freezeCardForFraudAlert(alert.id, `Frozen from Fraud Center (${alert.fraudType})`);
+      await freezeCardForFraudAlert(alert.id, `Blocked from Fraud Center (${alert.fraudType})`);
       await loadOverview();
-      setBanner({ type: 'success', text: `Fuel card for ${alert.vehiclePlate || 'vehicle'} has been locked.` });
+      setBanner({ type: 'success', text: `Fuel card for ${alert.vehiclePlate || 'vehicle'} has been blocked.` });
     } catch (err: any) {
-      setBanner({ type: 'error', text: err?.response?.data?.message || 'Could not freeze card.' });
+      setBanner({ type: 'error', text: err?.response?.data?.message || 'Could not block card.' });
     } finally {
       setBusyAlertId(null);
     }
@@ -476,7 +476,7 @@ const FraudCenterPage: React.FC = () => {
                                     : 'bg-red-600 hover:bg-red-700 text-white'
                                 }`}
                               >
-                                {isLocked ? 'Card Locked' : 'Freeze Card'}
+                                {isLocked ? 'Card Blocked' : 'Block Card'}
                               </button>
                             )}
                             {alert.vehicleId && (

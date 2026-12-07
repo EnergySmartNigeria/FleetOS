@@ -289,7 +289,7 @@ const GeofencesSecurityPage: React.FC = () => {
   };
 
   const handleCardLockAction = async (cardId: string, action: 'LOCK' | 'UNLOCK', plateNumber: string) => {
-    if (!window.confirm(`${action === 'LOCK' ? 'Lock' : 'Unlock'} fuel card for ${plateNumber}?`)) return;
+    if (!window.confirm(`${action === 'LOCK' ? 'Block' : 'Unblock'} fuel card for ${plateNumber}?`)) return;
     try {
       setPlaybookBusyId(cardId);
       const res = await executeCardLockPlaybook({
@@ -770,7 +770,7 @@ const GeofencesSecurityPage: React.FC = () => {
                           </label>
                           <label className="flex items-center gap-2 text-xs text-red-700 font-medium cursor-pointer">
                             <input type="checkbox" checked={zoneAutoLock} onChange={(e) => setZoneAutoLock(e.target.checked)} />
-                            <span>Auto-lock linked fuel card on breach</span>
+                            <span>Auto-block linked fuel card on breach</span>
                           </label>
                         </div>
 
@@ -938,11 +938,11 @@ const GeofencesSecurityPage: React.FC = () => {
                                   >
                                     {playbookBusyId === b.cardId
                                       ? isLocked
-                                        ? 'Unlocking...'
-                                        : 'Locking...'
+                                        ? 'Unblocking...'
+                                        : 'Blocking...'
                                       : isLocked
-                                        ? 'Unlock Card'
-                                        : 'Lock Fuel Card'}
+                                        ? 'Unblock Card'
+                                        : 'Block Card'}
                                   </button>
                                 ) : (
                                   <button
@@ -1057,7 +1057,7 @@ const GeofencesSecurityPage: React.FC = () => {
                                   onClick={() => handleCardLockAction(f.cardId as string, isLocked ? 'UNLOCK' : 'LOCK', f.plateNumber)}
                                   className="px-3 py-1.5 bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 rounded-lg text-xs font-semibold"
                                 >
-                                  {isLocked ? 'Unlock Card' : 'Lock Card Now'}
+                                  {isLocked ? 'Unblock Card' : 'Block Card'}
                                 </button>
                               )}
                             </div>
@@ -1228,7 +1228,7 @@ const GeofencesSecurityPage: React.FC = () => {
                         onChange={(e) => setPolicyForm({ ...policyForm, autoLockCardOnRestrictedBreach: e.target.checked })}
                       />
                       <span>
-                        <strong>Auto-Lock Fuel Card on Restricted Zone Entry</strong> — Freeze the vehicle's linked fuel card automatically upon entering a No-Go zone.
+                        <strong>Auto-Block Fuel Card on Restricted Zone Entry</strong> — Block the vehicle's linked fuel card automatically upon entering a No-Go zone.
                       </span>
                     </label>
                   </div>
