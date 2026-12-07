@@ -13,6 +13,7 @@ import { JimiClient } from '../common/clients/jimi.client';
 import { FuelTransaction } from './entities/fuel-transaction.entity';
 
 import { FuelFraudService } from '../fleet/fuel-fraud.service';
+import { convertOnafriqToWat } from '../common/utils/onafriq-time.util';
 
 @Injectable()
 export class OnafriqSyncService {
@@ -205,7 +206,14 @@ export class OnafriqSyncService {
                         transactionType = TransactionType.CARD_LOAD;
                     }
 
-                    // 3.2 Initialize the Transaction Entity
+                    // 3.2 Convert Onafriq UTC-5 / 24h timestamp to Nigeria WAT (UTC+1)
+                    const watDateTime = convertOnafriqToWat(
+                        activity.transactionDate,
+                        activity.transactionTimeHH24,
+                        activity.transactionTime,
+                    );
+
+                    // 3.3 Initialize the Transaction Entity
                     const transactionEntity = this.transactionRepository.create({
                         reference: onafriqTxId,
                         onafriqTransactionId: onafriqTxId,
@@ -216,8 +224,8 @@ export class OnafriqSyncService {
                         fee: activity.fee || 0,
                         totalAmount: activity.totalAmount || activity.baseAmount,
                         runningBalance: activity.runningBalance || 0,
-                        transactionDate: activity.transactionDate,
-                        transactionTime: activity.transactionTime,
+                        transactionDate: watDateTime?.transactionDate || activity.transactionDate,
+                        transactionTime: watDateTime?.transactionTime || activity.transactionTimeHH24 || activity.transactionTime,
                         merchantName: activity.extendedInformation?.merchantName || 'N/A',
                         description: activity.transactionDesc,
                         type: transactionType,
@@ -283,9 +291,9 @@ export class OnafriqSyncService {
 
                 // 4. Update Card balance from synced transactions
                 const sortedActivities = [...activities].sort((a, b) => {
-                    const dateA = new Date(`${a.transactionDate} ${a.transactionTime}`);
-                    const dateB = new Date(`${b.transactionDate} ${b.transactionTime}`);
-                    return dateB.getTime() - dateA.getTime();
+                    const timeA = convertOnafriqToWat(a.transactionDate, a.transactionTimeHH24, a.transactionTime)?.utcDate.getTime() ?? 0;
+                    const timeB = convertOnafriqToWat(b.transactionDate, b.transactionTimeHH24, b.transactionTime)?.utcDate.getTime() ?? 0;
+                    return timeB - timeA;
                 });
                 const latestActivity = sortedActivities[0];
                 if (latestActivity) {

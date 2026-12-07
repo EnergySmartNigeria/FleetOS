@@ -13,6 +13,7 @@ import { FuelLog } from '../fuel/entities/fuel-log.entity';
 import { OnafriqCard } from '../onafriq/entities/onafriq-card.entity';
 import { CardStatus } from '../common/enums/card-status.enum';
 import { EmailService } from '../email/email.service';
+import { parseWatTimestamp } from '../common/utils/onafriq-time.util';
 
 // Report type metadata
 const TEMPLATES = [
@@ -771,15 +772,11 @@ export class ReportsService {
         const vehicleRefuelStops = new Map<string, Array<{ txTimeMs: number; odo: number; amount: number }>>();
         for (const fp of fuelPurchases) {
             const vId = fp.vehicleId;
-            let txTimeMs = new Date(fp.createdAt).getTime();
-            if (fp.transactionDate) {
-                const dStr = typeof fp.transactionDate === 'string'
-                    ? fp.transactionDate
-                    : (fp.transactionDate instanceof Date ? fp.transactionDate.toISOString().split('T')[0] : String(fp.transactionDate));
-                const tStr = fp.transactionTime ? String(fp.transactionTime).trim() : '00:00:00';
-                const parsed = Date.parse(`${dStr}T${tStr}`);
-                if (!isNaN(parsed)) txTimeMs = parsed;
-            }
+            const txTimeMs = parseWatTimestamp(
+                fp.transactionDate,
+                fp.transactionTime,
+                fp.createdAt,
+            ).getTime();
 
             const vTrips = vehicleTripsChrono.get(vId) || [];
             let resolvedOdo: number | null = null;

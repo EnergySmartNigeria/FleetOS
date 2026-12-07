@@ -4,6 +4,15 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.20.2] — 2026-12-07 *(Production & Staging)*
+### Onafriq Transaction Timestamp Timezone & 24-Hour Fix
+- **Backend (`onafriq-time.util.ts`, `onafriq-sync.service.ts`, `onafriq.service.ts`, `fuel-fraud.service.ts`, `reports.service.ts`):**
+  - Added shared `convertOnafriqToWat` and `parseWatTimestamp` utilities: prefers Onafriq's 24-hour `transactionTimeHH24` over the ambiguous 12-hour `transactionTime` and converts Onafriq's fixed `UTC-5` timestamps to Nigeria `WAT` (`UTC+1`, `+6h` with midnight/month/year rollover).
+  - Preserved `transactionTimeHH24` across webhook mapping (`onafriq.service.ts`) and fixed cron balance sorting (`onafriq-sync.service.ts`).
+  - Updated `FuelFraudService.parseTxTimestamp` and `ReportsService` fuel purchase matching to interpret stored `WAT` dates/times with explicit `+01:00` offset against UTC telemetry/trips.
+
+---
+
 ## [v1.20.1] — 2026-12-07 *(Production & Staging)*
 ### Card Action Terminology Update ("Block Card")
 - **Client Portal (`GeofencesSecurityPage.tsx`, `FraudCenterPage.tsx`):** Updated card lock/freeze wording to **`Block Card` / `Unblock Card`** (`Card Blocked`, `Auto-block linked fuel card on breach`, confirmation prompts, and policy description).

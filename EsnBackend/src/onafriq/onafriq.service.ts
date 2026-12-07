@@ -28,6 +28,7 @@ import { TransferFundsDto } from './dto/transfer-funds.dto';
 import { TransactionHistoryQueryDto } from './dto/transaction-history-query.dto';
 import { ReverseTransactionDto } from './dto/reverse-transaction.dto';
 import { Wallet } from '../wallet/entities/wallet.entity';
+import { convertOnafriqToWat } from '../common/utils/onafriq-time.util';
 import { User } from '../users/entities/user.entity';
 import { TransactionWebhookDto } from './dto/transaction-webhook.dto';
 import { PinChangeWebhookDto } from './dto/pin-change-webhook.dto';
@@ -188,6 +189,7 @@ export class OnafriqService implements OnModuleInit {
               transactionName: tx.transactionDesc,
               transactionDate: tx.transactionDate,
               transactionTime: tx.transactionTime,
+              transactionTimeHH24: tx.transactionTimeHH24,
               merchantCity: tx.extendedInformation?.merchantCity || 'N/A',
               totalAmount: tx.totalAmount,
               fees: tx.fee,
@@ -1604,24 +1606,33 @@ export class OnafriqService implements OnModuleInit {
       const transactions = response.transactionActivities || [];
 
       // Transform Onafriq transactions to our Transaction format
-      return transactions.map((tx: any) => ({
-        id: tx.transactionId?.toString() || Date.now().toString(),
-        userId: null, // Will be set by caller
-        amount: tx.baseAmount || tx.totalAmount || 0,
-        currency: 'NGN',
-        type: TransactionType.CARD_SPEND,
-        status: TransactionStatus.COMPLETED, // History items are usually complete
-        reference: tx.extendedInformation?.externalReferenceNumber || `TXN-${tx.transactionId}`,
-        description: `${tx.extendedInformation?.merchantName || tx.transactionDesc || 'Card Transaction'}`,
-        metadata: {
-          merchantName: tx.extendedInformation?.merchantName,
-          merchantCategory: tx.extendedInformation?.mccCode,
-          merchantCity: tx.extendedInformation?.merchantCity,
-          fee: tx.fee,
-          runningBalance: tx.runningBalance,
-        },
-        createdAt: tx.transactionDate ? `${tx.transactionDate}T${tx.transactionTime || '00:00:00'}Z` : new Date(),
-      })) as any;
+      return transactions.map((tx: any) => {
+        const watDateTime = convertOnafriqToWat(
+          tx.transactionDate,
+          tx.transactionTimeHH24,
+          tx.transactionTime,
+        );
+        return {
+          id: tx.transactionId?.toString() || Date.now().toString(),
+          userId: null, // Will be set by caller
+          amount: tx.baseAmount || tx.totalAmount || 0,
+          currency: 'NGN',
+          type: TransactionType.CARD_SPEND,
+          status: TransactionStatus.COMPLETED, // History items are usually complete
+          reference: tx.extendedInformation?.externalReferenceNumber || `TXN-${tx.transactionId}`,
+          description: `${tx.extendedInformation?.merchantName || tx.transactionDesc || 'Card Transaction'}`,
+          transactionDate: watDateTime?.transactionDate || tx.transactionDate,
+          transactionTime: watDateTime?.transactionTime || tx.transactionTimeHH24 || tx.transactionTime,
+          metadata: {
+            merchantName: tx.extendedInformation?.merchantName,
+            merchantCategory: tx.extendedInformation?.mccCode,
+            merchantCity: tx.extendedInformation?.merchantCity,
+            fee: tx.fee,
+            runningBalance: tx.runningBalance,
+          },
+          createdAt: watDateTime ? watDateTime.utcDate.toISOString() : new Date(),
+        };
+      }) as any;
     } catch (error) {
       this.logError('getCardUsage', error, { cardRef });
       return []; // Return empty array on failure
@@ -2139,6 +2150,11 @@ export class OnafriqService implements OnModuleInit {
     const isTransfer = txName.includes('transfer') || txName.includes('load');
     const amount = payload.baseAmount;
     const onafriqTxId = payload.transactionId.toString();
+    const watDateTime = convertOnafriqToWat(
+      payload.transactionDate,
+      payload.transactionTimeHH24,
+      payload.transactionTime,
+    );
 
     // Default Categorization
     let transactionType = isDebit ? TransactionType.CARD_SPEND : TransactionType.CARD_LOAD;
@@ -2231,8 +2247,8 @@ export class OnafriqService implements OnModuleInit {
               status: TransactionStatus.COMPLETED,
               reference: onafriqTxId,
               description: payload.transactionName,
-              transactionDate: payload.transactionDate,
-              transactionTime: payload.transactionTime,
+              transactionDate: watDateTime?.transactionDate || payload.transactionDate,
+              transactionTime: watDateTime?.transactionTime || payload.transactionTimeHH24 || payload.transactionTime,
               merchantName: payload.merchantCity || 'N/A',
               totalAmount: payload.totalAmount || amount,
               fee: payload.fees || 0,
@@ -2287,8 +2303,8 @@ export class OnafriqService implements OnModuleInit {
           status: TransactionStatus.COMPLETED,
           reference: onafriqTxId,
           description: payload.transactionName,
-          transactionDate: payload.transactionDate,
-          transactionTime: payload.transactionTime,
+          transactionDate: watDateTime?.transactionDate || payload.transactionDate,
+          transactionTime: watDateTime?.transactionTime || payload.transactionTimeHH24 || payload.transactionTime,
           merchantName: payload.merchantCity || 'N/A',
           totalAmount: payload.totalAmount || amount,
           fee: payload.fees || 0,

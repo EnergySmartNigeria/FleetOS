@@ -28,6 +28,7 @@ import { AlertNotificationService } from '../email/alert-notification.service';
 import { OnafriqCard } from '../onafriq/entities/onafriq-card.entity';
 import { WorkOrder, WorkOrderStatus } from './entities/work-order.entity';
 import { Company } from '../users/entities/company.entity';
+import { parseWatTimestamp } from '../common/utils/onafriq-time.util';
 import { OdometerReading } from '../trips/entities/odometer-reading.entity';
 import {
     FraudAlert,
@@ -284,25 +285,14 @@ export class FuelFraudService implements OnModuleInit {
     }
 
     /**
-     * Parse transaction timestamp robustly from date, time, or createdAt.
+     * Parse stored transaction timestamp (WAT, UTC+1) into an exact UTC Date.
      */
     parseTxTimestamp(transaction: Transaction): Date {
-        if (transaction.transactionDate && transaction.transactionTime) {
-            const combined = `${transaction.transactionDate} ${transaction.transactionTime}`;
-            const d = new Date(combined);
-            if (!isNaN(d.getTime())) return d;
-
-            const iso = `${transaction.transactionDate}T${transaction.transactionTime}`;
-            const d2 = new Date(iso);
-            if (!isNaN(d2.getTime())) return d2;
-        }
-
-        if (transaction.createdAt) {
-            const d = new Date(transaction.createdAt);
-            if (!isNaN(d.getTime())) return d;
-        }
-
-        return new Date();
+        return parseWatTimestamp(
+            transaction.transactionDate,
+            transaction.transactionTime,
+            transaction.createdAt,
+        );
     }
 
     private async upsertFraudAlert(input: {
