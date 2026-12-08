@@ -1808,7 +1808,7 @@ export class FleetService implements OnModuleInit {
         }
     }
 
-    async getPlaybackData(userId: string, id: string, startTime?: string, endTime?: string, companyId?: string): Promise<VehiclePlaybackResponseDto> {
+    async getPlaybackData(userId: string, id: string, startTime?: string, endTime?: string, companyId?: string, fuelOnly = false): Promise<VehiclePlaybackResponseDto> {
         const vehicle = await this.findOne(userId, id, companyId);
         
         // Helper to ensure dates are in JIMI's expected 'YYYY-MM-DD HH:mm:ss' format
@@ -1830,9 +1830,9 @@ export class FleetService implements OnModuleInit {
 
         this.logger.log(`Fetching playback data for vehicle: ${vehicle.plateNumber} (IMEI: ${vehicle.imei}) from ${startStr} to ${endStr}`);
 
-        // 1. Fetch high-resolution GPS track points from JIMI API first if vehicle has an IMEI
+        // 1. Fetch high-resolution GPS track points from JIMI API first if vehicle has an IMEI (skipped in fuelOnly mode)
         let trackPoints: any[] = [];
-        if (vehicle.imei) {
+        if (!fuelOnly && vehicle.imei) {
             try {
                 const result = await this.jimiClient.getTrackList(vehicle.imei, startStr, endStr);
                 if (Array.isArray(result)) {
@@ -1881,8 +1881,8 @@ export class FleetService implements OnModuleInit {
             const isAccOn = accRaw === "1" || accRaw === 1 || accRaw === true || speedVal > 0;
             const dirVal = Number(locPayload?.direction ?? locPayload?.course ?? raw?.direction ?? raw?.course ?? 0);
 
-            // Extract embedded trackPoints if any were saved inside rawPayload
-            if (Array.isArray(raw.trackPoints) && raw.trackPoints.length > 0) {
+            // Extract embedded trackPoints if any were saved inside rawPayload (skipped in fuelOnly mode)
+            if (!fuelOnly && Array.isArray(raw.trackPoints) && raw.trackPoints.length > 0) {
                 for (const tp of raw.trackPoints) {
                     const tpLat = tp.lat ? parseFloat(tp.lat) : 0;
                     const tpLng = tp.lng ? parseFloat(tp.lng) : 0;
@@ -1904,14 +1904,19 @@ export class FleetService implements OnModuleInit {
                 }
             }
 
+            const hasFuelValue = log.fuelLevel != null || log.remainingFuelPercentage != null || log.remainingFuel != null;
+            if (fuelOnly && !hasFuelValue) {
+                continue;
+            }
+
             const lat = Number(log.latitude);
             const lng = Number(log.longitude);
             const isFuelEventPoint = log.consumptionMethod === 'Manual Calibration' || log.isRefuelEvent === true;
-            if ((!isNaN(lat) && !isNaN(lng) && (lat !== 0 || lng !== 0)) || isFuelEventPoint) {
+            if (fuelOnly || (!isNaN(lat) && !isNaN(lng) && (lat !== 0 || lng !== 0)) || isFuelEventPoint) {
                 localPoints.push({
                     lat: !isNaN(lat) ? lat : 0,
                     lng: !isNaN(lng) ? lng : 0,
-                    gpsTime: toJimiFormat(log.timestamp),
+                    gpsTime: fuelOnly ? new Date(log.timestamp).toISOString() : toJimiFormat(log.timestamp),
                     direction: dirVal,
                     gpsSpeed: speedVal,
                     ignition: isAccOn ? "ON" : "OFF",
@@ -1933,10 +1938,11 @@ export class FleetService implements OnModuleInit {
             ? jimiPoints
             : localPoints;
 
-        // Deduplicate by gpsTime + lat + lng and sort ascending by gpsTime
+        // Deduplicate by gpsTime + lat + lng (preserve all local fuel samples in fuelOnly mode) and sort ascending
         const seen = new Set<string>();
-        const points = chosenPoints
+        const points = (fuelOnly ? localPoints : chosenPoints)
             .filter(p => {
+                if (fuelOnly) return true;
                 const key = `${p.gpsTime}_${p.lat.toFixed(5)}_${p.lng.toFixed(5)}`;
                 if (seen.has(key)) return false;
                 seen.add(key);

@@ -140,7 +140,8 @@ const FleetFuelChart: React.FC<FleetFuelChartProps> = ({
         const response = await getVehiclePlayback(
           vehicleId,
           start.toISOString(),
-          now.toISOString()
+          now.toISOString(),
+          true
         );
         setData(response.points || []);
       } catch (err: any) {
@@ -158,17 +159,16 @@ const FleetFuelChart: React.FC<FleetFuelChartProps> = ({
   const processedData = useMemo(() => {
     const result: any[] = [];
     const capacity = tankCapacity && Number(tankCapacity) > 0 ? Number(tankCapacity) : 70;
-    const step = Math.max(1, Math.floor(data.length / 10));
+    const fuelPoints = data.filter((p) => p.fuelLevel != null || p.remainingFuel != null);
+    const step = Math.max(1, Math.floor(fuelPoints.length / 10));
 
-    data.forEach((point, index) => {
+    fuelPoints.forEach((point, index) => {
       let fuelIncrease = 0;
       let fuelDecrease = 0;
       const fuel =
         point.fuelLevel != null
           ? Number(point.fuelLevel)
-          : point.remainingFuel != null
-            ? (Number(point.remainingFuel) / capacity) * 100
-            : (currentFuelLevel || 0);
+          : (Number(point.remainingFuel) / capacity) * 100;
       const litres = (fuel / 100) * capacity;
 
       if (index > 0) {
@@ -183,7 +183,7 @@ const FleetFuelChart: React.FC<FleetFuelChartProps> = ({
       const isStationary = point.gpsSpeed === 0;
       const refuel = point.isRefuelEvent || fuelIncrease >= 5;
       const theft = point.isAnomaly || (fuelDecrease >= 5 && isStationary);
-      const showDot = index === 0 || index === data.length - 1 || index % step === 0;
+      const showDot = index === 0 || index === fuelPoints.length - 1 || index % step === 0;
 
       result.push({
         ...point,
@@ -213,7 +213,7 @@ const FleetFuelChart: React.FC<FleetFuelChartProps> = ({
       });
     });
     return result;
-  }, [data, currentFuelLevel, tankCapacity, metricMode]);
+  }, [data, tankCapacity, metricMode]);
 
   const capacityNum = tankCapacity && Number(tankCapacity) > 0 ? Number(tankCapacity) : 70;
   const currentLitresDisplay = remainingLitres != null && remainingLitres > 0

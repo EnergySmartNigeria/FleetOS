@@ -616,10 +616,11 @@ export interface VehiclePlaybackResponse {
  * Get vehicle historical playback data.
  * GET /client/vehicles/:id/playback
  */
-export const getVehiclePlayback = async (id: string, startTime?: string, endTime?: string): Promise<VehiclePlaybackResponse> => {
+export const getVehiclePlayback = async (id: string, startTime?: string, endTime?: string, fuelOnly = false): Promise<VehiclePlaybackResponse> => {
     const params: any = {};
     if (startTime) params.startTime = startTime;
     if (endTime) params.endTime = endTime;
+    if (fuelOnly) params.fuelOnly = 'true';
     
     const response = await api.get<VehiclePlaybackResponse>(`/client/vehicles/${id}/playback`, { params });
     return response.data;

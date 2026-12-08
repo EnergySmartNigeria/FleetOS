@@ -4,6 +4,11 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.3] — 2026-12-08 *(Production & Staging)*
+### Fuel Monitoring Graph Accuracy (`fuelOnly` Telemetry Series)
+- **Backend (`FleetController`, `FleetService`):** Added `fuelOnly=true` query support on `GET /client/vehicles/:id/playback`, returning only `telemetry_logs` points that carry actual `fuelLevel`/`remainingFuel` readings with exact UTC `'Z'` ISO timestamps while skipping raw `jimiPoints` (`getTrackList`) and fuel-less `rawPayload.trackPoints`.
+- **Client Portal (`vehicleService.ts`, `FleetFuelChart.tsx`):** Updated `FleetFuelChart` to request `fuelOnly=true` and drop any fuel-less GPS points instead of substituting `currentFuelLevel`, eliminating fake spikes, false refuel/theft markers, and the 1-hour WAT timezone offset.
+
 ## [v1.21.2] — 2026-12-08 *(Production & Staging)*
 ### Fuel Card Top-Up Sync, Timestamp, Pricing & Chart Fixes
 - **Card Transaction Sync Speed & Ordering (`OnafriqSyncService`):**

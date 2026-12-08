@@ -394,6 +394,7 @@ export class FleetController {
     @ApiParam({ name: 'id', description: 'The unique identifier of the vehicle' })
     @ApiQuery({ name: 'startTime', required: false, description: 'Start time (YYYY-MM-DD HH:mm:ss). Defaults to last 24h.' })
     @ApiQuery({ name: 'endTime', required: false, description: 'End time (YYYY-MM-DD HH:mm:ss). Defaults to now.' })
+    @ApiQuery({ name: 'fuelOnly', required: false, description: 'When true, returns only local telemetry points with fuel readings and UTC ISO timestamps (skips raw GPS breadcrumbs).' })
     @ApiResponse({ status: 200, description: 'Return historical GPS points', type: VehiclePlaybackResponseDto })
     @ApiResponse({ status: 401, description: 'Unauthorized' })
     @ApiResponse({ status: 404, description: 'Vehicle not found' })
@@ -402,8 +403,9 @@ export class FleetController {
         @Param('id') id: string,
         @Query('startTime') startTime?: string,
         @Query('endTime') endTime?: string,
+        @Query('fuelOnly') fuelOnly?: string,
     ): Promise<VehiclePlaybackResponseDto> {
-        return this.fleetService.getPlaybackData(user.id, id, startTime, endTime, user.companyId);
+        return this.fleetService.getPlaybackData(user.id, id, startTime, endTime, user.companyId, fuelOnly === 'true');
     }
 
     @Get(':id/dashboard')
