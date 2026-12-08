@@ -2236,6 +2236,7 @@ export class OnafriqService implements OnModuleInit {
               Math.abs(Number(amount || 0)),
               !existingTx,
               'Card Webhook Top-Up',
+              watDateTime?.utcDate,
             );
 
             await this.vehicleRepository.save(vehicle).catch(err =>
@@ -2400,6 +2401,7 @@ export class OnafriqService implements OnModuleInit {
     spendAmountNgn: number,
     isNewTx: boolean,
     sourceLabel: string,
+    eventTimestamp?: Date,
   ): Promise<void> {
     const hwFuelRaw = obd0
       ? (obd0.remainingFuelPercentage ?? obd0.remaining_fuel_percentage ?? obd0.oilPercent ?? obd0.oil_percent ?? obd0.fuelPercent ?? obd0.fuelLevel ?? obd0.fuel_level)
@@ -2418,35 +2420,85 @@ export class OnafriqService implements OnModuleInit {
       return;
     }
 
-    if (!isNewTx) return;
+    if (!isNewTx || !vehicle.useVirtualFuelTracking) return;
 
     const capacity = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
     const unitPrice = await this.resolveFuelUnitPrice(vehicle.region);
     const litresPurchased = Math.round((Math.abs(spendAmountNgn) / unitPrice) * 1000) / 1000;
     if (litresPurchased <= 0) return;
 
+    const nowMs = Date.now();
+    const logTs =
+      eventTimestamp && !isNaN(eventTimestamp.getTime()) && eventTimestamp.getTime() <= nowMs + 60_000
+        ? eventTimestamp
+        : new Date(nowMs);
+
     const currentFuel = vehicle.remainingFuel != null ? Number(vehicle.remainingFuel) : (capacity * 0.2);
     vehicle.remainingFuel = Math.min(capacity, Math.round((currentFuel + litresPurchased) * 1000) / 1000);
     vehicle.fuelLevel = Math.round(((vehicle.remainingFuel / capacity) * 100) * 10) / 10;
     vehicle.remainingFuelPercentage = vehicle.fuelLevel;
-    // Only mark virtual tracking if vehicle lacks an active hardware float (or was already virtual)
-    if (!vehicle.imei || vehicle.useVirtualFuelTracking) {
-      vehicle.useVirtualFuelTracking = true;
+    this.logger.log(`⛽ ${sourceLabel}: Credited ${litresPurchased}L (@ ₦${unitPrice}/L) to virtual tank for ${vehicle.plateNumber}. New Level: ${vehicle.fuelLevel}% (${vehicle.remainingFuel}L) at ${logTs.toISOString()}`);
+
+    // Anchor the top-up log at its real transaction time; if delayed sync ran after later driving telemetry,
+    // use the tank/mileage at logTs and shift subsequent non-calibration/non-refuel rows so consumption shows after top-up.
+    let topUpFuel = vehicle.remainingFuel;
+    let topUpPct = vehicle.fuelLevel;
+    let topUpMileage = vehicle.currentMileage ?? null;
+
+    try {
+      const priorLog = await this.telemetryRepository
+        .createQueryBuilder('t')
+        .where('t."vehicleId" = :vid AND t.timestamp <= :ts AND t."remainingFuel" IS NOT NULL', {
+          vid: vehicle.id,
+          ts: logTs,
+        })
+        .orderBy('t.timestamp', 'DESC')
+        .getOne();
+
+      const laterLogs = await this.telemetryRepository
+        .createQueryBuilder('t')
+        .where('t."vehicleId" = :vid AND t.timestamp > :ts', { vid: vehicle.id, ts: logTs })
+        .orderBy('t.timestamp', 'ASC')
+        .getMany();
+
+      if (laterLogs.length > 0) {
+        const baseAtPurchase = priorLog?.remainingFuel != null ? Number(priorLog.remainingFuel) : currentFuel;
+        topUpFuel = Math.min(capacity, Math.round((baseAtPurchase + litresPurchased) * 1000) / 1000);
+        topUpPct = Math.round(((topUpFuel / capacity) * 100) * 10) / 10;
+        if (priorLog?.mileage != null) topUpMileage = Number(priorLog.mileage);
+
+        const toShift: TelemetryLog[] = [];
+        for (const row of laterLogs) {
+          if (row.isRefuelEvent || row.consumptionMethod === 'Manual Calibration') break;
+          if (row.remainingFuel != null) {
+            const shiftedFuel = Math.min(capacity, Math.round((Number(row.remainingFuel) + litresPurchased) * 1000) / 1000);
+            const shiftedPct = Math.round(((shiftedFuel / capacity) * 100) * 10) / 10;
+            row.remainingFuel = shiftedFuel;
+            row.fuelLevel = shiftedPct;
+            row.remainingFuelPercentage = shiftedPct;
+            toShift.push(row);
+          }
+        }
+        if (toShift.length > 0) {
+          await this.telemetryRepository.save(toShift);
+        }
+      }
+    } catch (err: any) {
+      this.logger.warn(`Could not align historical telemetry around top-up for ${vehicle.plateNumber}: ${err?.message}`);
     }
-    this.logger.log(`⛽ ${sourceLabel}: Credited ${litresPurchased}L (@ ₦${unitPrice}/L) to virtual tank for ${vehicle.plateNumber}. New Level: ${vehicle.fuelLevel}% (${vehicle.remainingFuel}L)`);
 
     await this.telemetryRepository.save(
       this.telemetryRepository.create({
         imei: vehicle.imei || '',
         vehicleId: vehicle.id,
-        timestamp: new Date(),
+        timestamp: logTs,
         latitude: vehicle.lastLatitude ?? null,
         longitude: vehicle.lastLongitude ?? null,
         speed: 0,
-        mileage: vehicle.currentMileage ?? null,
-        fuelLevel: vehicle.fuelLevel,
-        remainingFuelPercentage: vehicle.remainingFuelPercentage,
-        remainingFuel: vehicle.remainingFuel,
+        mileage: topUpMileage,
+        fuelLevel: topUpPct,
+        remainingFuelPercentage: topUpPct,
+        remainingFuel: topUpFuel,
         consumptionMethod: sourceLabel,
         isRefuelEvent: true,
         isAnomaly: false,

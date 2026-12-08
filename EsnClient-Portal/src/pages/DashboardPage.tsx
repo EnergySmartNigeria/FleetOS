@@ -191,10 +191,10 @@ const DashboardPage: React.FC = () => {
       `"${v.plateNumber || 'N/A'}"`,
       `"${v.contractId || 'N/A'}"`,
       v.runningBalance || 0,
-      v.remainingFuel || 0,
+      v.remainingFuel != null ? v.remainingFuel : '',
       v.mileage || 0,
       v.tankCapacity || v.fuelBaseline || 0,
-      `"${(v.remainingFuelPercentage ?? 100) < 20 ? 'Low' : 'Normal'}"`
+      `"${v.remainingFuelPercentage != null ? (v.remainingFuelPercentage < 20 ? 'Low' : 'Normal') : 'Not Calibrated'}"`
     ]);
 
     const csvContent = [
@@ -861,19 +861,27 @@ const DashboardPage: React.FC = () => {
                       <td className='px-5 py-4 text-xs font-medium text-gray-700 whitespace-nowrap'>{v.contractId || 'N/A'}</td>
                       <td className='px-5 py-4 text-xs font-bold text-gray-900 tabular-nums whitespace-nowrap'>{fmt(v.runningBalance)}</td>
                       <td className='px-5 py-4 text-xs text-gray-700'>
-                        <div className='font-medium text-gray-900 whitespace-nowrap'>
-                          {v.remainingFuel ? v.remainingFuel.toFixed(2) : '0.00'} L
-                          {v.remainingFuelPercentage != null && <span className="text-gray-400 ml-1">({v.remainingFuelPercentage.toFixed(1)}%)</span>}
-                        </div>
-                        {v.currentFuelConsumption != null && v.currentFuelConsumption > 0 ? (
-                          <div className='text-[10px] text-orange-600 font-semibold mt-0.5 flex items-center gap-1'>
-                            <span>🔥</span>
-                            <span>{v.currentFuelConsumption.toFixed(1)} {v.currentConsumptionMethod || 'L/h'}</span>
-                          </div>
+                        {v.remainingFuel == null && v.remainingFuelPercentage == null ? (
+                          <span className='inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-gray-100 text-gray-500'>
+                            Not Calibrated
+                          </span>
                         ) : (
-                          <div className='text-[10px] text-gray-400 mt-0.5'>
-                            <span>— Engine Off</span>
-                          </div>
+                          <>
+                            <div className='font-medium text-gray-900 whitespace-nowrap'>
+                              {v.remainingFuel != null ? v.remainingFuel.toFixed(2) : '0.00'} L
+                              {v.remainingFuelPercentage != null && <span className="text-gray-400 ml-1">({v.remainingFuelPercentage.toFixed(1)}%)</span>}
+                            </div>
+                            {v.currentFuelConsumption != null && v.currentFuelConsumption > 0 ? (
+                              <div className='text-[10px] text-orange-600 font-semibold mt-0.5 flex items-center gap-1'>
+                                <span>🔥</span>
+                                <span>{v.currentFuelConsumption.toFixed(1)} {v.currentConsumptionMethod || 'L/h'}</span>
+                              </div>
+                            ) : (
+                              <div className='text-[10px] text-gray-400 mt-0.5'>
+                                <span>— Engine Off</span>
+                              </div>
+                            )}
+                          </>
                         )}
                       </td>
                       <td className='px-5 py-4 text-xs text-gray-700 tabular-nums whitespace-nowrap'>{v.mileage?.toLocaleString() || '0'}</td>

@@ -160,8 +160,7 @@ const VehicleDetailsPage: React.FC = () => {
     };
   };
 
-  const hasTracker = Boolean(data?.vehicle?.imei && String(data.vehicle.imei).trim() !== '');
-  const hasFuelTelemetry = hasTracker || Boolean(
+  const hasFuelTelemetry = Boolean(
     (data?.vehicle as any)?.isVirtualFuelTracking ||
     (data?.vehicle as any)?.useVirtualFuelTracking ||
     data?.vehicle?.fuelLevel != null ||

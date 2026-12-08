@@ -224,10 +224,19 @@ const FuelActivityPage: React.FC = () => {
   const vehicleStatusData = useMemo(() => {
     if (!statusVehicles) return [];
     return statusVehicles.map((vehicle) => {
-      const fuelLevel = Math.max(0, Math.min(100, Math.round(vehicle.fuelLevel ?? 0)));
-      let status: 'active' | 'low fuel' | 'critical fuel' = 'active';
-      if (fuelLevel <= 25) status = 'critical fuel';
-      else if (fuelLevel <= 50) status = 'low fuel';
+      const hasFuel =
+        vehicle.fuelLevel != null ||
+        vehicle.remainingFuelPercentage != null ||
+        vehicle.remainingFuel != null ||
+        Boolean((vehicle as any).useVirtualFuelTracking) ||
+        Boolean((vehicle as any).isVirtualFuelTracking);
+      const fuelLevel = hasFuel ? Math.max(0, Math.min(100, Math.round(vehicle.fuelLevel ?? vehicle.remainingFuelPercentage ?? 0))) : null;
+      let status: 'active' | 'low fuel' | 'critical fuel' | 'not calibrated' = 'not calibrated';
+      if (fuelLevel != null) {
+        status = 'active';
+        if (fuelLevel <= 25) status = 'critical fuel';
+        else if (fuelLevel <= 50) status = 'low fuel';
+      }
 
       const lastFueled = vehicle.lastHeartbeat ? new Date(vehicle.lastHeartbeat).toLocaleString() : 'N/A';
       const cardBalance =
@@ -622,12 +631,15 @@ const FuelActivityPage: React.FC = () => {
                           filteredVehicleStatus.map((v) => {
                             const isCritical = v.status === 'critical fuel';
                             const isLow = v.status === 'low fuel';
-                            const barColor = isCritical ? 'bg-red-500' : isLow ? 'bg-amber-500' : 'bg-emerald-500';
-                            const statusPill = isCritical
-                              ? 'bg-red-50 text-red-700 border-red-200'
-                              : isLow
-                                ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                            const isUncalibrated = v.status === 'not calibrated';
+                            const barColor = isUncalibrated ? 'bg-gray-200' : isCritical ? 'bg-red-500' : isLow ? 'bg-amber-500' : 'bg-emerald-500';
+                            const statusPill = isUncalibrated
+                              ? 'bg-gray-100 text-gray-500 border-gray-200'
+                              : isCritical
+                                ? 'bg-red-50 text-red-700 border-red-200'
+                                : isLow
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : 'bg-emerald-50 text-emerald-700 border-emerald-200';
                             return (
                               <tr key={v.vehicleId} className="hover:bg-gray-50 transition-colors">
                                 <td className="px-5 py-3.5">
@@ -642,13 +654,15 @@ const FuelActivityPage: React.FC = () => {
                                 </td>
                                 <td className="px-5 py-3.5 min-w-[160px]">
                                   <div className="flex items-center justify-between text-xs mb-1">
-                                    <span className="font-bold text-gray-900">{v.fuelLevel}%</span>
+                                    <span className={`font-bold ${isUncalibrated ? 'text-gray-400 font-medium' : 'text-gray-900'}`}>
+                                      {v.fuelLevel != null ? `${v.fuelLevel}%` : '—'}
+                                    </span>
                                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${statusPill}`}>
                                       {v.status}
                                     </span>
                                   </div>
                                   <div className="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
-                                    <div className={`${barColor} h-1.5 rounded-full`} style={{ width: `${v.fuelLevel}%` }} />
+                                    <div className={`${barColor} h-1.5 rounded-full`} style={{ width: `${v.fuelLevel ?? 0}%` }} />
                                   </div>
                                 </td>
                                 <td className="px-5 py-3.5 text-xs font-semibold text-gray-700">{v.estRange}</td>

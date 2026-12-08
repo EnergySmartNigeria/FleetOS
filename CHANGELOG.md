@@ -4,6 +4,15 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.6] — 2026-12-08 *(Production & Staging)*
+### Clean Sweep for Uncalibrated Vehicles & Post-Top-Up Fuel Reduction Alignment (`FKJ 244 CC`)
+- **Backend (`fleet.service.ts`, `jimi-sync.service.ts`, `onafriq.service.ts`, `onafriq-sync.service.ts`):**
+  - Stopped `resolveDerivedFuel`, `JimiSyncService`, and `applyFuelUpdateOnSpend` from auto-synthesizing or enabling fake `useVirtualFuelTracking` / percentages on uncalibrated vehicles; vehicles without physical tank telemetry or explicit calibration now return `fuelLevel: null`, `remainingFuel: null`, `remainingFuelPercentage: null`, `isVirtualFuelTracking: false`.
+  - Updated `applyFuelUpdateOnSpend` to timestamp `Card Sync Top-Up` / `Card Webhook Top-Up` events at the actual Onafriq transaction time (`watDateTime.utcDate`) and align subsequent virtual telemetry logs when a sync arrives after post-top-up driving so fuel reduction over distance is accurately reflected on the tank and chart.
+- **Client Portal (`VehicleDetailsPage.tsx`, `VehiclesPage.tsx`, `DashboardPage.tsx`, `FuelStatusPage.tsx`, `FuelActivityPage.tsx`):**
+  - Displays a clean `Not Calibrated` state instead of `0%`, `0.00 L`, or `critical fuel` alerts for uncalibrated vehicles, and hides uncalibrated fuel gauges/charts on vehicle details.
+- **Database Clean Sweep:** Cleared synthetic fuel levels, virtual tracking flags, and test/synthetic calibration or top-up fuel logs across all uncalibrated vehicles, preserving only `EKY 48 DN` (hardware OBD fuel) and `FKJ 244 CC` (calibrated virtual tracking), and aligned `FKJ 244 CC`'s Dec 8 11:04:58 WAT top-up & post-top-up driving consumption (`9.06 km` drop from `20.4% / 14.28 L` to `18.5% / 12.95 L`).
+
 ## [v1.21.5] — 2026-12-08 *(Production & Staging)*
 ### Preserve Hardware OBD Fuel Tracking When Ignition Is Off (`EKY 48 DN`)
 - **Backend (`jimi-sync.service.ts`, `onafriq.service.ts`):**

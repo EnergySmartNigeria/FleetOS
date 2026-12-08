@@ -288,6 +288,7 @@ export class OnafriqSyncService {
                                         Math.abs(Number(activity.baseAmount || activity.totalAmount || 0)),
                                         true,
                                         'Card Sync Top-Up',
+                                        watDateTime?.utcDate,
                                     );
 
                                     await this.vehicleRepository.save(vehicle);

@@ -937,14 +937,12 @@ export class JimiSyncService {
                     }
                 }
 
-                // Virtual Fuel Calculation & Derivation ONLY when vehicle lacks physical float sensors
-                // Note: if a hardware-tracked vehicle (!useVirtualFuelTracking) already has a stored reading
-                // and OBD simply omits fuel while engine is OFF, preserve its real hardware mode & reading.
+                // Virtual Fuel Calculation & Derivation ONLY when vehicle has been explicitly calibrated into virtual tracking
+                // (never auto-initialize uncalibrated tracked vehicles or overwrite hardware-tracked vehicles on empty OBD polls).
                 if (loc || obd || detail || rawDeviceMileage !== null) {
-                    const hasStoredFuel = vehicle.fuelLevel != null || vehicle.remainingFuel != null;
                     const shouldTrackVirtually =
                         !hasHardwareFuelReading &&
-                        (vehicle.useVirtualFuelTracking || !hasStoredFuel);
+                        Boolean(vehicle.useVirtualFuelTracking);
 
                     if (shouldTrackVirtually) {
                         const capacity = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;

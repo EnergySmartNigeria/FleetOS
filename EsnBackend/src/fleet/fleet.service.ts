@@ -272,10 +272,9 @@ export class FleetService implements OnModuleInit {
     } {
         const hasTracker = Boolean(vehicle.imei && vehicle.imei.trim() !== '');
         const hasStoredFuel = Boolean(
-            vehicle.useVirtualFuelTracking &&
-            (vehicle.fuelLevel != null || vehicle.remainingFuel != null || vehicle.remainingFuelPercentage != null),
+            vehicle.fuelLevel != null || vehicle.remainingFuel != null || vehicle.remainingFuelPercentage != null,
         );
-        if (!hasTracker && !hasStoredFuel) {
+        if (!hasStoredFuel) {
             return {
                 fuelLevel: null,
                 remainingFuel: null,
@@ -295,18 +294,9 @@ export class FleetService implements OnModuleInit {
                 : vehicle.remainingFuelPercentage != null && Number(vehicle.remainingFuelPercentage) >= 0
                   ? Number(vehicle.remainingFuelPercentage)
                   : null;
-        let isVirtualTracking = Boolean(vehicle.useVirtualFuelTracking);
+        const isVirtualTracking = Boolean(vehicle.useVirtualFuelTracking) || !hasTracker;
 
-        if (fuelLevel == null && remainingFuel == null) {
-            isVirtualTracking = true;
-            const fallbackUsed = totalFuelUsed > 0
-                ? (totalFuelUsed % capacity)
-                : vehicle.trackerOil != null && Number(vehicle.trackerOil) > 0
-                  ? (Number(vehicle.trackerOil) % capacity)
-                  : 0;
-            remainingFuel = Math.max(5, Math.round((capacity - fallbackUsed) * 10) / 10);
-            fuelLevel = Math.round(((remainingFuel / capacity) * 100) * 10) / 10;
-        } else if (remainingFuel != null && fuelLevel == null) {
+        if (remainingFuel != null && fuelLevel == null) {
             fuelLevel = Math.round(((remainingFuel / capacity) * 100) * 10) / 10;
         } else if (fuelLevel != null && remainingFuel == null) {
             remainingFuel = Math.round(((fuelLevel / 100) * capacity) * 10) / 10;
@@ -316,7 +306,7 @@ export class FleetService implements OnModuleInit {
             fuelLevel,
             remainingFuel,
             remainingFuelPercentage: fuelLevel,
-            isVirtualFuelTracking: isVirtualTracking || fuelLevel == null || Number(fuelLevel) === 0,
+            isVirtualFuelTracking: isVirtualTracking,
         };
     }
 

@@ -30,10 +30,19 @@ const FuelStatusPage: React.FC = () => {
   const vehicleStatusData = React.useMemo(() => {
     if (!vehicles) return [];
     return vehicles.map(vehicle => {
-      const fuelLevel = vehicle.fuelLevel ?? 0;
-      let status = 'active';
-      if (fuelLevel <= 25) status = 'critical fuel';
-      else if (fuelLevel <= 50) status = 'low fuel';
+      const hasFuel =
+        vehicle.fuelLevel != null ||
+        vehicle.remainingFuelPercentage != null ||
+        vehicle.remainingFuel != null ||
+        Boolean((vehicle as any).useVirtualFuelTracking) ||
+        Boolean((vehicle as any).isVirtualFuelTracking);
+      const fuelLevel = hasFuel ? (vehicle.fuelLevel ?? vehicle.remainingFuelPercentage ?? 0) : null;
+      let status = 'not calibrated';
+      if (fuelLevel != null) {
+        status = 'active';
+        if (fuelLevel <= 25) status = 'critical fuel';
+        else if (fuelLevel <= 50) status = 'low fuel';
+      }
       
       const lastFueled = vehicle.lastHeartbeat ? new Date(vehicle.lastHeartbeat).toLocaleString() : 'N/A';
       const lastAmount = vehicle.cardStatus === 'ACTIVE' && vehicle.runningBalance != null ? `₦${vehicle.runningBalance.toLocaleString()}` : 'N/A';
@@ -235,8 +244,9 @@ const FuelStatusPage: React.FC = () => {
               {vehicleStatusData.map((vehicle, idx) => {
                 const isCritical = vehicle.status === 'critical fuel';
                 const isLow = vehicle.status === 'low fuel';
-                const dotColor = isCritical ? 'bg-red-500' : isLow ? 'bg-yellow-500' : 'bg-green-500';
-                const badgeColor = isCritical ? 'bg-red-600 text-white' : isLow ? 'bg-[#c62828] text-white' : 'bg-gray-100 text-gray-700';
+                const isUncalibrated = vehicle.status === 'not calibrated';
+                const dotColor = isUncalibrated ? 'bg-gray-300' : isCritical ? 'bg-red-500' : isLow ? 'bg-yellow-500' : 'bg-green-500';
+                const badgeColor = isUncalibrated ? 'bg-gray-100 text-gray-500' : isCritical ? 'bg-red-600 text-white' : isLow ? 'bg-[#c62828] text-white' : 'bg-gray-100 text-gray-700';
 
                 return (
                   <div key={idx} className="bg-white rounded-xl border border-gray-200 p-6 shadow-sm">
@@ -253,10 +263,12 @@ const FuelStatusPage: React.FC = () => {
                     <div className="mb-5">
                       <div className="flex justify-between items-center mb-2">
                         <span className="text-xs text-gray-500 font-medium">Fuel Level</span>
-                        <span className="text-xs font-bold text-gray-900">{vehicle.fuelLevel}%</span>
+                        <span className="text-xs font-bold text-gray-900">
+                          {vehicle.fuelLevel != null ? `${vehicle.fuelLevel}%` : 'Not Calibrated'}
+                        </span>
                       </div>
                       <div className="w-full bg-gray-200 rounded-full h-1.5">
-                        <div className="bg-gray-900 h-1.5 rounded-full" style={{ width: `${vehicle.fuelLevel}%` }}></div>
+                        <div className="bg-gray-900 h-1.5 rounded-full" style={{ width: `${vehicle.fuelLevel ?? 0}%` }}></div>
                       </div>
                     </div>
 

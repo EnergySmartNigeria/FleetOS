@@ -525,6 +525,19 @@ const VehiclesPage: React.FC = () => {
                         </td>
                         <td className='px-6 py-4 whitespace-nowrap'>
                           {(() => {
+                            const hasFuel =
+                              vehicle.fuelLevel != null ||
+                              vehicle.remainingFuelPercentage != null ||
+                              vehicle.remainingFuel != null ||
+                              Boolean((vehicle as any).useVirtualFuelTracking) ||
+                              Boolean((vehicle as any).isVirtualFuelTracking);
+                            if (!hasFuel) {
+                              return (
+                                <span className='inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-500'>
+                                  Not Calibrated
+                                </span>
+                              );
+                            }
                             const pct = vehicle.fuelLevel ?? vehicle.remainingFuelPercentage ?? 0;
                             const litres = getRemainingLitres(vehicle);
                             const consumption = vehicle.currentFuelConsumption;
