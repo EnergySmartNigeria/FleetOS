@@ -730,7 +730,10 @@ export class JimiSyncService {
                         }
 
                         if (pctVal !== null && !isNaN(pctVal)) {
-                            hasHardwareFuelReading = true;
+                            if (pctVal > 0) {
+                                hasHardwareFuelReading = true;
+                                vehicle.useVirtualFuelTracking = false;
+                            }
                             const hwPctKey = `_last_hw_pct_${vehicle.id}`;
                             const prevHwPct: number | undefined = (this as any)[hwPctKey];
                             (this as any)[hwPctKey] = pctVal;
@@ -804,6 +807,7 @@ export class JimiSyncService {
                         const parsedVol = parseFloat(remainFuelVol);
                         if (!isNaN(parsedVol) && parsedVol > 0) {
                             hasHardwareFuelReading = true;
+                            vehicle.useVirtualFuelTracking = false;
                         }
                         const hwVolKey = `_last_hw_vol_${vehicle.id}`;
                         const prevHwVol: number | undefined = (this as any)[hwVolKey];
@@ -823,7 +827,10 @@ export class JimiSyncService {
                     if (fuelPctRaw != null) {
                         const fuelPct = parseFloat(fuelPctRaw);
                         if (!isNaN(fuelPct) && fuelPct >= 0 && fuelPct <= 100) {
-                            if (fuelPct > 0) hasHardwareFuelReading = true;
+                            if (fuelPct > 0) {
+                                hasHardwareFuelReading = true;
+                                vehicle.useVirtualFuelTracking = false;
+                            }
                             const hwPctKey = `_last_hw_pct_${vehicle.id}`;
                             const prevHwPct: number | undefined = (this as any)[hwPctKey];
                             (this as any)[hwPctKey] = fuelPct;
@@ -930,10 +937,14 @@ export class JimiSyncService {
                     }
                 }
 
-                // Virtual Fuel Calculation & Derivation for vehicles lacking physical float sensors
+                // Virtual Fuel Calculation & Derivation ONLY when vehicle lacks physical float sensors
+                // Note: if a hardware-tracked vehicle (!useVirtualFuelTracking) already has a stored reading
+                // and OBD simply omits fuel while engine is OFF, preserve its real hardware mode & reading.
                 if (loc || obd || detail || rawDeviceMileage !== null) {
-                    const hasHardwareFuelSensor = hasHardwareFuelReading && !vehicle.useVirtualFuelTracking;
-                    const shouldTrackVirtually = vehicle.useVirtualFuelTracking || !hasHardwareFuelSensor;
+                    const hasStoredFuel = vehicle.fuelLevel != null || vehicle.remainingFuel != null;
+                    const shouldTrackVirtually =
+                        !hasHardwareFuelReading &&
+                        (vehicle.useVirtualFuelTracking || !hasStoredFuel);
 
                     if (shouldTrackVirtually) {
                         const capacity = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;

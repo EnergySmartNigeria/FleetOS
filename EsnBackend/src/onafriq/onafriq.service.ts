@@ -2429,7 +2429,10 @@ export class OnafriqService implements OnModuleInit {
     vehicle.remainingFuel = Math.min(capacity, Math.round((currentFuel + litresPurchased) * 1000) / 1000);
     vehicle.fuelLevel = Math.round(((vehicle.remainingFuel / capacity) * 100) * 10) / 10;
     vehicle.remainingFuelPercentage = vehicle.fuelLevel;
-    vehicle.useVirtualFuelTracking = true;
+    // Only mark virtual tracking if vehicle lacks an active hardware float (or was already virtual)
+    if (!vehicle.imei || vehicle.useVirtualFuelTracking) {
+      vehicle.useVirtualFuelTracking = true;
+    }
     this.logger.log(`⛽ ${sourceLabel}: Credited ${litresPurchased}L (@ ₦${unitPrice}/L) to virtual tank for ${vehicle.plateNumber}. New Level: ${vehicle.fuelLevel}% (${vehicle.remainingFuel}L)`);
 
     await this.telemetryRepository.save(

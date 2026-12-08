@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.5] — 2026-12-08 *(Production & Staging)*
+### Preserve Hardware OBD Fuel Tracking When Ignition Is Off (`EKY 48 DN`)
+- **Backend (`jimi-sync.service.ts`, `onafriq.service.ts`):**
+  - Prevented parked / ignition-off polls (where OBD temporarily returns `remainingFuelPercentage: null`) from flipping hardware-tracked vehicles permanently into `useVirtualFuelTracking = true`.
+  - Auto-restores `useVirtualFuelTracking = false` whenever a real non-zero hardware tank reading arrives from Jimi OBD/detail (`remainingFuel`, `remainingFuelPercentage`, `oilPercent`, `fuelLevel`), and prevents card-spend top-ups from locking tracked hardware vehicles into virtual mode when fueling with the engine off.
+
 ## [v1.21.4] — 2026-12-08 *(Production & Staging)*
 ### Restore Original Purple/Blue Fuel Monitoring Chart Design & Top-Up Distance/Odometer Tracking
 - **Backend (`vehicle-playback-response.dto.ts`, `fleet.service.ts`):** Added `mileage` (`km`) onto each `getPlaybackData` point from `telemetry_logs`.
