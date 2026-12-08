@@ -656,13 +656,13 @@ const DashboardPage: React.FC = () => {
               ) : (
                 (() => {
                   const flaggedDrivers =
-                    intelligenceData?.drivers.filter(
+                    intelligenceData?.drivers?.filter(
                       (d) =>
                         d.trainingStatus !== 'Enrolled' &&
                         (d.trainingStatus === 'Recommended' || d.score < 75)
                     ) || [];
                   const enrolledCount =
-                    intelligenceData?.drivers.filter((d) => d.trainingStatus === 'Enrolled').length || 0;
+                    intelligenceData?.drivers?.filter((d) => d.trainingStatus === 'Enrolled').length || 0;
                   if (flaggedDrivers.length === 0) {
                     return (
                       <div className='text-center py-6 text-sm text-gray-500'>

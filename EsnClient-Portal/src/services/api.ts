@@ -1,8 +1,16 @@
 import axios from 'axios';
 
 // Create an Axios instance with base configuration
+const resolvedBaseUrl =
+    import.meta.env['VITE_API_BASE_URL'] ||
+    (typeof window !== 'undefined' && window.location.hostname.startsWith('staging-')
+        ? 'https://staging-api.energysmartng.com/api/v1'
+        : typeof window !== 'undefined' && window.location.hostname.endsWith('energysmartng.com')
+            ? 'https://api.energysmartng.com/api/v1'
+            : 'http://localhost:3000/api/v1');
+
 const api = axios.create({
-    baseURL:  import.meta.env['VITE_API_BASE_URL'],
+    baseURL: resolvedBaseUrl,
     timeout: 30000,
     headers: {
         'Content-Type': 'application/json',

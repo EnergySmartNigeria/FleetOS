@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.1] — 2026-12-08 *(Production & Staging)*
+### Production Client API Base URL & Dashboard Filter Safety Fix
+- **Infrastructure (`/opt/apps/docker-compose.yml`):** Added `build.args.VITE_API_BASE_URL=https://api.energysmartng.com/api/v1` to the Production `client` service so Docker builds inject the production API URL into Vite instead of leaving `import.meta.env.VITE_API_BASE_URL` undefined (`.env` is excluded by `.dockerignore`).
+- **Client Portal (`api.ts`, `DashboardPage.tsx`, `DriverIntelligencePage.tsx`):**
+  - Added hostname-aware `resolvedBaseUrl` fallback in `src/services/api.ts` (`staging-*` → `https://staging-api.energysmartng.com/api/v1`, `*.energysmartng.com` → `https://api.energysmartng.com/api/v1`).
+  - Fixed unsafe `intelligenceData?.drivers.filter(...)` calls in `DashboardPage.tsx` and `DriverIntelligencePage.tsx` (`?.drivers?.filter`) so non-array or uninitialized payloads cannot crash React rendering on `/dashboard`.
+
 ## [v1.21.0] — 2026-12-08 *(Production & Staging)*
 ### Fuel Level Tracking Enhancements & 11 In-House AI Agents Merge
 - **Backend (`ai-agents/*`, `fleet.service.ts`, `jimi-sync.service.ts`, `vehicle.dto.ts`, `telemetry-log.entity.ts`, `onafriq.service.ts`, `onafriq-sync.service.ts`, `fuel-fraud.service.ts`, `company.entity.ts`, `app.module.ts`):**

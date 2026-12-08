@@ -143,7 +143,7 @@ const DriverIntelligencePage: React.FC = () => {
     }).format(amount);
   };
 
-  const filteredDrivers = data?.drivers.filter(driver => {
+  const filteredDrivers = data?.drivers?.filter(driver => {
     if (scoreTierFilter !== 'All') {
       if (scoreTierFilter === 'Poor' && driver.score >= 50) return false;
       if (scoreTierFilter === 'Fair' && (driver.score < 50 || driver.score >= 75)) return false;
