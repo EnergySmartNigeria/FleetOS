@@ -33,6 +33,7 @@ const VehiclesPage: React.FC = () => {
     assignedDriver: '',
     tankCapacity: 0,
     baseOdometer: 0,
+    baseFuelLevel: '' as string | number,
   });
   const [customMake, setCustomMake] = React.useState('');
   const [customModel, setCustomModel] = React.useState('');
@@ -54,6 +55,7 @@ const VehiclesPage: React.FC = () => {
   }, [dispatch]);
 
   const getRemainingLitres = (v: any): number => {
+    if (!v.imei || String(v.imei).trim() === '') return 0;
     if (v.remainingFuel != null && Number(v.remainingFuel) > 0) {
       return Number(v.remainingFuel);
     }
@@ -99,6 +101,9 @@ const VehiclesPage: React.FC = () => {
         assignedDriver: formData.assignedDriver,
         tankCapacity: Number(formData.tankCapacity),
         baseOdometer: Number(formData.baseOdometer),
+        ...(formData.baseFuelLevel !== '' && formData.baseFuelLevel != null
+          ? { baseFuelLevel: Number(formData.baseFuelLevel) }
+          : {}),
       })).unwrap();
       setShowAddModal(false);
       setFormData({
@@ -114,6 +119,7 @@ const VehiclesPage: React.FC = () => {
         assignedDriver: '',
         tankCapacity: 0,
         baseOdometer: 0,
+        baseFuelLevel: '',
       });
       setCustomMake('');
       setCustomModel('');
@@ -138,6 +144,7 @@ const VehiclesPage: React.FC = () => {
       assignedDriver: vehicle.assignedDriver || '',
       tankCapacity: vehicle.tankCapacity || 0,
       baseOdometer: vehicle.baseOdometer || 0,
+      baseFuelLevel: '',
     });
     setCustomMake('');
     setCustomModel('');
@@ -172,6 +179,9 @@ const VehiclesPage: React.FC = () => {
           assignedDriver: formData.assignedDriver,
           tankCapacity: Number(formData.tankCapacity),
           baseOdometer: Number(formData.baseOdometer),
+          ...(formData.baseFuelLevel !== '' && formData.baseFuelLevel != null
+            ? { baseFuelLevel: Number(formData.baseFuelLevel) }
+            : {}),
         }
       })).unwrap();
 
@@ -872,6 +882,39 @@ const VehiclesPage: React.FC = () => {
                       className='w-full px-5 py-3.5 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-orange-500 outline-none transition-all text-sm font-bold placeholder:text-gray-300'
                     />
                   </div>
+                  <div className='space-y-1.5'>
+                    <div className='flex items-center justify-between ml-1'>
+                      <label className='block text-[10px] font-bold text-gray-400 uppercase tracking-widest'>
+                        Base Fuel Level [%] <span className='normal-case font-medium text-gray-400'>(from dashboard)</span>
+                      </label>
+                      <div className='flex gap-1.5'>
+                        {[25, 50, 75, 100].map((pct) => (
+                          <button
+                            key={pct}
+                            type='button'
+                            onClick={() => setFormData({ ...formData, baseFuelLevel: pct })}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                              Number(formData.baseFuelLevel) === pct
+                                ? 'bg-orange-500 text-white'
+                                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                            }`}
+                          >
+                            {pct === 25 ? '1/4' : pct === 50 ? '1/2' : pct === 75 ? '3/4' : 'Full'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <input
+                      type='number'
+                      step='any'
+                      min='0'
+                      max='100'
+                      value={formData.baseFuelLevel}
+                      onChange={(e) => setFormData({ ...formData, baseFuelLevel: e.target.value === '' ? '' : Number(e.target.value) })}
+                      placeholder='Optional (0 - 100%)'
+                      className='w-full px-5 py-3.5 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-orange-500 outline-none transition-all text-sm font-bold placeholder:text-gray-300'
+                    />
+                  </div>
                 </div>
 
                 <div className='pt-6 flex gap-4'>
@@ -1104,6 +1147,39 @@ const VehiclesPage: React.FC = () => {
                       value={formData.baseOdometer}
                       onChange={(e) => setFormData({ ...formData, baseOdometer: Number(e.target.value) })}
                       placeholder='e.g., 100000'
+                      className='w-full px-5 py-3.5 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-orange-500 outline-none transition-all text-sm font-bold placeholder:text-gray-300'
+                    />
+                  </div>
+                  <div className='space-y-1.5'>
+                    <div className='flex items-center justify-between ml-1'>
+                      <label className='block text-[10px] font-bold text-gray-400 uppercase tracking-widest'>
+                        Calibrate Fuel Level (%) <span className='normal-case font-medium text-gray-400'>(optional)</span>
+                      </label>
+                      <div className='flex gap-1.5'>
+                        {[25, 50, 75, 100].map((pct) => (
+                          <button
+                            key={pct}
+                            type='button'
+                            onClick={() => setFormData({ ...formData, baseFuelLevel: pct })}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                              Number(formData.baseFuelLevel) === pct
+                                ? 'bg-orange-500 text-white'
+                                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                            }`}
+                          >
+                            {pct === 25 ? '1/4' : pct === 50 ? '1/2' : pct === 75 ? '3/4' : 'Full'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <input
+                      type='number'
+                      step='any'
+                      min='0'
+                      max='100'
+                      value={formData.baseFuelLevel}
+                      onChange={(e) => setFormData({ ...formData, baseFuelLevel: e.target.value === '' ? '' : Number(e.target.value) })}
+                      placeholder='Leave blank to keep current fuel level'
                       className='w-full px-5 py-3.5 bg-gray-50 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-orange-500 outline-none transition-all text-sm font-bold placeholder:text-gray-300'
                     />
                   </div>

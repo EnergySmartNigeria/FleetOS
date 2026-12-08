@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsNotEmpty, IsString, IsOptional } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, IsNumber, Min, Max } from 'class-validator';
 
 export class CreateVehicleDto {
     @ApiProperty({ description: 'The unique IMEI number of the vehicle tracking device', example: '861234567890123', required: false })
@@ -88,6 +88,13 @@ export class CreateVehicleDto {
     @IsOptional()
     baseOdometer?: number;
 
+    @ApiProperty({ description: 'Initial fuel level percentage (0-100) read from the vehicle dashboard at installation', example: 50, required: false })
+    @IsOptional()
+    @IsNumber()
+    @Min(0)
+    @Max(100)
+    baseFuelLevel?: number;
+
     @ApiProperty({ description: 'The actual car odometer reading when it was last serviced', example: 98000, required: false })
     @IsOptional()
     lastServiceOdometer?: number;
@@ -171,6 +178,13 @@ export class UpdateVehicleDto {
     @ApiProperty({ description: 'The actual car odometer reading at the time of device installation', example: 100000.0, required: false })
     @IsOptional()
     baseOdometer?: number;
+
+    @ApiProperty({ description: 'Calibrate fuel level percentage (0-100) from the vehicle dashboard', example: 50, required: false })
+    @IsOptional()
+    @IsNumber()
+    @Min(0)
+    @Max(100)
+    baseFuelLevel?: number;
 
     @ApiProperty({ description: 'The actual car odometer reading when it was last serviced', example: 40000, required: false })
     @IsOptional()

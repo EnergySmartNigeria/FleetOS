@@ -1,4 +1,6 @@
-import { Injectable, Logger, NotFoundException, BadGatewayException, InternalServerErrorException, ServiceUnavailableException, BadRequestException, OnModuleInit, forwardRef, Inject } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadGatewayException, InternalServerErrorException, ServiceUnavailableException, BadRequestException, OnModuleInit, forwardRef, Inject, Optional } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import { Cron } from '@nestjs/schedule';
 import { ConfigService } from '@nestjs/config';
 import { Vehicle } from '../fleet/entities/vehicle.entity';
@@ -17,6 +19,7 @@ import { Transaction } from '../transactions/entities/transaction.entity';
 import { TransactionType } from '../common/enums/transaction-type.enum';
 import { TransactionStatus } from '../common/enums/transaction-status.enum';
 import { FuelTransaction } from '../transactions/entities/fuel-transaction.entity';
+import { TelemetryLog } from '../fleet/entities/telemetry-log.entity';
 import { InstantCardRegistrationDto } from './dto/instant-card-registration.dto';
 import { SensitiveCardInfoDto } from './dto/sensitive-card-info.dto';
 import { GetCardDataDto } from './dto/get-card-data.dto';
@@ -77,12 +80,15 @@ export class OnafriqService implements OnModuleInit {
     private readonly fuelTransactionRepository: Repository<FuelTransaction>,
     @InjectRepository(Vehicle)
     private readonly vehicleRepository: Repository<Vehicle>,
+    @InjectRepository(TelemetryLog)
+    private readonly telemetryRepository: Repository<TelemetryLog>,
     private readonly httpService: HttpService,
     private readonly configService: ConfigService,
     private readonly emailService: EmailService,
     private readonly jimiClient: JimiClient,
     @Inject(forwardRef(() => FuelFraudService)) private readonly fuelFraudService: FuelFraudService,
     @InjectQueue('bulk_import') private readonly bulkImportQueue: Queue,
+    @Optional() @Inject(CACHE_MANAGER) private readonly cacheManager?: Cache,
   ) {
     this.apiUrl = this.configService.get<string>('onafriq.apiUrl');
     this.tokenUrl = this.configService.get<string>('onafriq.tokenUrl');
@@ -2182,60 +2188,67 @@ export class OnafriqService implements OnModuleInit {
       if (vehicleId) {
         try {
           const vehicle = await this.vehicleRepository.findOne({ where: { id: vehicleId } });
-          if (vehicle?.imei) {
-            this.logger.log(`🔍 Webhook Audit: Fetching real-time Jimi data for vehicle ${vehicle.plateNumber} (IMEI: ${vehicle.imei})`);
-            const [locationData, obdData] = await Promise.all([
-              this.jimiClient.getLocation(vehicle.imei),
-              this.jimiClient.getObdData(vehicle.imei)
-            ]);
+          if (vehicle) {
+            let obdData: any[] = [];
+            if (vehicle.imei) {
+              this.logger.log(`🔍 Webhook Audit: Fetching real-time Jimi data for vehicle ${vehicle.plateNumber} (IMEI: ${vehicle.imei})`);
+              const [locationData, obdRes] = await Promise.all([
+                this.jimiClient.getLocation(vehicle.imei).catch(() => []),
+                this.jimiClient.getObdData(vehicle.imei).catch(() => []),
+              ]);
+              obdData = Array.isArray(obdRes) ? obdRes : [];
 
-            if (locationData && Array.isArray(locationData) && locationData.length > 0) {
-              latAtTx = parseFloat(locationData[0].lat);
-              lngAtTx = parseFloat(locationData[0].lng);
-              vehicle.lastLatitude = latAtTx;
-              vehicle.lastLongitude = lngAtTx;
-              vehicle.lastLocationUpdate = new Date();
-              this.logger.debug(`📍 Recorded vehicle location during spend: ${latAtTx}, ${lngAtTx}`);
-            }
-
-            if (obdData && Array.isArray(obdData) && obdData.length > 0) {
-              const obd = obdData[0];
-              const rawDeviceMileage = obd.odometerReading != null
-                ? parseFloat(obd.odometerReading)
-                : parseFloat(obd.totalMileage) / 1000;
-
-              this.logger.debug(`📊 Recorded vehicle odometer during spend: ${rawDeviceMileage} km`);
-
-              if (vehicle.initialDeviceMileage === null || vehicle.initialDeviceMileage === undefined) {
-                vehicle.initialDeviceMileage = rawDeviceMileage;
-                this.logger.log(`🏁 Initialized odometer baseline for vehicle ${vehicle.plateNumber}: ${rawDeviceMileage} km`);
+              if (locationData && Array.isArray(locationData) && locationData.length > 0) {
+                latAtTx = parseFloat(locationData[0].lat);
+                lngAtTx = parseFloat(locationData[0].lng);
+                vehicle.lastLatitude = latAtTx;
+                vehicle.lastLongitude = lngAtTx;
+                vehicle.lastLocationUpdate = new Date();
+                this.logger.debug(`📍 Recorded vehicle location during spend: ${latAtTx}, ${lngAtTx}`);
               }
 
-              const mileageOffset = rawDeviceMileage - (vehicle.initialDeviceMileage || 0);
-              mileageAtTx = (vehicle.baseOdometer || 0) + mileageOffset;
-              vehicle.currentMileage = mileageAtTx;
+              if (obdData.length > 0) {
+                const obd = obdData[0];
+                const rawDeviceMileage = obd.odometerReading != null
+                  ? parseFloat(obd.odometerReading)
+                  : (obd.totalMileage != null ? parseFloat(obd.totalMileage) / 1000 : null);
 
-              // Extract real-time fuel level from OBD if available
-              const fuelPctRaw = obd.remainingFuelPercentage ?? obd.remaining_fuel_percentage ?? obd.oilPercent ?? obd.oil_percent ?? obd.fuelLevel ?? obd.fuel_level;
-              if (fuelPctRaw != null) {
-                const parsedFuel = parseFloat(fuelPctRaw);
-                if (!isNaN(parsedFuel) && parsedFuel >= 0 && parsedFuel <= 100) {
-                  vehicle.fuelLevel = parsedFuel;
-                  vehicle.remainingFuelPercentage = parsedFuel;
-                  if (vehicle.tankCapacity) {
-                    vehicle.remainingFuel = (parsedFuel / 100) * vehicle.tankCapacity;
+                if (rawDeviceMileage != null && !isNaN(rawDeviceMileage)) {
+                  this.logger.debug(`📊 Recorded vehicle odometer during spend: ${rawDeviceMileage} km`);
+                  if (vehicle.initialDeviceMileage === null || vehicle.initialDeviceMileage === undefined) {
+                    vehicle.initialDeviceMileage = rawDeviceMileage;
+                    this.logger.log(`🏁 Initialized odometer baseline for vehicle ${vehicle.plateNumber}: ${rawDeviceMileage} km`);
                   }
-                  this.logger.debug(`⛽ Real-time fuel level at spend for ${vehicle.plateNumber}: ${parsedFuel}%`);
+                  const mileageOffset = rawDeviceMileage - (vehicle.initialDeviceMileage || 0);
+                  mileageAtTx = (vehicle.baseOdometer || 0) + mileageOffset;
+                  vehicle.currentMileage = mileageAtTx;
                 }
               }
             }
 
+            const existingTx = await this.transactionRepository.findOne({
+              where: { onafriqTransactionId: onafriqTxId },
+              select: ['id'],
+            });
+            await this.applyFuelUpdateOnSpend(
+              vehicle,
+              obdData[0],
+              Math.abs(Number(amount || 0)),
+              !existingTx,
+              'Card Webhook Top-Up',
+            );
+
             await this.vehicleRepository.save(vehicle).catch(err =>
               this.logger.error(`❌ Failed to update real-time vehicle status: ${err.message}`)
             );
+            if (vehicle.companyId && this.cacheManager) {
+              await this.cacheManager.del(`fleet_summary_${vehicle.companyId}`).catch(() => {});
+            }
 
             // --- Robust Fuel Theft & Fraud Detection ---
-            const txRecord = await this.transactionRepository.findOne({ where: { onafriqTransactionId: onafriqTxId } });
+            const txRecord = existingTx
+              ? await this.transactionRepository.findOne({ where: { onafriqTransactionId: onafriqTxId } })
+              : null;
             const txToVerify = txRecord || this.transactionRepository.create({
               userId,
               vehicleId: card?.vehicleId || null,
@@ -2332,6 +2345,66 @@ export class OnafriqService implements OnModuleInit {
     } else {
       this.logger.warn(`Could not identify user for webhook txId=${payload.transactionId}. Transaction recording skipped.`);
     }
+  }
+
+  /**
+   * Shared fuel level updater on card spend: applies OBD fuel sensor reading if
+   * vehicle uses hardware tracking, otherwise credits virtual tank top-up once per tx.
+   */
+  async applyFuelUpdateOnSpend(
+    vehicle: Vehicle,
+    obd0: any,
+    spendAmountNgn: number,
+    isNewTx: boolean,
+    sourceLabel: string,
+  ): Promise<void> {
+    const hwFuelRaw = obd0
+      ? (obd0.remainingFuelPercentage ?? obd0.remaining_fuel_percentage ?? obd0.oilPercent ?? obd0.oil_percent ?? obd0.fuelPercent ?? obd0.fuelLevel ?? obd0.fuel_level)
+      : undefined;
+
+    if (!vehicle.useVirtualFuelTracking && hwFuelRaw !== undefined && hwFuelRaw !== null && !isNaN(parseFloat(hwFuelRaw))) {
+      const parsedFuel = parseFloat(hwFuelRaw);
+      if (parsedFuel >= 0 && parsedFuel <= 100) {
+        vehicle.fuelLevel = parsedFuel;
+        vehicle.remainingFuelPercentage = parsedFuel;
+        if (vehicle.tankCapacity) {
+          vehicle.remainingFuel = (parsedFuel / 100) * vehicle.tankCapacity;
+        }
+        this.logger.debug(`⛽ Real-time fuel level at spend for ${vehicle.plateNumber}: ${parsedFuel}%`);
+      }
+      return;
+    }
+
+    if (!isNewTx) return;
+
+    const capacity = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
+    const unitPrice = 1350;
+    const litresPurchased = Math.round((Math.abs(spendAmountNgn) / unitPrice) * 1000) / 1000;
+    if (litresPurchased <= 0) return;
+
+    const currentFuel = vehicle.remainingFuel != null ? Number(vehicle.remainingFuel) : (capacity * 0.2);
+    vehicle.remainingFuel = Math.min(capacity, Math.round((currentFuel + litresPurchased) * 1000) / 1000);
+    vehicle.fuelLevel = Math.round(((vehicle.remainingFuel / capacity) * 100) * 10) / 10;
+    vehicle.remainingFuelPercentage = vehicle.fuelLevel;
+    vehicle.useVirtualFuelTracking = true;
+    this.logger.log(`⛽ ${sourceLabel}: Credited ${litresPurchased}L to virtual tank for ${vehicle.plateNumber}. New Level: ${vehicle.fuelLevel}% (${vehicle.remainingFuel}L)`);
+
+    await this.telemetryRepository.save(
+      this.telemetryRepository.create({
+        imei: vehicle.imei || '',
+        vehicleId: vehicle.id,
+        latitude: vehicle.lastLatitude ?? null,
+        longitude: vehicle.lastLongitude ?? null,
+        speed: 0,
+        mileage: vehicle.currentMileage ?? null,
+        fuelLevel: vehicle.fuelLevel,
+        remainingFuelPercentage: vehicle.remainingFuelPercentage,
+        remainingFuel: vehicle.remainingFuel,
+        consumptionMethod: sourceLabel,
+        isRefuelEvent: true,
+        isAnomaly: false,
+      }),
+    ).catch(err => this.logger.warn(`Could not log refuel telemetry for ${vehicle.plateNumber}: ${err.message}`));
   }
 
   /**

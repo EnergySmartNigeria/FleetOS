@@ -1,8 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import {
-  ComposedChart,
+  AreaChart,
   Area,
-  Line,
   XAxis,
   YAxis,
   CartesianGrid,
@@ -16,6 +15,10 @@ interface FleetFuelChartProps {
   vehicleId: string;
   vehicleName: string;
   currentFuelLevel: number;
+  tankCapacity?: number;
+  fuelBaseline?: number;
+  remainingLitres?: number;
+  isVirtual?: boolean;
 }
 
 const CustomDot = (props: any) => {
@@ -23,40 +26,78 @@ const CustomDot = (props: any) => {
   if (!cx || !cy) return null;
 
   if (payload.isRefuel) {
-    return <circle cx={cx} cy={cy} r={6} fill="#A855F7" stroke="#fff" strokeWidth={2} />;
+    return (
+      <circle
+        cx={cx}
+        cy={cy}
+        r={5.5}
+        fill="#f97316"
+        stroke="#ffffff"
+        strokeWidth={2}
+      />
+    );
   }
   if (payload.isTheft) {
     return (
-      <polygon
-        points={`${cx},${cy - 6} ${cx + 6},${cy} ${cx},${cy + 6} ${cx - 6},${cy}`}
-        fill="#EF4444"
+      <circle
+        cx={cx}
+        cy={cy}
+        r={5.5}
+        fill="#ef4444"
+        stroke="#ffffff"
+        strokeWidth={2}
+      />
+    );
+  }
+  if (payload.showDot) {
+    return (
+      <circle
+        cx={cx}
+        cy={cy}
+        r={3.5}
+        fill="#f97316"
+        stroke="#ffffff"
+        strokeWidth={1.5}
       />
     );
   }
   return null;
 };
 
-const CustomTooltip = ({ active, payload, label }: any) => {
+const CustomTooltip = ({ active, payload, label, metricMode }: any) => {
   if (active && payload && payload.length) {
     const data = payload[0].payload;
+    const pct = data.rawFuel != null ? Number(data.rawFuel).toFixed(1) : '0.0';
+    const litres = data.litresFuel != null ? Number(data.litresFuel).toFixed(1) : '0.0';
+    const speed = data.gpsSpeed != null ? Math.round(data.gpsSpeed) : 0;
+    const isMoving = speed > 2;
+
     return (
-      <div className="bg-white p-3 border border-gray-200 rounded-lg shadow-lg z-50">
-        <p className="text-sm font-semibold text-gray-900 mb-1">{label}</p>
-        <p className="text-sm text-gray-600">
-          Fuel Level: <span className="font-bold">{data.rawFuel?.toFixed(1)}%</span>
-        </p>
-        <p className="text-sm text-gray-600">
-          Speed: <span className="font-bold">{data.gpsSpeed} km/h</span>
-        </p>
+      <div className="bg-white p-3.5 border border-gray-100 rounded-xl shadow-xl z-50 min-w-[200px]">
+        <p className="text-xs font-semibold text-gray-500 mb-2">{label}</p>
+        <div className="space-y-1.5 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-gray-500">Fuel Level:</span>
+            <span className="font-bold text-gray-900">{pct}% ({litres} L)</span>
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-gray-500">Vehicle State:</span>
+            <span className={`font-semibold ${isMoving ? 'text-green-600' : 'text-gray-600'}`}>
+              {isMoving ? `Driving (${speed} km/h)` : 'Parked / Idling'}
+            </span>
+          </div>
+        </div>
 
         {data.isRefuel && (
-          <div className="mt-2 text-xs font-bold text-purple-600 bg-purple-50 px-2 py-1 rounded">
-            Refuel Event: +{data.fuelIncrease?.toFixed(1)}%
+          <div className="mt-2.5 text-[11px] font-bold text-orange-700 bg-orange-50 border border-orange-200 px-2 py-1 rounded-md flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+            Top-up Event: +{data.fuelIncrease?.toFixed(1)}{metricMode === 'liters' ? 'L' : '%'}
           </div>
         )}
         {data.isTheft && (
-          <div className="mt-2 text-xs font-bold text-red-600 bg-red-50 px-2 py-1 rounded">
-            Potential Theft: -{data.fuelDecrease?.toFixed(1)}%
+          <div className="mt-2.5 text-[11px] font-bold text-red-700 bg-red-50 border border-red-200 px-2 py-1 rounded-md flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+            Rapid Drop: -{data.fuelDecrease?.toFixed(1)}{metricMode === 'liters' ? 'L' : '%'}
           </div>
         )}
       </div>
@@ -69,8 +110,13 @@ const FleetFuelChart: React.FC<FleetFuelChartProps> = ({
   vehicleId,
   vehicleName,
   currentFuelLevel,
+  tankCapacity = 70,
+  fuelBaseline,
+  remainingLitres,
+  isVirtual = false,
 }) => {
   const [dateRange, setDateRange] = useState<'24h' | '7d' | '30d'>('7d');
+  const [metricMode, setMetricMode] = useState<'percent' | 'liters'>('percent');
   const [data, setData] = useState<TrackPoint[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,206 +157,246 @@ const FleetFuelChart: React.FC<FleetFuelChartProps> = ({
 
   const processedData = useMemo(() => {
     const result: any[] = [];
-    let lastValidFuel: number | null = null;
+    const capacity = tankCapacity && Number(tankCapacity) > 0 ? Number(tankCapacity) : 70;
+    const step = Math.max(1, Math.floor(data.length / 10));
 
-    data.forEach((point) => {
-      // Only plot real percentage readings (avoid mixing remainingFuel litres onto 0-100% axis)
-      if (point.fuelLevel == null || isNaN(Number(point.fuelLevel))) {
-        return;
-      }
-      const fuel = Math.max(0, Math.min(100, Number(point.fuelLevel)));
-
+    data.forEach((point, index) => {
       let fuelIncrease = 0;
       let fuelDecrease = 0;
-      if (lastValidFuel !== null) {
-        if (fuel > lastValidFuel) {
-          fuelIncrease = fuel - lastValidFuel;
-        } else if (fuel < lastValidFuel) {
-          fuelDecrease = lastValidFuel - fuel;
+      const fuel = point.fuelLevel ?? point.remainingFuel ?? (currentFuelLevel || 0);
+      const litres = (fuel / 100) * capacity;
+
+      if (index > 0) {
+        const prevFuel = result[index - 1].rawFuel;
+        if (fuel > prevFuel) {
+          fuelIncrease = fuel - prevFuel;
+        } else if (fuel < prevFuel) {
+          fuelDecrease = prevFuel - fuel;
         }
       }
-      lastValidFuel = fuel;
 
-      const isMoving = (point.gpsSpeed || 0) > 2;
-      const isStationary = !isMoving;
-
-      // Refuel only happens when stationary, with a meaningful jump (>=8%) and non-zero prior reading
-      const hadPositivePrior = result.length > 0 && result[result.length - 1].rawFuel > 0;
-      const refuel = isStationary && hadPositivePrior && (Boolean(point.isRefuelEvent) || fuelIncrease >= 8);
-      // Theft only flagged when stationary, non-zero reading (ignore key-off 0% dropouts), and >=10% drop
-      const theft = isStationary && hadPositivePrior && fuel > 0 && fuelDecrease >= 10;
+      const isStationary = point.gpsSpeed === 0;
+      const refuel = point.isRefuelEvent || fuelIncrease >= 5;
+      const theft = point.isAnomaly || (fuelDecrease >= 5 && isStationary);
+      const showDot = index === 0 || index === data.length - 1 || index % step === 0;
 
       result.push({
         ...point,
-        formattedTime: new Date(point.gpsTime).toLocaleString('en-US', {
-          month: 'short',
-          day: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-        }),
+        formattedTime: (() => {
+          if (!point.gpsTime) return '';
+          try {
+            const clean = String(point.gpsTime).includes('T') ? point.gpsTime : String(point.gpsTime).replace(' ', 'T');
+            const d = new Date(clean);
+            return isNaN(d.getTime()) ? String(point.gpsTime) : d.toLocaleString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            });
+          } catch {
+            return String(point.gpsTime || '');
+          }
+        })(),
         rawFuel: fuel,
-        movingFuel: isMoving ? fuel : null,
-        stationaryFuel: isStationary ? fuel : null,
-        fuelIncrease,
-        fuelDecrease,
+        litresFuel: litres,
+        displayFuel: metricMode === 'liters' ? Math.round(litres * 10) / 10 : Math.round(fuel * 10) / 10,
+        fuelIncrease: metricMode === 'liters' ? (fuelIncrease / 100) * capacity : fuelIncrease,
+        fuelDecrease: metricMode === 'liters' ? (fuelDecrease / 100) * capacity : fuelDecrease,
         isRefuel: refuel,
         isTheft: theft,
+        showDot,
       });
     });
     return result;
-  }, [data]);
+  }, [data, currentFuelLevel, tankCapacity, metricMode]);
 
-  const hasFuelTelemetry = useMemo(
-    () => processedData.some((p) => p.rawFuel > 0) || currentFuelLevel > 0,
-    [processedData, currentFuelLevel],
-  );
+  const capacityNum = tankCapacity && Number(tankCapacity) > 0 ? Number(tankCapacity) : 70;
+  const currentLitresDisplay = remainingLitres != null && remainingLitres > 0
+    ? remainingLitres.toFixed(1)
+    : ((currentFuelLevel / 100) * capacityNum).toFixed(1);
+
+  const yDomain = metricMode === 'liters' ? [0, capacityNum] : [0, 100];
+  const yTicks = metricMode === 'liters'
+    ? [0, Math.round(capacityNum * 0.25), Math.round(capacityNum * 0.5), Math.round(capacityNum * 0.75), capacityNum]
+    : [0, 25, 50, 75, 100];
 
   return (
-    <div className="bg-white p-6 border border-gray-100 rounded-[24px] shadow-sm w-full mt-6">
-      {/* Header section */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between mb-6">
+    <div className="bg-white rounded-lg p-5 shadow-sm border border-gray-200 w-full mt-6">
+      {/* Header section matching Dashboard card styling */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
         <div>
-          <h3 className="text-lg font-bold text-gray-900">Vehicle Fuel Monitoring</h3>
-          <p className="text-sm font-medium text-gray-500 mt-1">
-            Vehicle: <span className="font-bold text-gray-800">{vehicleName}</span> • Current Fuel:{' '}
-            <span className="font-bold text-blue-600">{currentFuelLevel.toFixed(1)}%</span>
+          <div className="flex items-center gap-2">
+            <h3 className="text-base font-semibold text-gray-900">Vehicle Fuel Monitoring</h3>
+            {isVirtual && (
+              <span className="text-[10px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-full">
+                Virtual Tracking
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-gray-500 mt-0.5">
+            Vehicle: <span className="font-semibold text-gray-700">{vehicleName}</span> • Current Fuel:{' '}
+            <span className="font-semibold text-orange-600">{currentFuelLevel.toFixed(1)}%</span> ({currentLitresDisplay} L)
           </p>
         </div>
 
-        {/* Date range selector */}
-        <div className="mt-4 md:mt-0 flex items-center bg-gray-50 border border-gray-200 rounded-xl p-1">
-          <button
-            onClick={() => setDateRange('24h')}
-            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-colors ${
-              dateRange === '24h' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            Last 24h
-          </button>
-          <button
-            onClick={() => setDateRange('7d')}
-            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-colors ${
-              dateRange === '7d' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            Last 7 Days
-          </button>
-          <button
-            onClick={() => setDateRange('30d')}
-            className={`px-4 py-1.5 text-xs font-bold rounded-lg transition-colors ${
-              dateRange === '30d' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            Last 30 Days
-          </button>
+        {/* Action Toggles: Metric (L/% ) & Date Range */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Unit Toggle */}
+          <div className="flex items-center bg-gray-100 p-0.5 rounded-lg text-xs">
+            <button
+              type="button"
+              onClick={() => setMetricMode('percent')}
+              className={`px-2.5 py-1 font-semibold rounded-md transition-all ${
+                metricMode === 'percent'
+                  ? 'bg-white text-gray-900 shadow-sm'
+                  : 'text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              Fuel (%)
+            </button>
+            <button
+              type="button"
+              onClick={() => setMetricMode('liters')}
+              className={`px-2.5 py-1 font-semibold rounded-md transition-all ${
+                metricMode === 'liters'
+                  ? 'bg-white text-gray-900 shadow-sm'
+                  : 'text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              Volume (L)
+            </button>
+          </div>
+
+          {/* Date range selector */}
+          <div className="flex items-center bg-gray-100 p-0.5 rounded-lg text-xs">
+            <button
+              type="button"
+              onClick={() => setDateRange('24h')}
+              className={`px-2.5 py-1 font-semibold rounded-md transition-all ${
+                dateRange === '24h' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              Last 24h
+            </button>
+            <button
+              type="button"
+              onClick={() => setDateRange('7d')}
+              className={`px-2.5 py-1 font-semibold rounded-md transition-all ${
+                dateRange === '7d' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              Last 7 Days
+            </button>
+            <button
+              type="button"
+              onClick={() => setDateRange('30d')}
+              className={`px-2.5 py-1 font-semibold rounded-md transition-all ${
+                dateRange === '30d' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              Last 30 Days
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Main Visualization */}
-      <div className="h-80 w-full relative">
+      <div className="h-64 sm:h-72 w-full relative">
         {loading && (
           <div className="absolute inset-0 z-10 bg-white/70 flex items-center justify-center">
             <div className="flex flex-col items-center">
-              <div className="w-8 h-8 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
-              <p className="text-sm text-gray-500 font-bold mt-2">Loading Fuel Data...</p>
+              <div className="w-7 h-7 border-3 border-orange-500 border-t-transparent rounded-full animate-spin"></div>
+              <p className="text-xs text-gray-500 font-semibold mt-2">Loading Fuel Telemetry...</p>
             </div>
           </div>
         )}
         
         {error && !loading && (
           <div className="absolute inset-0 z-10 flex items-center justify-center">
-            <p className="text-red-500 font-bold text-sm bg-red-50 px-4 py-2 rounded-xl">{error}</p>
+            <p className="text-red-500 font-semibold text-xs bg-red-50 border border-red-200 px-4 py-2 rounded-lg">{error}</p>
           </div>
         )}
 
-        {!loading && (!hasFuelTelemetry || processedData.length === 0) && !error && (
-          <div className="absolute inset-0 z-10 flex items-center justify-center">
-            <p className="text-gray-500 font-bold text-sm bg-gray-50 px-4 py-2 rounded-xl">
-              {processedData.length === 0
-                ? 'No fuel data available for the selected range.'
-                : 'No fuel-level sensor telemetry reported for this vehicle.'}
-            </p>
+        {!loading && processedData.length === 0 && !error && (
+          <div className="absolute inset-0 z-10 flex items-center justify-center text-xs text-gray-400">
+            No telemetry points recorded for this range.
           </div>
         )}
 
         <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={hasFuelTelemetry ? processedData : []} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" />
+          <AreaChart data={processedData} margin={{ top: 10, right: 10, left: -22, bottom: 0 }}>
+            <defs>
+              <linearGradient id="fuelLevelGradient" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#f97316" stopOpacity={0.25} />
+                <stop offset="100%" stopColor="#f97316" stopOpacity={0.02} />
+              </linearGradient>
+            </defs>
+
+            {/* Subtle horizontal grid lines */}
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f3f4f6" />
+
             <XAxis
               dataKey="formattedTime"
-              tick={{ fontSize: 11, fill: '#6B7280', fontWeight: 600 }}
-              tickMargin={10}
+              tick={{ fontSize: 9.5, fill: '#9ca3af' }}
+              tickMargin={8}
               minTickGap={30}
               axisLine={false}
               tickLine={false}
             />
             <YAxis
-              domain={[0, 100]}
-              tick={{ fontSize: 11, fill: '#6B7280', fontWeight: 600 }}
-              tickFormatter={(val) => `${val}%`}
+              domain={yDomain}
+              ticks={yTicks}
+              tick={{ fontSize: 9.5, fill: '#9ca3af' }}
+              tickFormatter={(val) => metricMode === 'liters' ? `${Math.round(val)}L` : `${Math.round(val)}%`}
               axisLine={false}
               tickLine={false}
             />
-            <Tooltip content={<CustomTooltip />} />
-            
-            {/* Shading for Moving Periods */}
-            <Area
-              type="stepAfter"
-              dataKey="movingFuel"
-              stroke="none"
-              fill="#D1FAE5" // Light green
-              fillOpacity={0.6}
-              connectNulls={false}
-              isAnimationActive={false}
-            />
-            
-            {/* Shading for Stationary Periods */}
-            <Area
-              type="stepAfter"
-              dataKey="stationaryFuel"
-              stroke="none"
-              fill="#F3F4F6" // Light gray
-              fillOpacity={0.6}
-              connectNulls={false}
-              isAnimationActive={false}
-            />
 
-            {/* Main Fuel Line */}
-            <Line
+            <Tooltip content={<CustomTooltip metricMode={metricMode} tankCapacity={capacityNum} />} />
+
+            {/* Main Smooth Monotone Spline Curve with Gradient Fill */}
+            <Area
               type="monotone"
-              dataKey="rawFuel"
-              stroke="#3B82F6" // Neutral blue
-              strokeWidth={2}
+              dataKey="displayFuel"
+              stroke="#f97316"
+              strokeWidth={2.5}
+              fill="url(#fuelLevelGradient)"
               dot={<CustomDot />}
-              activeDot={{ r: 6, fill: '#3B82F6', stroke: '#fff', strokeWidth: 2 }}
+              activeDot={{ r: 5, fill: '#f97316', stroke: '#ffffff', strokeWidth: 2 }}
               isAnimationActive={false}
             />
-          </ComposedChart>
+          </AreaChart>
         </ResponsiveContainer>
       </div>
 
-      {/* Legend */}
-      <div className="flex flex-wrap items-center justify-center gap-6 mt-6 pt-4 border-t border-gray-100">
-        <div className="flex items-center space-x-2">
-          <div className="w-3 h-3 bg-[#3B82F6] rounded-full"></div>
-          <span className="text-xs font-bold text-gray-600">Fuel Level</span>
+      {/* Footer Row: Legend & Efficiency Badge */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mt-4 pt-3 border-t border-gray-100">
+        {/* Sleek Legend matching Dashboard */}
+        <div className="flex flex-wrap items-center gap-4 text-xs">
+          <div className="flex items-center space-x-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-orange-500" />
+            <span className="text-gray-500">Fuel Level</span>
+          </div>
+          <div className="flex items-center space-x-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-orange-600 border border-white shadow-xs" />
+            <span className="text-gray-500">Top-Up Event</span>
+          </div>
+          <div className="flex items-center space-x-1.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-red-500 border border-white shadow-xs" />
+            <span className="text-gray-500">Suspected Drop</span>
+          </div>
         </div>
-        <div className="flex items-center space-x-2">
-          <div className="w-4 h-4 bg-[#D1FAE5] rounded"></div>
-          <span className="text-xs font-bold text-gray-600">Moving</span>
-        </div>
-        <div className="flex items-center space-x-2">
-          <div className="w-4 h-4 bg-[#F3F4F6] rounded"></div>
-          <span className="text-xs font-bold text-gray-600">Stationary</span>
-        </div>
-        <div className="flex items-center space-x-2">
-          <div className="w-3 h-3 bg-[#A855F7] rounded-full border border-white shadow-sm"></div>
-          <span className="text-xs font-bold text-gray-600">Refuel (stationary ≥8%)</span>
-        </div>
-        <div className="flex items-center space-x-2">
-          <div className="w-3 h-3 bg-[#EF4444] rotate-45 transform border border-white shadow-sm"></div>
-          <span className="text-xs font-bold text-gray-600">Suspected Theft (stationary ≥10% drop)</span>
-        </div>
+
+        {/* Vehicle Baseline / Efficiency Badge */}
+        {fuelBaseline ? (
+          <span className="text-xs font-semibold text-orange-700 bg-orange-50 border border-orange-200 px-2.5 py-0.5 rounded-full">
+            Vehicle Baseline: {fuelBaseline} L/100km
+          </span>
+        ) : (
+          <span className="text-xs font-medium text-gray-500 bg-gray-50 border border-gray-200 px-2.5 py-0.5 rounded-full">
+            Tank Capacity: {capacityNum} L
+          </span>
+        )}
       </div>
     </div>
   );

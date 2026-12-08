@@ -160,11 +160,26 @@ const VehicleDetailsPage: React.FC = () => {
     };
   };
 
+  const hasTracker = Boolean(data?.vehicle?.imei && String(data.vehicle.imei).trim() !== '');
   const tankCapacity = data?.vehicle?.tankCapacity || 70;
-  const fuelPct = data?.vehicle?.fuelLevel ?? data?.vehicle?.remainingFuelPercentage ?? 0;
-  const remainingLitres = (data?.vehicle?.remainingFuel != null && data?.vehicle?.remainingFuel > 0)
+  const rawFuelPct = hasTracker ? (data?.vehicle?.fuelLevel ?? data?.vehicle?.remainingFuelPercentage ?? 0) : 0;
+  const rawRemainingLitres = hasTracker && data?.vehicle?.remainingFuel != null && data.vehicle.remainingFuel >= 0
     ? data.vehicle.remainingFuel
-    : (fuelPct / 100) * tankCapacity;
+    : null;
+  const remainingLitres = !hasTracker
+    ? 0
+    : (rawRemainingLitres != null
+      ? rawRemainingLitres
+      : (rawFuelPct / 100) * tankCapacity);
+  const fuelPct = !hasTracker
+    ? 0
+    : (rawFuelPct > 0
+      ? rawFuelPct
+      : Math.round(((remainingLitres / tankCapacity) * 100) * 10) / 10);
+  const isVirtual = hasTracker && Boolean(
+    (data?.vehicle as any)?.isVirtualFuelTracking ||
+    (data?.vehicle as any)?.useVirtualFuelTracking
+  );
   const totalFuelUsedDisplay = (data?.vehicle as any)?.totalFuelUsed && (data?.vehicle as any).totalFuelUsed > 0
     ? (data?.vehicle as any).totalFuelUsed
     : Math.max(0, tankCapacity - remainingLitres);
@@ -765,11 +780,15 @@ const VehicleDetailsPage: React.FC = () => {
           ) : null}
 
           {/* Fleet Fuel Visualization Chart */}
-          {data && (
+          {data && hasTracker && (
             <FleetFuelChart
               vehicleId={data.vehicle.id}
               vehicleName={data.vehicle.plateNumber}
-              currentFuelLevel={data.vehicle.fuelLevel || 0}
+              currentFuelLevel={fuelPct}
+              tankCapacity={tankCapacity}
+              fuelBaseline={data.vehicle.fuelBaseline}
+              remainingLitres={remainingLitres}
+              isVirtual={isVirtual}
             />
           )}
 

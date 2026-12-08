@@ -29,6 +29,7 @@ import ComplianceDocumentsPage from '@/pages/ComplianceDocumentsPage';
 import GeofencesSecurityPage from '@/pages/GeofencesSecurityPage';
 import FraudCenterPage from '@/pages/FraudCenterPage';
 import DriverCameraPage from '@/pages/DriverCameraPage';
+import AiAgentsPage from '@/pages/AiAgentsPage';
 import VendorJobCardPage from '@/pages/VendorJobCardPage';
 import VendorPortalPage from '@/pages/VendorPortalPage';
 
@@ -216,6 +217,16 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <DriverCameraPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* AI Agents Route */}
+      <Route
+        path="/ai-agents"
+        element={
+          <ProtectedRoute>
+            <AiAgentsPage />
           </ProtectedRoute>
         }
       />

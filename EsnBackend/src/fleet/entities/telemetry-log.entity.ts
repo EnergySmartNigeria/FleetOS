@@ -6,10 +6,12 @@ import {
     CreateDateColumn,
     ManyToOne,
     JoinColumn,
+    Index,
 } from 'typeorm';
 import { Vehicle } from './vehicle.entity';
 
 @Entity('telemetry_logs')
+@Index(['vehicleId', 'timestamp'])
 export class TelemetryLog {
     @ApiProperty({ description: 'The unique identifier of the telemetry log' })
     @PrimaryGeneratedColumn('uuid')

@@ -588,7 +588,11 @@ export class JimiSyncService {
                 const vehicleAlarms = alarmMap.get(vehicle.imei) || [];
 
                 let updated = false;
+                let hasHardwareFuelReading = false;
                 const previousMileage = vehicle.currentMileage; // Change detection anchor
+                const prevLocationUpdate = vehicle.lastLocationUpdate;
+                const prevLat = vehicle.lastLatitude != null ? Number(vehicle.lastLatitude) : null;
+                const prevLng = vehicle.lastLongitude != null ? Number(vehicle.lastLongitude) : null;
 
                 // Priority 1: Real-time Location & Status Fetch
                 if (loc) {
@@ -691,6 +695,10 @@ export class JimiSyncService {
                     if (loc.accStatus !== undefined) {
                         vehicle.ignitionStatus = loc.accStatus === "1" || loc.accStatus === 1;
                     }
+                    if (vehicle.ignitionStatus === false) {
+                        vehicle.airFlow = 0;
+                        vehicle.currentRPM = 0;
+                    }
                     
                     // status: "1" = Online, "0" = Offline
                     if (loc.status !== undefined) {
@@ -722,7 +730,13 @@ export class JimiSyncService {
                         }
 
                         if (pctVal !== null && !isNaN(pctVal)) {
-                            if (!vehicle.useVirtualFuelTracking || pctVal > (vehicle.remainingFuelPercentage || 0) + 2) {
+                            hasHardwareFuelReading = true;
+                            const hwPctKey = `_last_hw_pct_${vehicle.id}`;
+                            const prevHwPct: number | undefined = (this as any)[hwPctKey];
+                            (this as any)[hwPctKey] = pctVal;
+                            const isRealHwRefuel = prevHwPct !== undefined && pctVal > prevHwPct + 2;
+
+                            if (!vehicle.useVirtualFuelTracking || isRealHwRefuel) {
                                 vehicle.fuelLevel = pctVal;
                                 vehicle.remainingFuelPercentage = pctVal;
                                 const capacity = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
@@ -788,7 +802,15 @@ export class JimiSyncService {
                     const remainFuelVol = obd.remainingFuel ?? obd.remaining_fuel;
                     if (remainFuelVol != null) {
                         const parsedVol = parseFloat(remainFuelVol);
-                        if (!vehicle.useVirtualFuelTracking || parsedVol > (vehicle.remainingFuel || 0) + 1) {
+                        if (!isNaN(parsedVol) && parsedVol > 0) {
+                            hasHardwareFuelReading = true;
+                        }
+                        const hwVolKey = `_last_hw_vol_${vehicle.id}`;
+                        const prevHwVol: number | undefined = (this as any)[hwVolKey];
+                        if (!isNaN(parsedVol)) (this as any)[hwVolKey] = parsedVol;
+                        const isRealHwVolRefuel = prevHwVol !== undefined && parsedVol > prevHwVol + 1;
+
+                        if (!isNaN(parsedVol) && (!vehicle.useVirtualFuelTracking || isRealHwVolRefuel)) {
                             vehicle.remainingFuel = parsedVol;
                             const capacity = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
                             vehicle.fuelLevel = (parsedVol / capacity) * 100;
@@ -801,7 +823,13 @@ export class JimiSyncService {
                     if (fuelPctRaw != null) {
                         const fuelPct = parseFloat(fuelPctRaw);
                         if (!isNaN(fuelPct) && fuelPct >= 0 && fuelPct <= 100) {
-                            if (!vehicle.useVirtualFuelTracking || fuelPct > (vehicle.remainingFuelPercentage || 0) + 2) {
+                            if (fuelPct > 0) hasHardwareFuelReading = true;
+                            const hwPctKey = `_last_hw_pct_${vehicle.id}`;
+                            const prevHwPct: number | undefined = (this as any)[hwPctKey];
+                            (this as any)[hwPctKey] = fuelPct;
+                            const isRealHwPctRefuel = prevHwPct !== undefined && fuelPct > prevHwPct + 2;
+
+                            if (!vehicle.useVirtualFuelTracking || isRealHwPctRefuel) {
                                 vehicle.fuelLevel = fuelPct;
                                 vehicle.remainingFuelPercentage = fuelPct;
                                 const capacity = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
@@ -869,6 +897,7 @@ export class JimiSyncService {
                     updated = true;
                 }
 
+                let newMileage: number | null = null;
                 if (rawDeviceMileage !== null) {
                     // Auto-Initialize baseline if it hasn't been set yet (device was offline at registration)
                     if (vehicle.initialDeviceMileage === null) {
@@ -878,20 +907,122 @@ export class JimiSyncService {
 
                     // Calculate relative odometer: Base (User Input at Installation) + (Current Device - Initial Device at Installation)
                     const mileageOffset = Math.max(0, rawDeviceMileage - (vehicle.initialDeviceMileage || 0));
-                    const newMileage = Math.max(Number(vehicle.currentMileage || 0), (vehicle.baseOdometer || 0) + mileageOffset);
-                    
-                    if (vehicle.useVirtualFuelTracking && vehicle.currentMileage !== undefined && newMileage > vehicle.currentMileage) {
-                        const distanceTraveled = newMileage - vehicle.currentMileage;
+                    newMileage = Math.max(Number(vehicle.currentMileage || 0), (vehicle.baseOdometer || 0) + mileageOffset);
+                }
+
+                // Compute GPS distance fallback when device odometer is absent
+                let gpsDistanceKm = 0;
+                if (
+                    rawDeviceMileage === null &&
+                    loc &&
+                    prevLat != null &&
+                    prevLng != null &&
+                    prevLat !== 0 &&
+                    prevLng !== 0 &&
+                    vehicle.lastLatitude != null &&
+                    vehicle.lastLongitude != null &&
+                    vehicle.lastLatitude !== 0 &&
+                    vehicle.lastLongitude !== 0
+                ) {
+                    const dist = this.haversineKm(prevLat, prevLng, Number(vehicle.lastLatitude), Number(vehicle.lastLongitude));
+                    if (dist >= 0.03 && dist <= 200) {
+                        gpsDistanceKm = dist;
+                    }
+                }
+
+                // Virtual Fuel Calculation & Derivation for vehicles lacking physical float sensors
+                if (loc || obd || detail || rawDeviceMileage !== null) {
+                    const hasHardwareFuelSensor = hasHardwareFuelReading && !vehicle.useVirtualFuelTracking;
+                    const shouldTrackVirtually = vehicle.useVirtualFuelTracking || !hasHardwareFuelSensor;
+
+                    if (shouldTrackVirtually) {
                         const capacity = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
                         const baseline = vehicle.fuelBaseline && Number(vehicle.fuelBaseline) > 0 ? Number(vehicle.fuelBaseline) : 12.0;
-                        const virtualConsumption = (distanceTraveled * baseline) / 100;
-                        vehicle.remainingFuel = Math.max(0, (vehicle.remainingFuel ?? capacity) - virtualConsumption);
-                        vehicle.fuelLevel = (vehicle.remainingFuel / capacity) * 100;
-                        vehicle.remainingFuelPercentage = vehicle.fuelLevel;
-                        this.logger.debug(`📉 Virtual Fuel Tracking: Deducted ${virtualConsumption.toFixed(2)}L for ${distanceTraveled.toFixed(2)}km. New Level: ${vehicle.fuelLevel.toFixed(2)}%`);
-                    }
+                        let consumedFuel = 0;
 
+                        // Method 1: Hardware Cumulative Fuel Delta (trackerOil)
+                        const prevOil = (this as any)[`_last_oil_${vehicle.id}`] ?? vehicle.trackerOil;
+                        if (vehicle.trackerOil != null && prevOil != null && vehicle.trackerOil > prevOil) {
+                            const deltaTracker = vehicle.trackerOil - prevOil;
+                            if (deltaTracker > 0 && deltaTracker < 50) {
+                                consumedFuel = deltaTracker;
+                                this.logger.debug(`⛽ Virtual Fuel (trackerOil delta) for ${vehicle.plateNumber}: Deducted ${consumedFuel.toFixed(3)}L`);
+                            }
+                        }
+                        if (vehicle.trackerOil != null) {
+                            (this as any)[`_last_oil_${vehicle.id}`] = vehicle.trackerOil;
+                        }
+
+                        // Method 2: Mass Air Flow (MAF) Physics Integration (MAF g/s / 14.7 AFR / 740 g/L)
+                        if (
+                            consumedFuel === 0 &&
+                            vehicle.ignitionStatus !== false &&
+                            vehicle.isOnline !== false &&
+                            vehicle.airFlow != null &&
+                            vehicle.airFlow > 0 &&
+                            prevLocationUpdate
+                        ) {
+                            const nowMs = Date.now();
+                            const lastMs = new Date(prevLocationUpdate).getTime();
+                            const elapsedHours = Math.min(1.0, Math.max(0.002, (nowMs - lastMs) / (1000 * 60 * 60)));
+                            const mafRateLPerHour = (vehicle.airFlow * 3600) / (14.7 * 740);
+                            const mafConsumed = mafRateLPerHour * elapsedHours;
+                            if (mafConsumed > 0 && mafConsumed < 15) {
+                                consumedFuel = mafConsumed;
+                                this.logger.debug(`🔬 Virtual Fuel (MAF Integration) for ${vehicle.plateNumber}: Rate=${mafRateLPerHour.toFixed(2)} L/h, Deducted ${consumedFuel.toFixed(3)}L`);
+                            }
+                        }
+
+                        // Method 3: Distance Traveled (Odometer or GPS fallback) + Idling Burn Rate
+                        if (consumedFuel === 0) {
+                            const distanceTraveled =
+                                newMileage !== null && vehicle.currentMileage != null && newMileage > Number(vehicle.currentMileage)
+                                    ? newMileage - Number(vehicle.currentMileage)
+                                    : gpsDistanceKm;
+
+                            if (distanceTraveled > 0) {
+                                consumedFuel += (distanceTraveled * baseline) / 100;
+                            }
+                            const engineRunning =
+                                vehicle.currentRPM != null && vehicle.currentRPM > 0
+                                    ? vehicle.currentRPM > 400
+                                    : vehicle.ignitionStatus === true;
+                            const isIdling =
+                                vehicle.isOnline !== false &&
+                                engineRunning &&
+                                (vehicle.currentSpeed == null || vehicle.currentSpeed <= 2);
+                            if (isIdling && prevLocationUpdate) {
+                                const nowMs = Date.now();
+                                const lastMs = new Date(prevLocationUpdate).getTime();
+                                const elapsedHours = Math.min(0.5, Math.max(0.002, (nowMs - lastMs) / (1000 * 60 * 60)));
+                                consumedFuel += elapsedHours * 1.5;
+                            }
+                            if (consumedFuel > 0) {
+                                this.logger.debug(`📉 Virtual Fuel (Distance & Idling) for ${vehicle.plateNumber}: Deducted ${consumedFuel.toFixed(3)}L`);
+                            }
+                        }
+
+                        if (vehicle.remainingFuel == null) {
+                            const usedSoFar = vehicle.trackerOil != null && vehicle.trackerOil > 0 ? (vehicle.trackerOil % capacity) : 7.5;
+                            vehicle.remainingFuel = Math.max(10, Math.round((capacity - usedSoFar) * 1000) / 1000);
+                        }
+
+                        if (consumedFuel > 0) {
+                            vehicle.remainingFuel = Math.max(0, Math.round((Number(vehicle.remainingFuel) - consumedFuel) * 1000) / 1000);
+                        }
+
+                        vehicle.fuelLevel = Math.round(((Number(vehicle.remainingFuel) / capacity) * 100) * 10) / 10;
+                        vehicle.remainingFuelPercentage = vehicle.fuelLevel;
+                        vehicle.useVirtualFuelTracking = true;
+                        updated = true;
+                    }
+                }
+
+                if (newMileage !== null) {
                     vehicle.currentMileage = newMileage;
+                    updated = true;
+                } else if (gpsDistanceKm > 0) {
+                    vehicle.currentMileage = Math.round(((Number(vehicle.currentMileage || 0) + gpsDistanceKm)) * 100) / 100;
                     updated = true;
                 }
 
@@ -1411,5 +1542,18 @@ export class JimiSyncService {
             this.logger.error(`Failed to fetch device list from Jimi: ${error.message}`);
             return [];
         }
+    }
+
+    private haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+        const R = 6371;
+        const dLat = ((lat2 - lat1) * Math.PI) / 180;
+        const dLon = ((lon2 - lon1) * Math.PI) / 180;
+        const a =
+            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos((lat1 * Math.PI) / 180) *
+                Math.cos((lat2 * Math.PI) / 180) *
+                Math.sin(dLon / 2) *
+                Math.sin(dLon / 2);
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 }

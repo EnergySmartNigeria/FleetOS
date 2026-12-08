@@ -55,6 +55,7 @@ import { MaintenanceAlertsService } from './maintenance-alerts.service';
 import { User } from '../users/entities/user.entity';
 import { WalletModule } from '../wallet/wallet.module';
 import { FuelModule } from '../fuel/fuel.module';
+import { AiAgentsModule } from '../ai-agents/ai-agents.module';
 
 @Module({
     imports: [
@@ -87,6 +88,7 @@ import { FuelModule } from '../fuel/fuel.module';
         forwardRef(() => WalletModule),
         forwardRef(() => FuelModule),
         HttpModule,
+        AiAgentsModule,
     ],
     controllers: [FleetController, GeofenceController, FleetIncidentsController, JimiWebhookController, PublicVendorJobsController, SecurityController, CardLoadController, DriverCameraController, FraudController, ComplianceController, VendorPortalController],
     providers: [FleetService, JimiSyncService, GeofenceService, FuelFraudService, FraudGovernanceService, FuelConsumptionService, TelemetryArchiveService, GeocodingService, MaintenanceVendorsService, SecurityService, CardLoadService, DriverCameraService, ComplianceService, VendorPortalService, MaintenanceAlertsService],

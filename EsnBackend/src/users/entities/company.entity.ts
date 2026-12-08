@@ -51,6 +51,25 @@ export class Company {
     @Column({ type: 'decimal', precision: 12, scale: 2, default: 5000 })
     lowBalanceThreshold: number;
 
+    @ApiProperty({ description: 'Remaining prepaid AI credits (1 credit = 1,000 tokens)', default: 0 })
+    @Column({ type: 'int', default: 0 })
+    aiCreditsBalance: number;
+
+    @ApiProperty({ description: 'Cumulative lifetime AI credits purchased/granted', default: 0 })
+    @Column({ type: 'int', default: 0 })
+    aiCreditsTotalPurchased: number;
+
+    @ApiProperty({ description: 'Enables company-supplied Anthropic API key (BYOK)', default: false })
+    @Column({ type: 'boolean', default: false })
+    aiByokEnabled: boolean;
+
+    @Column({ type: 'text', nullable: true })
+    aiByokEncryptedKey: string | null;
+
+    @ApiProperty({ description: 'Last 4 characters of BYOK Anthropic key for masked UI display', required: false })
+    @Column({ type: 'varchar', length: 16, nullable: true })
+    aiByokKeyLast4: string | null;
+
     @OneToMany(() => User, (user) => user.company)
     users: User[];
 

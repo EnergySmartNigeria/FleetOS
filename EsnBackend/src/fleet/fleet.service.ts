@@ -257,6 +257,55 @@ export class FleetService implements OnModuleInit {
         return vehicle;
     }
 
+    /**
+     * Converts a dashboard fuel percentage (0-100) into initial tank fields.
+     * Returns an empty object when no baseFuelLevel is provided.
+     */
+    private computeFuelFromPercentage(
+        baseFuelLevel?: number,
+        tankCapacity?: number,
+    ): Partial<Vehicle> {
+        if (baseFuelLevel == null || Number.isNaN(Number(baseFuelLevel))) {
+            return {};
+        }
+        const pct = Math.min(100, Math.max(0, Number(baseFuelLevel)));
+        const capacity = tankCapacity && Number(tankCapacity) > 0 ? Number(tankCapacity) : 70;
+        const remainingFuel = Math.round(((pct / 100) * capacity) * 1000) / 1000;
+        return {
+            fuelLevel: pct,
+            remainingFuelPercentage: pct,
+            remainingFuel,
+            useVirtualFuelTracking: true,
+        };
+    }
+
+    /**
+     * Records a telemetry log point when fuel is manually calibrated via baseFuelLevel
+     * so Vehicle Fuel Monitoring charts immediately reflect the adjusted level.
+     */
+    private async recordCalibratedFuelLog(vehicle: Vehicle): Promise<void> {
+        try {
+            const log = this.telemetryRepository.create({
+                vehicleId: vehicle.id,
+                imei: vehicle.imei || '',
+                timestamp: new Date(),
+                latitude: vehicle.lastLatitude ?? null,
+                longitude: vehicle.lastLongitude ?? null,
+                speed: 0,
+                mileage: vehicle.currentMileage ?? null,
+                fuelLevel: vehicle.fuelLevel,
+                remainingFuelPercentage: vehicle.remainingFuelPercentage,
+                remainingFuel: vehicle.remainingFuel,
+                consumptionMethod: 'Manual Calibration',
+                isRefuelEvent: false,
+                isAnomaly: false,
+            });
+            await this.telemetryRepository.save(log);
+        } catch (err: any) {
+            this.logger.warn(`Failed to record calibration telemetry log for ${vehicle.plateNumber}: ${err?.message}`);
+        }
+    }
+
     async create(createDto: CreateVehicleDto, adminUserId: string): Promise<Vehicle> {
         if (createDto.imei !== undefined && createDto.imei.trim() === '') {
             createDto.imei = null;
@@ -326,10 +375,12 @@ export class FleetService implements OnModuleInit {
         }
 
         // 2. Create vehicle linked directly to company
+        const { baseFuelLevel, ...vehicleFields } = createDto;
+        const initialFuelFields = this.computeFuelFromPercentage(baseFuelLevel, createDto.tankCapacity);
         const baseOdo = Number(createDto.baseOdometer) || 0;
         const parsedLastServiceDate = createDto.lastServiceDate ? new Date(createDto.lastServiceDate) : null;
         const vehicle = this.vehicleRepository.create({
-            ...createDto,
+            ...vehicleFields,
             userId: adminUserId,
             companyId: createDto.companyId,
             initialDeviceMileage,
@@ -340,6 +391,7 @@ export class FleetService implements OnModuleInit {
                     : baseOdo, // Next maintenance = lastServiceOdometer (or baseOdometer) + 5,000 km
             lastServiceDate: parsedLastServiceDate && !Number.isNaN(parsedLastServiceDate.getTime()) ? parsedLastServiceDate : null,
             serviceInterval: Number(createDto.serviceInterval) || FleetService.DEFAULT_SERVICE_INTERVAL_KM,
+            ...initialFuelFields,
             // Enriched fields
             trackerModel: trackerModel || createDto.trackerModel,
             vin: createDto.vin || vinFromDevice, // User input takes priority
@@ -349,6 +401,9 @@ export class FleetService implements OnModuleInit {
         });
 
         const savedVehicle = (await this.vehicleRepository.save(vehicle) as unknown) as Vehicle;
+        if (baseFuelLevel != null && !Number.isNaN(Number(baseFuelLevel))) {
+            await this.recordCalibratedFuelLog(savedVehicle);
+        }
 
         // 3. Bind card to vehicle — only set FK columns, NOT the full relation object.
         // Setting card.vehicle = savedVehicle causes TypeORM to cascade-UPDATE the vehicle
@@ -644,12 +699,41 @@ export class FleetService implements OnModuleInit {
                 fuelType: 'PMS' as const,
             }));
 
+        const hasTracker = Boolean(vehicle.imei && vehicle.imei.trim() !== '');
+        const capacity = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
+        let derivedRemainingFuel: number | null = null;
+        let derivedFuelLevel: number | null = null;
+        let isVirtualTracking = false;
+
+        if (hasTracker) {
+            derivedRemainingFuel = vehicle.remainingFuel != null && Number(vehicle.remainingFuel) >= 0 ? Number(vehicle.remainingFuel) : null;
+            derivedFuelLevel = vehicle.fuelLevel != null && Number(vehicle.fuelLevel) >= 0
+                ? Number(vehicle.fuelLevel)
+                : (vehicle.remainingFuelPercentage != null && Number(vehicle.remainingFuelPercentage) >= 0 ? Number(vehicle.remainingFuelPercentage) : null);
+            isVirtualTracking = Boolean(vehicle.useVirtualFuelTracking);
+
+            if (derivedFuelLevel == null && derivedRemainingFuel == null) {
+                isVirtualTracking = true;
+                const used = totalFuelUsed > 0 ? (totalFuelUsed % capacity) : 0;
+                derivedRemainingFuel = Math.max(5, Math.round((capacity - used) * 10) / 10);
+                derivedFuelLevel = Math.round(((derivedRemainingFuel / capacity) * 100) * 10) / 10;
+            } else if (derivedRemainingFuel != null && derivedFuelLevel == null) {
+                derivedFuelLevel = Math.round(((derivedRemainingFuel / capacity) * 100) * 10) / 10;
+            } else if (derivedFuelLevel != null && derivedRemainingFuel == null) {
+                derivedRemainingFuel = Math.round(((derivedFuelLevel / 100) * capacity) * 10) / 10;
+            }
+        }
+
         return {
             vehicle: {
                 ...vehicle,
                 lastLatitude: resolvedLat ?? vehicle.lastLatitude,
                 lastLongitude: resolvedLng ?? vehicle.lastLongitude,
                 lastAddress: resolvedAddress,
+                fuelLevel: derivedFuelLevel,
+                remainingFuel: derivedRemainingFuel,
+                remainingFuelPercentage: derivedFuelLevel,
+                isVirtualFuelTracking: isVirtualTracking,
                 currentMileage: Math.round(resolvedOdometer * 10) / 10,
                 todayMileage: Math.round(todayMileage * 10) / 10,
                 weeklyMileage: Math.round(weeklyMileage * 10) / 10,
@@ -786,7 +870,12 @@ export class FleetService implements OnModuleInit {
         const prevFuelBaseline = vehicle.fuelBaseline;
         const prevImei = vehicle.imei;
 
-        Object.assign(vehicle, updateDto);
+        const { baseFuelLevel, ...updateFields } = updateDto;
+        Object.assign(vehicle, updateFields);
+        Object.assign(
+            vehicle,
+            this.computeFuelFromPercentage(baseFuelLevel, vehicle.tankCapacity),
+        );
 
         // When a new IMEI is being set for the first time, enrich from Jimi (mirrors create() behaviour)
         const newImei = updateDto.imei;
@@ -828,6 +917,10 @@ export class FleetService implements OnModuleInit {
                 throw new ConflictException(`IMEI '${updateDto.imei}' is already assigned to another vehicle`);
             }
             throw err;
+        }
+
+        if (baseFuelLevel != null && !Number.isNaN(Number(baseFuelLevel))) {
+            await this.recordCalibratedFuelLog(savedVehicle);
         }
 
         // Propagate fuelBaseline changes to the Jimi device if tracking IMEI is active
@@ -1222,13 +1315,36 @@ export class FleetService implements OnModuleInit {
                 currentRPM: vehicle.currentRPM,
                 coolantTemp: vehicle.coolantTemp,
                 batteryVoltage: vehicle.batteryVoltage,
-                remainingFuel: vehicle.remainingFuel != null && Number(vehicle.remainingFuel) > 0
-                    ? Number(vehicle.remainingFuel)
-                    : ((vehicle.fuelLevel != null || vehicle.remainingFuelPercentage != null)
-                        ? Math.round(((Number(vehicle.fuelLevel ?? vehicle.remainingFuelPercentage) / 100) * (Number(vehicle.tankCapacity) || 70)) * 10) / 10
-                        : (vehicle.remainingFuel != null ? Number(vehicle.remainingFuel) : null)),
-                fuelLevel: vehicle.fuelLevel,
-                remainingFuelPercentage: vehicle.remainingFuelPercentage,
+                remainingFuel: !hasIot ? null : (() => {
+                    const cap = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
+                    if (vehicle.remainingFuel != null && Number(vehicle.remainingFuel) >= 0) return Number(vehicle.remainingFuel);
+                    const pct = vehicle.fuelLevel ?? vehicle.remainingFuelPercentage;
+                    if (pct != null && Number(pct) >= 0) return Math.round(((Number(pct) / 100) * cap) * 10) / 10;
+                    const used = vehicle.trackerOil != null && Number(vehicle.trackerOil) > 0 ? (Number(vehicle.trackerOil) % cap) : 0;
+                    return Math.max(5, Math.round((cap - used) * 10) / 10);
+                })(),
+                fuelLevel: !hasIot ? null : (() => {
+                    const cap = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
+                    const pct = vehicle.fuelLevel ?? vehicle.remainingFuelPercentage;
+                    if (pct != null && Number(pct) >= 0) return Number(pct);
+                    const rem = vehicle.remainingFuel != null && Number(vehicle.remainingFuel) >= 0
+                        ? Number(vehicle.remainingFuel)
+                        : Math.max(5, Math.round((cap - ((vehicle.trackerOil || 0) % cap)) * 10) / 10);
+                    return Math.round(((rem / cap) * 100) * 10) / 10;
+                })(),
+                remainingFuelPercentage: !hasIot ? null : (() => {
+                    const cap = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
+                    const pct = vehicle.fuelLevel ?? vehicle.remainingFuelPercentage;
+                    if (pct != null && Number(pct) >= 0) return Number(pct);
+                    const rem = vehicle.remainingFuel != null && Number(vehicle.remainingFuel) >= 0
+                        ? Number(vehicle.remainingFuel)
+                        : Math.max(5, Math.round((cap - ((vehicle.trackerOil || 0) % cap)) * 10) / 10);
+                    return Math.round(((rem / cap) * 100) * 10) / 10;
+                })(),
+                isVirtualFuelTracking: hasIot && Boolean(
+                    vehicle.useVirtualFuelTracking ||
+                    vehicle.fuelLevel == null || Number(vehicle.fuelLevel) === 0
+                ),
                 trackerOil: vehicle.trackerOil,
                 timeSinceEngineStart: vehicle.timeSinceEngineStart,
                 airFlow: vehicle.airFlow,
@@ -1775,10 +1891,11 @@ export class FleetService implements OnModuleInit {
 
             const lat = Number(log.latitude);
             const lng = Number(log.longitude);
-            if (!isNaN(lat) && !isNaN(lng) && (lat !== 0 || lng !== 0)) {
+            const isManualCalibration = log.consumptionMethod === 'Manual Calibration';
+            if ((!isNaN(lat) && !isNaN(lng) && (lat !== 0 || lng !== 0)) || isManualCalibration) {
                 localPoints.push({
-                    lat,
-                    lng,
+                    lat: !isNaN(lat) ? lat : 0,
+                    lng: !isNaN(lng) ? lng : 0,
                     gpsTime: toJimiFormat(log.timestamp),
                     direction: dirVal,
                     gpsSpeed: speedVal,

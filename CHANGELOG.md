@@ -4,6 +4,17 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.0] — 2026-12-08 *(Production & Staging)*
+### Fuel Level Tracking Enhancements & 11 In-House AI Agents Merge
+- **Backend (`ai-agents/*`, `fleet.service.ts`, `jimi-sync.service.ts`, `vehicle.dto.ts`, `telemetry-log.entity.ts`, `onafriq.service.ts`, `onafriq-sync.service.ts`, `fuel-fraud.service.ts`, `company.entity.ts`, `app.module.ts`):**
+  - Integrated the `AiAgentsModule` (`AiSchemaService`, `AiBillingService`, `AiClaudeService`, `AiAgentsService`, `AiAgentsController`, `AiAdminController`) with 6 `$0` rule-based agents + Claude Haiku/Sonnet agents + *"Ask Your Fleet"*, AI credits/BYOK (`AES-256-GCM`) billing, and `FuelFraudService` theft explanation hook.
+  - Added `@Index(['vehicleId', 'timestamp'])` on `telemetry_logs`, `baseFuelLevel` (`0–100%`) calibration on create/update with `Manual Calibration` telemetry logging, 3-tier virtual fuel deduction (`trackerOil` delta → MAF stoichiometric physics → odometer/GPS distance + `1.5 L/h` idle burn) preserving `0%` tanks, real hardware refuel detection, and deduplicated virtual fuel card spend top-ups (`applyFuelUpdateOnSpend`) while preserving all WAT transaction timezone, security, camera, maintenance vendor, fraud center, and integrations features.
+- **Client Portal (`AiAgentsPage.tsx`, `aiAgentsService.ts`, `FleetFuelChart.tsx`, `VehiclesPage.tsx`, `VehicleDetailsPage.tsx`, `SettingsPage.tsx`, `DashboardLayout.tsx`, `App.tsx`, `vehicleService.ts`):**
+  - Added `/ai-agents` page, sidebar entry, and Settings → **AI Agents (Enterprise BYOK)** tab alongside all existing RBAC, Vendor Portal, Fraud Center, Security, Compliance, and Integrations views.
+  - Added `baseFuelLevel` calibration presets (`1/4`, `1/2`, `3/4`, `Full`) on Vehicles create/edit modals and upgraded `FleetFuelChart` with `Fuel (%)` / `Volume (L)` toggle and `Virtual Tracking` indicator.
+
+---
+
 ## [v1.20.2] — 2026-12-07 *(Production & Staging)*
 ### Onafriq Transaction Timestamp Timezone & 24-Hour Fix
 - **Backend (`onafriq-time.util.ts`, `onafriq-sync.service.ts`, `onafriq.service.ts`, `fuel-fraud.service.ts`, `reports.service.ts`):**

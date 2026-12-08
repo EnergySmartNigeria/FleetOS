@@ -23,6 +23,10 @@ import { TripsModule } from './trips/trips.module';
 import { JimiModule } from './onafriq/jimi.module';
 import { AdminModule } from './admin/admin.module';
 import { EmailModule } from './email/email.module';
+import { AiAgentsModule } from './ai-agents/ai-agents.module';
+import { AiAgentProposal } from './ai-agents/entities/ai-agent-proposal.entity';
+import { AiUsageLog } from './ai-agents/entities/ai-usage-log.entity';
+import { AiCreditRequest } from './ai-agents/entities/ai-credit-request.entity';
 
 // Entities
 import { User } from './users/entities/user.entity';
@@ -146,6 +150,9 @@ import { ApiMonitorController } from './controllers/admin/api-monitor.controller
           CompanyApiKey,
           IntegrationProvider,
           ApiRequestLog,
+          AiAgentProposal,
+          AiUsageLog,
+          AiCreditRequest,
         ],
         autoLoadEntities: true,
         synchronize: configService.get('database.synchronize'),
@@ -172,6 +179,7 @@ import { ApiMonitorController } from './controllers/admin/api-monitor.controller
     HealthModule,
     StorageModule,
     IntegrationsModule,
+    AiAgentsModule,
     // Repositories for Client Dashboard & API Monitor
     TypeOrmModule.forFeature([Vehicle, OnafriqCard, Transaction, FuelTransaction, Report, Wallet, Company, ApiRequestLog]),
   ],

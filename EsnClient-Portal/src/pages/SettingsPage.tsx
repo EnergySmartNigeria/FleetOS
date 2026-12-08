@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import { uploadCompanyLogo, updateCompanyInfo } from '@/services/settingsApi';
+import { getAiBillingStatus, updateByokSettings } from '@/services/aiAgentsService';
 import api from '@/services/api';
 import { useAppSelector, useAppDispatch } from '@/store';
 import { getCurrentUser } from '@/store/slices/authSlice';
@@ -18,6 +19,7 @@ const SettingsPage: React.FC = () => {
   const tabs = [
     { id: 'Company', label: 'Company', icon: 'M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4' },
     { id: 'Notifications', label: 'Notifications', icon: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9' },
+    { id: 'AI Agents', label: 'AI Agents', icon: 'M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z' },
     { id: 'Security', label: 'Security', icon: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z' },
   ];
 
@@ -53,6 +55,7 @@ const SettingsPage: React.FC = () => {
         <div className="space-y-6">
           {activeTab === 'Company' && <CompanyTab />}
           {activeTab === 'Notifications' && <NotificationsTab />}
+          {activeTab === 'AI Agents' && <AiAgentsByokTab />}
           {activeTab === 'Security' && <SecurityTab />}
         </div>
       </main>
@@ -678,3 +681,104 @@ const ToggleSwitch = ({
 };
 
 export default SettingsPage;
+
+const AiAgentsByokTab = () => {
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [enabled, setEnabled] = useState(false);
+  const [isConfigured, setIsConfigured] = useState(false);
+  const [maskedKey, setMaskedKey] = useState<string | null>(null);
+  const [apiKeyInput, setApiKeyInput] = useState('');
+  const [feedback, setFeedback] = useState<{ msg: string; isError: boolean } | null>(null);
+
+  useEffect(() => {
+    getAiBillingStatus()
+      .then((res) => {
+        setEnabled(res.byok.enabled);
+        setIsConfigured(res.byok.isConfigured);
+        setMaskedKey(res.byok.maskedKey);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await updateByokSettings({
+        enabled,
+        ...(apiKeyInput.trim() ? { apiKey: apiKeyInput.trim() } : {}),
+      });
+      setEnabled(res.enabled);
+      setIsConfigured(res.isConfigured);
+      setMaskedKey(res.maskedKey);
+      setApiKeyInput('');
+      setFeedback({ msg: 'Enterprise BYOK settings saved.', isError: false });
+    } catch (err: any) {
+      setFeedback({ msg: err?.response?.data?.message || 'Failed to update BYOK settings', isError: true });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-2xl border border-gray-200 p-6 max-w-2xl space-y-5">
+      <div>
+        <h3 className="text-lg font-bold text-gray-900">Enterprise BYOK (Bring Your Own Key)</h3>
+        <p className="text-xs text-gray-500 mt-1">
+          Supply your own Anthropic Claude API key (`sk-ant-...`) encrypted at rest with AES-256-GCM. When enabled, ESN AI credits are not deducted.
+        </p>
+      </div>
+
+      {loading ? (
+        <p className="text-xs text-gray-400">Loading BYOK status...</p>
+      ) : (
+        <form onSubmit={handleSave} className="space-y-4">
+          <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-200">
+            <div>
+              <p className="text-sm font-bold text-gray-900">Enable Enterprise BYOK</p>
+              <p className="text-xs text-gray-500">
+                Status: {isConfigured ? `Configured (${maskedKey})` : 'Not configured'}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={enabled}
+              onChange={(e) => setEnabled(e.target.checked)}
+              className="h-4 w-4 accent-orange-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-gray-600 mb-1.5">
+              Anthropic API Key {isConfigured ? '(leave blank to keep existing key)' : ''}
+            </label>
+            <input
+              type="password"
+              value={apiKeyInput}
+              onChange={(e) => setApiKeyInput(e.target.value)}
+              placeholder={maskedKey || 'sk-ant-api03-...'}
+              className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+            />
+          </div>
+
+          {feedback && (
+            <p className={`text-xs font-semibold ${feedback.isError ? 'text-red-600' : 'text-emerald-600'}`}>
+              {feedback.msg}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={saving}
+            className="px-5 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold disabled:opacity-50"
+          >
+            {saving ? 'Saving...' : 'Save BYOK Settings'}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+};

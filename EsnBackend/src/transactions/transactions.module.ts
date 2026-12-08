@@ -10,10 +10,11 @@ import { FleetModule } from '../fleet/fleet.module';
 import { UsersModule } from '../users/users.module';
 import { User } from '../users/entities/user.entity';
 import { Vehicle } from '../fleet/entities/vehicle.entity';
+import { TelemetryLog } from '../fleet/entities/telemetry-log.entity';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Transaction, OnafriqCard, User, FuelTransaction, Vehicle]),
+    TypeOrmModule.forFeature([Transaction, OnafriqCard, User, FuelTransaction, Vehicle, TelemetryLog]),
     OnafriqModule,
     FleetModule,
     UsersModule,

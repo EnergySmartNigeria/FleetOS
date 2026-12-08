@@ -1,4 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Inject, Optional } from '@nestjs/common';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import { Cache } from 'cache-manager';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Not, IsNull } from 'typeorm';
@@ -33,6 +35,7 @@ export class OnafriqSyncService {
         private readonly onafriqService: OnafriqService,
         private readonly jimiClient: JimiClient,
         private readonly fuelFraudService: FuelFraudService,
+        @Optional() @Inject(CACHE_MANAGER) private readonly cacheManager?: Cache,
     ) { }
 
     private isSyncing = false;
@@ -239,32 +242,54 @@ export class OnafriqSyncService {
 
                     if (transactionType === TransactionType.CARD_SPEND && card.vehicleId) {
                         try {
+                            const existingTx = await this.transactionRepository.findOne({
+                                where: { onafriqTransactionId: onafriqTxId },
+                                select: ['id'],
+                            });
                             const vehicle = await this.vehicleRepository.findOne({ where: { id: card.vehicleId } });
-                            if (vehicle?.imei) {
-                                const locationData = await this.jimiClient.getLocation(vehicle.imei);
-                                const obdData = await this.jimiClient.getObdData(vehicle.imei);
+                            if (vehicle) {
+                                let obdData: any[] = [];
+                                if (vehicle.imei) {
+                                    const [locationData, obdRes] = await Promise.all([
+                                        this.jimiClient.getLocation(vehicle.imei).catch(() => []),
+                                        this.jimiClient.getObdData(vehicle.imei).catch(() => []),
+                                    ]);
+                                    obdData = Array.isArray(obdRes) ? obdRes : [];
 
-                                if (locationData && Array.isArray(locationData) && locationData.length > 0) {
-                                    vehicle.lastLatitude = parseFloat(locationData[0].lat);
-                                    vehicle.lastLongitude = parseFloat(locationData[0].lng);
-                                    vehicle.lastLocationUpdate = new Date();
-                                }
-                                if (obdData && Array.isArray(obdData) && obdData.length > 0) {
-                                    const data = obdData[0];
-                                    const rawDeviceMileage = data.odometerReading != null
-                                        ? parseFloat(data.odometerReading)
-                                        : parseFloat(data.totalMileage) / 1000;
-
-                                    if (vehicle.initialDeviceMileage === null || vehicle.initialDeviceMileage === undefined) {
-                                        vehicle.initialDeviceMileage = rawDeviceMileage;
+                                    if (locationData && Array.isArray(locationData) && locationData.length > 0) {
+                                        vehicle.lastLatitude = parseFloat(locationData[0].lat);
+                                        vehicle.lastLongitude = parseFloat(locationData[0].lng);
+                                        vehicle.lastLocationUpdate = new Date();
                                     }
-                                    const mileageOffset = rawDeviceMileage - (vehicle.initialDeviceMileage || 0);
-                                    vehicle.currentMileage = (vehicle.baseOdometer || 0) + mileageOffset;
+                                    if (obdData.length > 0) {
+                                        const data = obdData[0];
+                                        const rawDeviceMileage = data.odometerReading != null
+                                            ? parseFloat(data.odometerReading)
+                                            : (data.totalMileage != null ? parseFloat(data.totalMileage) / 1000 : null);
 
-                                    if (data.fuelPercent !== undefined) vehicle.fuelLevel = parseFloat(data.fuelPercent);
-                                    if (data.batteryVoltage !== undefined) vehicle.batteryVoltage = parseFloat(data.batteryVoltage);
+                                        if (rawDeviceMileage != null && !isNaN(rawDeviceMileage)) {
+                                            if (vehicle.initialDeviceMileage === null || vehicle.initialDeviceMileage === undefined) {
+                                                vehicle.initialDeviceMileage = rawDeviceMileage;
+                                            }
+                                            const mileageOffset = rawDeviceMileage - (vehicle.initialDeviceMileage || 0);
+                                            vehicle.currentMileage = (vehicle.baseOdometer || 0) + mileageOffset;
+                                        }
+                                        if (data.batteryVoltage !== undefined) vehicle.batteryVoltage = parseFloat(data.batteryVoltage);
+                                    }
                                 }
+
+                                await this.onafriqService.applyFuelUpdateOnSpend(
+                                    vehicle,
+                                    obdData[0],
+                                    Math.abs(Number(activity.baseAmount || activity.totalAmount || 0)),
+                                    !existingTx,
+                                    'Card Sync Top-Up',
+                                );
+
                                 await this.vehicleRepository.save(vehicle);
+                                if (vehicle.companyId && this.cacheManager) {
+                                    await this.cacheManager.del(`fleet_summary_${vehicle.companyId}`).catch(() => {});
+                                }
 
                                 // Perform Fraud Verification
                                 verificationResult = await this.fuelFraudService.verifyTransaction(transactionEntity, vehicle);

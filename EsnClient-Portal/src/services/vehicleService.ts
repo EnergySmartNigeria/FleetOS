@@ -54,6 +54,9 @@ export interface FleetVehicle {
     usedToday?: number;
     metadata?: Record<string, any>;
     useVirtualFuelTracking?: boolean;
+    isVirtualFuelTracking?: boolean;
+    baseFuelLevel?: number;
+    tankCapacity?: number;
     isImmobilized?: boolean;
     immobilizationMode?: EngineControlMode | null;
     relaySupported?: boolean;
@@ -115,6 +118,7 @@ export interface CreateVehicleRequest {
     assignedDriver?: string;
     tankCapacity?: number;
     baseOdometer?: number;
+    baseFuelLevel?: number;
 }
 
 /**
@@ -166,6 +170,7 @@ export interface AdminCreateVehicleRequest {
     assignedDriver?: string;
     tankCapacity?: number;
     baseOdometer?: number;
+    baseFuelLevel?: number;
 }
 
 export interface AdminVehicleUser {
@@ -443,6 +448,8 @@ export interface VehicleDashboardVehicle {
     isOnline: boolean;
     lastHeartbeat: string;
     useVirtualFuelTracking?: boolean;
+    isVirtualFuelTracking?: boolean;
+    baseFuelLevel?: number;
     isImmobilized?: boolean;
     immobilizationMode?: EngineControlMode | null;
     relaySupported?: boolean;

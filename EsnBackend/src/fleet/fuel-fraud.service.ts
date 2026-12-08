@@ -6,6 +6,7 @@ import {
     BadRequestException,
     Inject,
     forwardRef,
+    Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
@@ -29,6 +30,7 @@ import { OnafriqCard } from '../onafriq/entities/onafriq-card.entity';
 import { WorkOrder, WorkOrderStatus } from './entities/work-order.entity';
 import { Company } from '../users/entities/company.entity';
 import { parseWatTimestamp } from '../common/utils/onafriq-time.util';
+import { AiAgentsService } from '../ai-agents/ai-agents.service';
 import { OdometerReading } from '../trips/entities/odometer-reading.entity';
 import {
     FraudAlert,
@@ -120,6 +122,8 @@ export class FuelFraudService implements OnModuleInit {
         private readonly alertNotificationService: AlertNotificationService,
         @Inject(forwardRef(() => SecurityService))
         private readonly securityService: SecurityService,
+        @Optional()
+        private readonly aiAgentsService?: AiAgentsService,
     ) { }
 
     async onModuleInit() {
@@ -1507,6 +1511,19 @@ export class FuelFraudService implements OnModuleInit {
                 mileageAtTransaction: vehicle.currentMileage,
             }, ['onafriqTransactionId']).catch(err => {
                 this.logger.warn(`Could not update fuel_transaction audit for ${txId}: ${err.message}`);
+            });
+        }
+
+        if (this.aiAgentsService && vehicle.companyId) {
+            this.aiAgentsService.generateFuelMonitorExplanation({
+                companyId: vehicle.companyId,
+                plateNumber: vehicle.plateNumber,
+                amountNgn: Number(transaction.amount || 0),
+                reason: description,
+                vehicleId: vehicle.id,
+                cardId: transaction.metadata?.cardId || vehicle.cards?.[0]?.id,
+            }).catch(err => {
+                this.logger.warn(`Fuel Monitor AI hook failed for ${vehicle.plateNumber}: ${err?.message}`);
             });
         }
 
