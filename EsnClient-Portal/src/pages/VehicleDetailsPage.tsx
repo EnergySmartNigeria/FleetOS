@@ -161,22 +161,28 @@ const VehicleDetailsPage: React.FC = () => {
   };
 
   const hasTracker = Boolean(data?.vehicle?.imei && String(data.vehicle.imei).trim() !== '');
+  const hasFuelTelemetry = hasTracker || Boolean(
+    (data?.vehicle as any)?.isVirtualFuelTracking ||
+    (data?.vehicle as any)?.useVirtualFuelTracking ||
+    data?.vehicle?.fuelLevel != null ||
+    data?.vehicle?.remainingFuel != null
+  );
   const tankCapacity = data?.vehicle?.tankCapacity || 70;
-  const rawFuelPct = hasTracker ? (data?.vehicle?.fuelLevel ?? data?.vehicle?.remainingFuelPercentage ?? 0) : 0;
-  const rawRemainingLitres = hasTracker && data?.vehicle?.remainingFuel != null && data.vehicle.remainingFuel >= 0
+  const rawFuelPct = hasFuelTelemetry ? (data?.vehicle?.fuelLevel ?? data?.vehicle?.remainingFuelPercentage ?? 0) : 0;
+  const rawRemainingLitres = hasFuelTelemetry && data?.vehicle?.remainingFuel != null && data.vehicle.remainingFuel >= 0
     ? data.vehicle.remainingFuel
     : null;
-  const remainingLitres = !hasTracker
+  const remainingLitres = !hasFuelTelemetry
     ? 0
     : (rawRemainingLitres != null
       ? rawRemainingLitres
       : (rawFuelPct / 100) * tankCapacity);
-  const fuelPct = !hasTracker
+  const fuelPct = !hasFuelTelemetry
     ? 0
     : (rawFuelPct > 0
       ? rawFuelPct
       : Math.round(((remainingLitres / tankCapacity) * 100) * 10) / 10);
-  const isVirtual = hasTracker && Boolean(
+  const isVirtual = hasFuelTelemetry && Boolean(
     (data?.vehicle as any)?.isVirtualFuelTracking ||
     (data?.vehicle as any)?.useVirtualFuelTracking
   );

@@ -258,6 +258,69 @@ export class FleetService implements OnModuleInit {
     }
 
     /**
+     * Derives consistent fuel level (%), remaining volume (L), and virtual tracking status
+     * for both tracked vehicles and calibrated/card-fueled virtual vehicles.
+     */
+    private resolveDerivedFuel(
+        vehicle: Vehicle,
+        totalFuelUsed = 0,
+    ): {
+        fuelLevel: number | null;
+        remainingFuel: number | null;
+        remainingFuelPercentage: number | null;
+        isVirtualFuelTracking: boolean;
+    } {
+        const hasTracker = Boolean(vehicle.imei && vehicle.imei.trim() !== '');
+        const hasStoredFuel = Boolean(
+            vehicle.useVirtualFuelTracking &&
+            (vehicle.fuelLevel != null || vehicle.remainingFuel != null || vehicle.remainingFuelPercentage != null),
+        );
+        if (!hasTracker && !hasStoredFuel) {
+            return {
+                fuelLevel: null,
+                remainingFuel: null,
+                remainingFuelPercentage: null,
+                isVirtualFuelTracking: false,
+            };
+        }
+
+        const capacity = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
+        let remainingFuel =
+            vehicle.remainingFuel != null && Number(vehicle.remainingFuel) >= 0
+                ? Number(vehicle.remainingFuel)
+                : null;
+        let fuelLevel =
+            vehicle.fuelLevel != null && Number(vehicle.fuelLevel) >= 0
+                ? Number(vehicle.fuelLevel)
+                : vehicle.remainingFuelPercentage != null && Number(vehicle.remainingFuelPercentage) >= 0
+                  ? Number(vehicle.remainingFuelPercentage)
+                  : null;
+        let isVirtualTracking = Boolean(vehicle.useVirtualFuelTracking);
+
+        if (fuelLevel == null && remainingFuel == null) {
+            isVirtualTracking = true;
+            const fallbackUsed = totalFuelUsed > 0
+                ? (totalFuelUsed % capacity)
+                : vehicle.trackerOil != null && Number(vehicle.trackerOil) > 0
+                  ? (Number(vehicle.trackerOil) % capacity)
+                  : 0;
+            remainingFuel = Math.max(5, Math.round((capacity - fallbackUsed) * 10) / 10);
+            fuelLevel = Math.round(((remainingFuel / capacity) * 100) * 10) / 10;
+        } else if (remainingFuel != null && fuelLevel == null) {
+            fuelLevel = Math.round(((remainingFuel / capacity) * 100) * 10) / 10;
+        } else if (fuelLevel != null && remainingFuel == null) {
+            remainingFuel = Math.round(((fuelLevel / 100) * capacity) * 10) / 10;
+        }
+
+        return {
+            fuelLevel,
+            remainingFuel,
+            remainingFuelPercentage: fuelLevel,
+            isVirtualFuelTracking: isVirtualTracking || fuelLevel == null || Number(fuelLevel) === 0,
+        };
+    }
+
+    /**
      * Converts a dashboard fuel percentage (0-100) into initial tank fields.
      * Returns an empty object when no baseFuelLevel is provided.
      */
@@ -699,30 +762,11 @@ export class FleetService implements OnModuleInit {
                 fuelType: 'PMS' as const,
             }));
 
-        const hasTracker = Boolean(vehicle.imei && vehicle.imei.trim() !== '');
-        const capacity = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
-        let derivedRemainingFuel: number | null = null;
-        let derivedFuelLevel: number | null = null;
-        let isVirtualTracking = false;
-
-        if (hasTracker) {
-            derivedRemainingFuel = vehicle.remainingFuel != null && Number(vehicle.remainingFuel) >= 0 ? Number(vehicle.remainingFuel) : null;
-            derivedFuelLevel = vehicle.fuelLevel != null && Number(vehicle.fuelLevel) >= 0
-                ? Number(vehicle.fuelLevel)
-                : (vehicle.remainingFuelPercentage != null && Number(vehicle.remainingFuelPercentage) >= 0 ? Number(vehicle.remainingFuelPercentage) : null);
-            isVirtualTracking = Boolean(vehicle.useVirtualFuelTracking);
-
-            if (derivedFuelLevel == null && derivedRemainingFuel == null) {
-                isVirtualTracking = true;
-                const used = totalFuelUsed > 0 ? (totalFuelUsed % capacity) : 0;
-                derivedRemainingFuel = Math.max(5, Math.round((capacity - used) * 10) / 10);
-                derivedFuelLevel = Math.round(((derivedRemainingFuel / capacity) * 100) * 10) / 10;
-            } else if (derivedRemainingFuel != null && derivedFuelLevel == null) {
-                derivedFuelLevel = Math.round(((derivedRemainingFuel / capacity) * 100) * 10) / 10;
-            } else if (derivedFuelLevel != null && derivedRemainingFuel == null) {
-                derivedRemainingFuel = Math.round(((derivedFuelLevel / 100) * capacity) * 10) / 10;
-            }
-        }
+        const {
+            fuelLevel: derivedFuelLevel,
+            remainingFuel: derivedRemainingFuel,
+            isVirtualFuelTracking: isVirtualTracking,
+        } = this.resolveDerivedFuel(vehicle, totalFuelUsed);
 
         return {
             vehicle: {
@@ -1315,36 +1359,7 @@ export class FleetService implements OnModuleInit {
                 currentRPM: vehicle.currentRPM,
                 coolantTemp: vehicle.coolantTemp,
                 batteryVoltage: vehicle.batteryVoltage,
-                remainingFuel: !hasIot ? null : (() => {
-                    const cap = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
-                    if (vehicle.remainingFuel != null && Number(vehicle.remainingFuel) >= 0) return Number(vehicle.remainingFuel);
-                    const pct = vehicle.fuelLevel ?? vehicle.remainingFuelPercentage;
-                    if (pct != null && Number(pct) >= 0) return Math.round(((Number(pct) / 100) * cap) * 10) / 10;
-                    const used = vehicle.trackerOil != null && Number(vehicle.trackerOil) > 0 ? (Number(vehicle.trackerOil) % cap) : 0;
-                    return Math.max(5, Math.round((cap - used) * 10) / 10);
-                })(),
-                fuelLevel: !hasIot ? null : (() => {
-                    const cap = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
-                    const pct = vehicle.fuelLevel ?? vehicle.remainingFuelPercentage;
-                    if (pct != null && Number(pct) >= 0) return Number(pct);
-                    const rem = vehicle.remainingFuel != null && Number(vehicle.remainingFuel) >= 0
-                        ? Number(vehicle.remainingFuel)
-                        : Math.max(5, Math.round((cap - ((vehicle.trackerOil || 0) % cap)) * 10) / 10);
-                    return Math.round(((rem / cap) * 100) * 10) / 10;
-                })(),
-                remainingFuelPercentage: !hasIot ? null : (() => {
-                    const cap = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
-                    const pct = vehicle.fuelLevel ?? vehicle.remainingFuelPercentage;
-                    if (pct != null && Number(pct) >= 0) return Number(pct);
-                    const rem = vehicle.remainingFuel != null && Number(vehicle.remainingFuel) >= 0
-                        ? Number(vehicle.remainingFuel)
-                        : Math.max(5, Math.round((cap - ((vehicle.trackerOil || 0) % cap)) * 10) / 10);
-                    return Math.round(((rem / cap) * 100) * 10) / 10;
-                })(),
-                isVirtualFuelTracking: hasIot && Boolean(
-                    vehicle.useVirtualFuelTracking ||
-                    vehicle.fuelLevel == null || Number(vehicle.fuelLevel) === 0
-                ),
+                ...this.resolveDerivedFuel(vehicle),
                 trackerOil: vehicle.trackerOil,
                 timeSinceEngineStart: vehicle.timeSinceEngineStart,
                 airFlow: vehicle.airFlow,
@@ -1891,8 +1906,8 @@ export class FleetService implements OnModuleInit {
 
             const lat = Number(log.latitude);
             const lng = Number(log.longitude);
-            const isManualCalibration = log.consumptionMethod === 'Manual Calibration';
-            if ((!isNaN(lat) && !isNaN(lng) && (lat !== 0 || lng !== 0)) || isManualCalibration) {
+            const isFuelEventPoint = log.consumptionMethod === 'Manual Calibration' || log.isRefuelEvent === true;
+            if ((!isNaN(lat) && !isNaN(lng) && (lat !== 0 || lng !== 0)) || isFuelEventPoint) {
                 localPoints.push({
                     lat: !isNaN(lat) ? lat : 0,
                     lng: !isNaN(lng) ? lng : 0,

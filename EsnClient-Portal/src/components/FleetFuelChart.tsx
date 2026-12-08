@@ -163,7 +163,12 @@ const FleetFuelChart: React.FC<FleetFuelChartProps> = ({
     data.forEach((point, index) => {
       let fuelIncrease = 0;
       let fuelDecrease = 0;
-      const fuel = point.fuelLevel ?? point.remainingFuel ?? (currentFuelLevel || 0);
+      const fuel =
+        point.fuelLevel != null
+          ? Number(point.fuelLevel)
+          : point.remainingFuel != null
+            ? (Number(point.remainingFuel) / capacity) * 100
+            : (currentFuelLevel || 0);
       const litres = (fuel / 100) * capacity;
 
       if (index > 0) {

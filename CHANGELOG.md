@@ -4,6 +4,17 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.2] — 2026-12-08 *(Production & Staging)*
+### Fuel Card Top-Up Sync, Timestamp, Pricing & Chart Fixes
+- **Card Transaction Sync Speed & Ordering (`OnafriqSyncService`):**
+  - Sorted `syncAllCards()` to prioritize vehicle-linked cards with the oldest `lastSyncAt` first (`vehicleId IS NOT NULL` + `lastSyncAt ASC NULLS FIRST`) and reduced inter-card spacing to `10.5s` so restarts no longer reset to card #1 and active cards aren't starved for hours.
+  - Skipped redundant Jimi GPS/OBD API lookups, vehicle saves, and fraud verification for already-synced `CARD_SPEND` transactions (`if (!existingTx)`), dramatically speeding up full-fleet syncs.
+- **Card Top-Up Telemetry Timestamp & Regional Fuel Price (`OnafriqService`):**
+  - Fixed `applyFuelUpdateOnSpend()` omitting `timestamp` on `TelemetryLog` creation (`timestamp: new Date()`), ensuring `Card Sync Top-Up` and `Card Webhook Top-Up` events appear immediately in `getPlaybackData` and `FleetFuelChart`.
+  - Replaced hardcoded `1350` NGN/L with `resolveFuelUnitPrice(vehicle.region)` querying `regional_fuel_prices` (`PMS`, 5-minute cache, fallback `1350`).
+- **Fuel Level Playback & UI Consistency (`FleetService`, `FleetFuelChart`, `VehicleDetailsPage`):**
+  - Unified fuel derivation via `resolveDerivedFuel()`, included `isRefuelEvent` logs in `getPlaybackData` even when coordinates are missing, displayed virtual-tracked/card-fueled vehicles on `VehicleDetailsPage`, and fixed `FleetFuelChart` converting `remainingFuel` (L) to `%` when `fuelLevel` is null.
+
 ## [v1.21.1] — 2026-12-08 *(Production & Staging)*
 ### Production Client API Base URL & Dashboard Filter Safety Fix
 - **Infrastructure (`/opt/apps/docker-compose.yml`):** Added `build.args.VITE_API_BASE_URL=https://api.energysmartng.com/api/v1` to the Production `client` service so Docker builds inject the production API URL into Vite instead of leaving `import.meta.env.VITE_API_BASE_URL` undefined (`.env` is excluded by `.dockerignore`).

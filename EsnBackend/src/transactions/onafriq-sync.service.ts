@@ -82,9 +82,12 @@ export class OnafriqSyncService {
      * Syncs transactions for all cards sequentially with a delay to respect rate limits (6 req/min).
      */
     async syncAllCards() {
-        const allCards = await this.cardRepository.find({
-            where: { onafriqAccountId: Not(IsNull()) },
-        });
+        const allCards = await this.cardRepository
+            .createQueryBuilder('card')
+            .where('card.onafriqAccountId IS NOT NULL')
+            .orderBy('CASE WHEN card.vehicleId IS NOT NULL THEN 0 ELSE 1 END', 'ASC')
+            .addOrderBy('card.lastSyncAt', 'ASC', 'NULLS FIRST')
+            .getMany();
 
         if (!allCards || allCards.length === 0) {
             this.logger.log('No cards found for synchronization.');
@@ -121,15 +124,15 @@ export class OnafriqSyncService {
             return;
         }
 
-        this.logger.log(`Found ${cards.length} valid cards to sync. Processing sequentially with delays...`);
+        this.logger.log(`Found ${cards.length} valid cards to sync (stalest vehicle-linked cards first). Processing sequentially...`);
 
         for (let i = 0; i < cards.length; i++) {
             const card = cards[i];
             
-            // Wait 15 seconds between requests to stay safely under 6 requests/minute (15s * 4 = 60s)
+            // Wait 10.5 seconds between requests to stay safely under 6 requests/minute
             if (i > 0) {
-                this.logger.debug(`Waiting 15s before next card sync (respecting strict 6 req/m limits)...`);
-                await new Promise(resolve => setTimeout(resolve, 15000));
+                this.logger.debug(`Waiting 10.5s before next card sync (respecting strict 6 req/m limits)...`);
+                await new Promise(resolve => setTimeout(resolve, 10500));
             }
 
             await this.syncCardTransactions(card);
@@ -246,63 +249,65 @@ export class OnafriqSyncService {
                                 where: { onafriqTransactionId: onafriqTxId },
                                 select: ['id'],
                             });
-                            const vehicle = await this.vehicleRepository.findOne({ where: { id: card.vehicleId } });
-                            if (vehicle) {
-                                let obdData: any[] = [];
-                                if (vehicle.imei) {
-                                    const [locationData, obdRes] = await Promise.all([
-                                        this.jimiClient.getLocation(vehicle.imei).catch(() => []),
-                                        this.jimiClient.getObdData(vehicle.imei).catch(() => []),
-                                    ]);
-                                    obdData = Array.isArray(obdRes) ? obdRes : [];
+                            if (!existingTx) {
+                                const vehicle = await this.vehicleRepository.findOne({ where: { id: card.vehicleId } });
+                                if (vehicle) {
+                                    let obdData: any[] = [];
+                                    if (vehicle.imei) {
+                                        const [locationData, obdRes] = await Promise.all([
+                                            this.jimiClient.getLocation(vehicle.imei).catch(() => []),
+                                            this.jimiClient.getObdData(vehicle.imei).catch(() => []),
+                                        ]);
+                                        obdData = Array.isArray(obdRes) ? obdRes : [];
 
-                                    if (locationData && Array.isArray(locationData) && locationData.length > 0) {
-                                        vehicle.lastLatitude = parseFloat(locationData[0].lat);
-                                        vehicle.lastLongitude = parseFloat(locationData[0].lng);
-                                        vehicle.lastLocationUpdate = new Date();
-                                    }
-                                    if (obdData.length > 0) {
-                                        const data = obdData[0];
-                                        const rawDeviceMileage = data.odometerReading != null
-                                            ? parseFloat(data.odometerReading)
-                                            : (data.totalMileage != null ? parseFloat(data.totalMileage) / 1000 : null);
-
-                                        if (rawDeviceMileage != null && !isNaN(rawDeviceMileage)) {
-                                            if (vehicle.initialDeviceMileage === null || vehicle.initialDeviceMileage === undefined) {
-                                                vehicle.initialDeviceMileage = rawDeviceMileage;
-                                            }
-                                            const mileageOffset = rawDeviceMileage - (vehicle.initialDeviceMileage || 0);
-                                            vehicle.currentMileage = (vehicle.baseOdometer || 0) + mileageOffset;
+                                        if (locationData && Array.isArray(locationData) && locationData.length > 0) {
+                                            vehicle.lastLatitude = parseFloat(locationData[0].lat);
+                                            vehicle.lastLongitude = parseFloat(locationData[0].lng);
+                                            vehicle.lastLocationUpdate = new Date();
                                         }
-                                        if (data.batteryVoltage !== undefined) vehicle.batteryVoltage = parseFloat(data.batteryVoltage);
+                                        if (obdData.length > 0) {
+                                            const data = obdData[0];
+                                            const rawDeviceMileage = data.odometerReading != null
+                                                ? parseFloat(data.odometerReading)
+                                                : (data.totalMileage != null ? parseFloat(data.totalMileage) / 1000 : null);
+
+                                            if (rawDeviceMileage != null && !isNaN(rawDeviceMileage)) {
+                                                if (vehicle.initialDeviceMileage === null || vehicle.initialDeviceMileage === undefined) {
+                                                    vehicle.initialDeviceMileage = rawDeviceMileage;
+                                                }
+                                                const mileageOffset = rawDeviceMileage - (vehicle.initialDeviceMileage || 0);
+                                                vehicle.currentMileage = (vehicle.baseOdometer || 0) + mileageOffset;
+                                            }
+                                            if (data.batteryVoltage !== undefined) vehicle.batteryVoltage = parseFloat(data.batteryVoltage);
+                                        }
                                     }
+
+                                    await this.onafriqService.applyFuelUpdateOnSpend(
+                                        vehicle,
+                                        obdData[0],
+                                        Math.abs(Number(activity.baseAmount || activity.totalAmount || 0)),
+                                        true,
+                                        'Card Sync Top-Up',
+                                    );
+
+                                    await this.vehicleRepository.save(vehicle);
+                                    if (vehicle.companyId && this.cacheManager) {
+                                        await this.cacheManager.del(`fleet_summary_${vehicle.companyId}`).catch(() => {});
+                                    }
+
+                                    // Perform Fraud Verification
+                                    verificationResult = await this.fuelFraudService.verifyTransaction(transactionEntity, vehicle);
+
+                                    await this.fuelTransactionRepository.upsert({
+                                        onafriqTransactionId: onafriqTxId,
+                                        vehicleId: card.vehicleId,
+                                        mileageAtTransaction: vehicle.currentMileage,
+                                        latitudeAtTransaction: vehicle.lastLatitude,
+                                        longitudeAtTransaction: vehicle.lastLongitude,
+                                        isLegitimate: verificationResult.isLegitimate,
+                                        verificationNotes: verificationResult.reason
+                                    }, ['onafriqTransactionId']);
                                 }
-
-                                await this.onafriqService.applyFuelUpdateOnSpend(
-                                    vehicle,
-                                    obdData[0],
-                                    Math.abs(Number(activity.baseAmount || activity.totalAmount || 0)),
-                                    !existingTx,
-                                    'Card Sync Top-Up',
-                                );
-
-                                await this.vehicleRepository.save(vehicle);
-                                if (vehicle.companyId && this.cacheManager) {
-                                    await this.cacheManager.del(`fleet_summary_${vehicle.companyId}`).catch(() => {});
-                                }
-
-                                // Perform Fraud Verification
-                                verificationResult = await this.fuelFraudService.verifyTransaction(transactionEntity, vehicle);
-
-                                await this.fuelTransactionRepository.upsert({
-                                    onafriqTransactionId: onafriqTxId,
-                                    vehicleId: card.vehicleId,
-                                    mileageAtTransaction: vehicle.currentMileage,
-                                    latitudeAtTransaction: vehicle.lastLatitude,
-                                    longitudeAtTransaction: vehicle.lastLongitude,
-                                    isLegitimate: verificationResult.isLegitimate,
-                                    verificationNotes: verificationResult.reason
-                                }, ['onafriqTransactionId']);
                             }
                         } catch (err) {
                             this.logger.error(`❌ Failed to process fraud detection during sync: ${err.message}`);

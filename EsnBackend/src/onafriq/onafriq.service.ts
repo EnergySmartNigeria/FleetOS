@@ -2347,6 +2347,49 @@ export class OnafriqService implements OnModuleInit {
     }
   }
 
+  private fuelPriceCache = new Map<string, { price: number; loadedAt: number }>();
+
+  /**
+   * Resolves regional PMS fuel price (NGN/L) from regional_fuel_prices with a 5-min cache,
+   * falling back to National Default or 1350 when unavailable.
+   */
+  private async resolveFuelUnitPrice(region?: string | null): Promise<number> {
+    const key = (region || 'DEFAULT').trim().toUpperCase();
+    const cached = this.fuelPriceCache.get(key);
+    if (cached && Date.now() - cached.loadedAt < 5 * 60 * 1000) {
+      return cached.price;
+    }
+
+    let resolved = 1350;
+    try {
+      const normalized = (region || '').split('/')[0].trim();
+      const rows: Array<{ pricePerLitre: string | number }> = normalized
+        ? await this.vehicleRepository.manager.query(
+            `SELECT "pricePerLitre" FROM regional_fuel_prices
+             WHERE "fuelType" = 'PMS' AND (state ILIKE $1 OR city ILIKE $1 OR state ILIKE 'National%')
+             ORDER BY CASE WHEN state ILIKE $1 OR city ILIKE $1 THEN 0 ELSE 1 END, "updatedAt" DESC
+             LIMIT 1`,
+            [`%${normalized}%`],
+          )
+        : await this.vehicleRepository.manager.query(
+            `SELECT "pricePerLitre" FROM regional_fuel_prices
+             WHERE "fuelType" = 'PMS' AND (state ILIKE 'National%' OR state ILIKE 'Lagos%')
+             ORDER BY CASE WHEN state ILIKE 'National%' THEN 0 ELSE 1 END, "updatedAt" DESC
+             LIMIT 1`,
+          );
+
+      const candidate = Number(rows?.[0]?.pricePerLitre);
+      if (!Number.isNaN(candidate) && candidate > 200) {
+        resolved = candidate;
+      }
+    } catch (err: any) {
+      this.logger.debug(`Regional price lookup fallback to 1350: ${err?.message}`);
+    }
+
+    this.fuelPriceCache.set(key, { price: resolved, loadedAt: Date.now() });
+    return resolved;
+  }
+
   /**
    * Shared fuel level updater on card spend: applies OBD fuel sensor reading if
    * vehicle uses hardware tracking, otherwise credits virtual tank top-up once per tx.
@@ -2378,7 +2421,7 @@ export class OnafriqService implements OnModuleInit {
     if (!isNewTx) return;
 
     const capacity = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
-    const unitPrice = 1350;
+    const unitPrice = await this.resolveFuelUnitPrice(vehicle.region);
     const litresPurchased = Math.round((Math.abs(spendAmountNgn) / unitPrice) * 1000) / 1000;
     if (litresPurchased <= 0) return;
 
@@ -2387,12 +2430,13 @@ export class OnafriqService implements OnModuleInit {
     vehicle.fuelLevel = Math.round(((vehicle.remainingFuel / capacity) * 100) * 10) / 10;
     vehicle.remainingFuelPercentage = vehicle.fuelLevel;
     vehicle.useVirtualFuelTracking = true;
-    this.logger.log(`⛽ ${sourceLabel}: Credited ${litresPurchased}L to virtual tank for ${vehicle.plateNumber}. New Level: ${vehicle.fuelLevel}% (${vehicle.remainingFuel}L)`);
+    this.logger.log(`⛽ ${sourceLabel}: Credited ${litresPurchased}L (@ ₦${unitPrice}/L) to virtual tank for ${vehicle.plateNumber}. New Level: ${vehicle.fuelLevel}% (${vehicle.remainingFuel}L)`);
 
     await this.telemetryRepository.save(
       this.telemetryRepository.create({
         imei: vehicle.imei || '',
         vehicleId: vehicle.id,
+        timestamp: new Date(),
         latitude: vehicle.lastLatitude ?? null,
         longitude: vehicle.lastLongitude ?? null,
         speed: 0,
