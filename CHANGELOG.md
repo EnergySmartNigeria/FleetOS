@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.4] — 2026-12-08 *(Production & Staging)*
+### Restore Original Purple/Blue Fuel Monitoring Chart Design & Top-Up Distance/Odometer Tracking
+- **Backend (`vehicle-playback-response.dto.ts`, `fleet.service.ts`):** Added `mileage` (`km`) onto each `getPlaybackData` point from `telemetry_logs`.
+- **Client Portal (`FleetFuelChart.tsx`, `VehicleDetailsPage.tsx`, `vehicleService.ts`):**
+  - Restored the original `ComposedChart` fuel monitoring design (blue `#3B82F6` fuel line, light-green `#D1FAE5` moving bands, light-gray `#F3F4F6` stationary bands, purple `#A855F7` refuel/top-up markers, red `#EF4444` suspected-theft diamonds) alongside `fuelOnly=true` accuracy, WAT timestamps, `Fuel (%)` / `Volume (L)` toggle, and `Virtual Tracking` badge.
+  - Added odometer readings and distance covered between fuel top-ups (`Range Odometer`, `Since Last Top-Up`, `Top-Up #k -> #k+1: distance km (odoStart -> odoEnd)` summary chips + hover tooltip readouts).
+
 ## [v1.21.3] — 2026-12-08 *(Production & Staging)*
 ### Fuel Monitoring Graph Accuracy (`fuelOnly` Telemetry Series)
 - **Backend (`FleetController`, `FleetService`):** Added `fuelOnly=true` query support on `GET /client/vehicles/:id/playback`, returning only `telemetry_logs` points that carry actual `fuelLevel`/`remainingFuel` readings with exact UTC `'Z'` ISO timestamps while skipping raw `jimiPoints` (`getTrackList`) and fuel-less `rawPayload.trackPoints`.

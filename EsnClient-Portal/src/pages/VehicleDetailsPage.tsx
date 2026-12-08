@@ -786,7 +786,7 @@ const VehicleDetailsPage: React.FC = () => {
           ) : null}
 
           {/* Fleet Fuel Visualization Chart */}
-          {data && hasTracker && (
+          {data && hasFuelTelemetry && (
             <FleetFuelChart
               vehicleId={data.vehicle.id}
               vehicleName={data.vehicle.plateNumber}

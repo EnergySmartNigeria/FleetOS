@@ -1926,6 +1926,7 @@ export class FleetService implements OnModuleInit {
                     remainingFuel: log.remainingFuel ? Number(log.remainingFuel) : null,
                     fuelLevel: log.fuelLevel != null ? Number(log.fuelLevel) : (log.remainingFuelPercentage != null ? Number(log.remainingFuelPercentage) : null),
                     fuelConsumption: log.fuelConsumption ? Number(log.fuelConsumption) : null,
+                    mileage: log.mileage != null && !isNaN(Number(log.mileage)) ? Number(log.mileage) : null,
                     consumptionMethod: log.consumptionMethod || null,
                     isRefuelEvent: log.isRefuelEvent || false,
                     isAnomaly: log.isAnomaly || false,

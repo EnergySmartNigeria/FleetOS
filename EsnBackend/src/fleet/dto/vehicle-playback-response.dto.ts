@@ -27,6 +27,9 @@ export class TrackPointDto {
 
     @ApiProperty({ example: 0, description: 'GPS Mode' })
     gpsMode?: number;
+
+    @ApiProperty({ example: 127779.87, description: 'Odometer reading in KM at this telemetry point', required: false })
+    mileage?: number | null;
 }
 
 export class VehiclePlaybackResponseDto {

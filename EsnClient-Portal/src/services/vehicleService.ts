@@ -600,6 +600,7 @@ export interface TrackPoint {
     remainingFuel?: number | null;
     fuelLevel?: number | null;
     fuelConsumption?: number | null;
+    mileage?: number | null;
     consumptionMethod?: string | null;
     isRefuelEvent?: boolean;
     isAnomaly?: boolean;
