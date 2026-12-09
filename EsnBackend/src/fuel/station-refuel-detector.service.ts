@@ -479,6 +479,7 @@ export class StationRefuelDetectorService implements OnModuleInit {
                 .createQueryBuilder('v')
                 .select(['v.id'])
                 .where(`v.imei IS NOT NULL AND TRIM(v.imei) != ''`)
+                .andWhere(`(v."useVirtualFuelTracking" = true OR v."fuelLevel" IS NOT NULL OR v."remainingFuel" IS NOT NULL)`)
                 .getMany();
             const trackedIds = trackedVehicles.map((v) => v.id);
             if (trackedIds.length === 0) return { queued, checked };
@@ -499,7 +500,14 @@ export class StationRefuelDetectorService implements OnModuleInit {
                 if (!vehicleId || paid < 3000) continue;
 
                 const vehicle = await this.vehicleRepo.findOne({ where: { id: vehicleId } });
-                if (!vehicle || !vehicle.imei || vehicle.imei.trim() === '') continue;
+                const isCalibratedOrHardware =
+                    vehicle &&
+                    vehicle.imei &&
+                    vehicle.imei.trim() !== '' &&
+                    (Boolean(vehicle.useVirtualFuelTracking) ||
+                        vehicle.fuelLevel != null ||
+                        vehicle.remainingFuel != null);
+                if (!isCalibratedOrHardware) continue;
 
                 checked++;
                 const txTime = this.resolveTransactionUtcDate(tx);
@@ -559,6 +567,13 @@ export class StationRefuelDetectorService implements OnModuleInit {
                         txTime,
                     );
                     queued++;
+                    continue;
+                }
+
+                // For hardware-float vehicles (!useVirtualFuelTracking), only queue Price Verification when
+                // the tank sensor actually measured a physical refuel jump (hwDeltaL >= MIN_REFUEL_DELTA_L).
+                // For calibrated virtual vehicles (useVirtualFuelTracking === true), queue every qualifying card spend using Jimi GPS.
+                if (!vehicle.useVirtualFuelTracking && hwDeltaL < this.MIN_REFUEL_DELTA_L) {
                     continue;
                 }
 

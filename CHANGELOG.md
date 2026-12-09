@@ -4,6 +4,11 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.8] — 2026-12-09 *(Production & Staging)*
+### Restrict Price Verification to Fuel-Calibrated & Hardware-Sensed Devices
+- **Backend (`station-refuel-detector.service.ts`):**
+  - Updated `sweepRecentCardRefuels` so tracked devices enter **Admin Price Verification** on fuel card spend only after fuel calibration (`useVirtualFuelTracking = true`, i.e., base fuel level keyed — currently `FKJ 244 CC`) or when a hardware-float vehicle (`!useVirtualFuelTracking`) measures an actual tank increase (`>= 5 L`). Excluded all uncalibrated GPS-only devices.
+
 ## [v1.21.7] — 2026-12-09 *(Production & Staging)*
 ### Admin Price Verification Queue for Virtual & Delayed Card Refuels (`FKJ 244 CC`)
 - **Backend (`station-refuel-detector.service.ts`, `regional-fuel-price.controller.ts`):**
