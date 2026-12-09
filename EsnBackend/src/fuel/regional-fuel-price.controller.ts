@@ -31,10 +31,16 @@ export class AdminRegionalFuelPriceController {
     async approveObservation(
         @CurrentUser() user: any,
         @Param('id') id: string,
-        @Body() body?: { updateRegionalBenchmark?: boolean; notes?: string },
+        @Body() body?: { updateRegionalBenchmark?: boolean; notes?: string; pricePerLitre?: number },
     ) {
         const reviewer = user?.email || user?.firstName || 'Admin';
         return this.stationRefuelDetector.approveObservation(id, reviewer, body);
+    }
+
+    @Post('observations/sweep')
+    @ApiOperation({ summary: 'Scan recent tracked vehicle fuel card purchases into Price Verification queue' })
+    async sweepObservations(@Body() body?: { days?: number }) {
+        return this.stationRefuelDetector.sweepRecentCardRefuels(body?.days || 7);
     }
 
     @Post('observations/:id/reject')

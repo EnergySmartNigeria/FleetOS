@@ -18,6 +18,7 @@ const RegionalFuelPricesPage: React.FC = () => {
   const [obsFilter, setObsFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
   const [obsLoading, setObsLoading] = useState(false);
   const [obsActionId, setObsActionId] = useState<string | null>(null);
+  const [obsPriceOverrides, setObsPriceOverrides] = useState<Record<string, string>>({});
   const [prices, setPrices] = useState<RegionalFuelPriceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -108,15 +109,44 @@ const RegionalFuelPricesPage: React.FC = () => {
     }
   };
 
+  const handleSweepAndRefresh = async () => {
+    setObsLoading(true);
+    setBanner(null);
+    try {
+      const res = await apiService.sweepStationPriceObservations(7);
+      await loadObservations(obsFilter);
+      if (res?.queued > 0) {
+        setBanner({
+          type: 'success',
+          text: `Scanned recent card spends and queued ${res.queued} new station refuel${res.queued > 1 ? 's' : ''} for verification.`,
+        });
+      }
+    } catch {
+      await loadObservations(obsFilter);
+    } finally {
+      setObsLoading(false);
+    }
+  };
+
   const handleApproveObservation = async (obs: StationPriceObservationRecord, updateRegionalBenchmark = false) => {
     setObsActionId(obs.id);
     setBanner(null);
+    const rawOverride = obsPriceOverrides[obs.id];
+    const parsedOverride = rawOverride != null && rawOverride.trim() !== '' ? Number(rawOverride) : undefined;
+    const validOverride =
+      parsedOverride != null && Number.isFinite(parsedOverride) && parsedOverride >= 300 && parsedOverride <= 5000
+        ? parsedOverride
+        : undefined;
+    const verifiedPrice = validOverride ?? Math.round(Number(obs.calculatedPricePerLitre));
     try {
-      await apiService.approveStationPriceObservation(obs.id, { updateRegionalBenchmark });
+      await apiService.approveStationPriceObservation(obs.id, {
+        updateRegionalBenchmark,
+        ...(validOverride !== undefined ? { pricePerLitre: validOverride } : {}),
+      });
       await Promise.all([loadObservations(obsFilter), loadPrices()]);
       setBanner({
         type: 'success',
-        text: `Verified & published ₦${Math.round(Number(obs.calculatedPricePerLitre)).toLocaleString()}/L for ${obs.stationName}${updateRegionalBenchmark ? ` and updated ${obs.stationState} (${obs.fuelType}) benchmark` : ''}.`,
+        text: `Verified & published ₦${Math.round(verifiedPrice).toLocaleString()}/L for ${obs.stationName}${updateRegionalBenchmark ? ` and updated ${obs.stationState} (${obs.fuelType}) benchmark` : ''}.`,
       });
     } catch (err: any) {
       setBanner({ type: 'error', text: err?.message || 'Failed to approve price observation.' });
@@ -574,11 +604,11 @@ const RegionalFuelPricesPage: React.FC = () => {
             <button
               type="button"
               className="rfp-btn rfp-btn-secondary"
-              onClick={() => loadObservations(obsFilter)}
+              onClick={handleSweepAndRefresh}
               disabled={obsLoading}
             >
               <RefreshCw size={14} />
-              <span>{obsLoading ? 'Refreshing...' : 'Refresh Queue'}</span>
+              <span>{obsLoading ? 'Scanning...' : 'Scan & Refresh Queue'}</span>
             </button>
           </div>
 
@@ -611,8 +641,23 @@ const RegionalFuelPricesPage: React.FC = () => {
                   </tr>
                 ) : (
                   observations.map((obs) => {
-                    const calcPrice = Math.round(Number(obs.calculatedPricePerLitre));
-                    const variance = obs.variancePercent != null ? Number(obs.variancePercent) : null;
+                    const defaultPrice = Math.round(Number(obs.calculatedPricePerLitre));
+                    const rawInput = obsPriceOverrides[obs.id];
+                    const effectivePrice =
+                      obs.status === 'PENDING' && rawInput != null && rawInput.trim() !== '' && Number.isFinite(Number(rawInput))
+                        ? Number(rawInput)
+                        : Number(obs.calculatedPricePerLitre);
+                    const effectiveLitres =
+                      effectivePrice > 0 && Number(obs.amountPaid) > 0 && rawInput != null && rawInput.trim() !== ''
+                        ? Number(obs.amountPaid) / effectivePrice
+                        : Number(obs.litresAdded);
+                    const bm = obs.benchmarkPriceAtTime != null ? Number(obs.benchmarkPriceAtTime) : 0;
+                    const variance =
+                      bm > 0 && effectivePrice > 0
+                        ? ((effectivePrice - bm) / bm) * 100
+                        : obs.variancePercent != null
+                          ? Number(obs.variancePercent)
+                          : null;
                     const busy = obsActionId === obs.id;
                     return (
                       <tr key={obs.id}>
@@ -625,9 +670,35 @@ const RegionalFuelPricesPage: React.FC = () => {
                           <div style={{ fontSize: '11px', color: '#6b7280' }}>{obs.stationState} • {obs.fuelType}</div>
                         </td>
                         <td style={{ fontWeight: 600 }}>₦{Math.round(Number(obs.amountPaid)).toLocaleString()}</td>
-                        <td>{Number(obs.litresAdded).toFixed(1)} L</td>
+                        <td>{effectiveLitres.toFixed(1)} L</td>
                         <td>
-                          <div style={{ fontWeight: 700, color: '#ea580c' }}>₦{calcPrice.toLocaleString()}/L</div>
+                          {obs.status === 'PENDING' ? (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                              <span style={{ fontWeight: 700, color: '#ea580c' }}>₦</span>
+                              <input
+                                type="number"
+                                min={300}
+                                max={5000}
+                                value={rawInput ?? String(defaultPrice)}
+                                onChange={(e) =>
+                                  setObsPriceOverrides((prev) => ({ ...prev, [obs.id]: e.target.value }))
+                                }
+                                title="Adjust verified pump price (₦/L) if receipt differs"
+                                style={{
+                                  width: '74px',
+                                  padding: '3px 6px',
+                                  border: '1px solid #d1d5db',
+                                  borderRadius: '6px',
+                                  fontWeight: 700,
+                                  color: '#ea580c',
+                                  fontSize: '13px',
+                                }}
+                              />
+                              <span style={{ fontSize: '12px', color: '#6b7280' }}>/L</span>
+                            </div>
+                          ) : (
+                            <div style={{ fontWeight: 700, color: '#ea580c' }}>₦{Math.round(effectivePrice).toLocaleString()}/L</div>
+                          )}
                           {variance != null && (
                             <div style={{ fontSize: '11px', color: Math.abs(variance) > 15 ? '#dc2626' : '#6b7280' }}>
                               {variance > 0 ? `+${variance.toFixed(1)}%` : `${variance.toFixed(1)}%`} vs benchmark

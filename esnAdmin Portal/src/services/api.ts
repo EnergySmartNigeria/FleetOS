@@ -1217,12 +1217,20 @@ class ApiService {
 
   async approveStationPriceObservation(
     id: string,
-    body?: { updateRegionalBenchmark?: boolean; notes?: string },
+    body?: { updateRegionalBenchmark?: boolean; notes?: string; pricePerLitre?: number },
   ): Promise<StationPriceObservationRecord> {
     return this.request({
       method: 'POST',
       url: `admin/fuel-prices/observations/${id}/approve`,
       data: body || {},
+    });
+  }
+
+  async sweepStationPriceObservations(days = 7): Promise<{ queued: number; checked: number }> {
+    return this.request({
+      method: 'POST',
+      url: 'admin/fuel-prices/observations/sweep',
+      data: { days },
     });
   }
 

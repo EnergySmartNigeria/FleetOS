@@ -2444,6 +2444,33 @@ export class OnafriqService implements OnModuleInit {
     let topUpFuel = vehicle.remainingFuel;
     let topUpPct = vehicle.fuelLevel;
     let topUpMileage = vehicle.currentMileage ?? null;
+    let topUpLat = vehicle.lastLatitude ?? null;
+    let topUpLng = vehicle.lastLongitude ?? null;
+
+    if (vehicle.imei && nowMs - logTs.getTime() > 5 * 60_000) {
+      try {
+        const fmtUtc = (d: Date) => d.toISOString().replace('T', ' ').split('.')[0];
+        const track = await this.jimiClient.getTrackList(
+          vehicle.imei,
+          fmtUtc(new Date(logTs.getTime() - 10 * 60_000)),
+          fmtUtc(new Date(logTs.getTime() + 10 * 60_000)),
+        );
+        if (Array.isArray(track) && track.length > 0) {
+          const valid = track.filter((pt: any) => pt.lat != null && pt.lng != null && pt.gpsTime);
+          const parseMs = (pt: any) => new Date(String(pt.gpsTime).replace(' ', 'T') + 'Z').getTime();
+          const stopped = valid
+            .filter((pt: any) => Number(pt.gpsSpeed ?? pt.speed ?? 0) <= 5 || pt.ignition === 'OFF' || pt.accStatus === 'OFF')
+            .sort((a: any, b: any) => Math.abs(parseMs(a) - logTs.getTime()) - Math.abs(parseMs(b) - logTs.getTime()))[0];
+          const chosen = stopped || valid.slice().sort((a: any, b: any) => Math.abs(parseMs(a) - logTs.getTime()) - Math.abs(parseMs(b) - logTs.getTime()))[0];
+          if (chosen) {
+            topUpLat = Number(chosen.lat);
+            topUpLng = Number(chosen.lng);
+          }
+        }
+      } catch {
+        // Fallback to prior/vehicle coords below
+      }
+    }
 
     try {
       const priorLog = await this.telemetryRepository
@@ -2492,8 +2519,8 @@ export class OnafriqService implements OnModuleInit {
         imei: vehicle.imei || '',
         vehicleId: vehicle.id,
         timestamp: logTs,
-        latitude: vehicle.lastLatitude ?? null,
-        longitude: vehicle.lastLongitude ?? null,
+        latitude: topUpLat,
+        longitude: topUpLng,
         speed: 0,
         mileage: topUpMileage,
         fuelLevel: topUpPct,

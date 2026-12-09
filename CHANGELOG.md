@@ -4,6 +4,14 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.7] — 2026-12-09 *(Production & Staging)*
+### Admin Price Verification Queue for Virtual & Delayed Card Refuels (`FKJ 244 CC`)
+- **Backend (`station-refuel-detector.service.ts`, `regional-fuel-price.controller.ts`):**
+  - Updated `StationRefuelDetectorService` (`sweepRecentCardRefuels` & `recordVerifiedStationRefuel`) to align card purchases by actual Onafriq WAT transaction timestamp (`transactionDate + transactionTime`) rather than deferred `createdAt` sync time, and removed the hard exclusion on `useVirtualFuelTracking = true` vehicles so tracked virtual vehicles (`FKJ 244 CC`) also enter Admin Price Verification.
+  - Added JimiIoT historical track lookup (`getTrackList` at exact purchase time) + ArcGIS Gas Station POI auto-discovery (replacing banned `overpass-api.de`) and GPS reverse-geocode station naming so Admin Price Verification identifies the true filling station (e.g. `TotalEnergies (Toyin Street, Ikeja)`) rather than POS aggregator merchant strings. Plus `POST /api/v1/admin/fuel-prices/observations/sweep` and optional `pricePerLitre` override on `POST /observations/:id/approve`.
+- **Admin Portal (`api.ts`, `RegionalFuelPricesPage.tsx`):**
+  - Added inline pump price (`₦/L`) editing on pending Price Verification rows with live litre/variance preview and `Scan & Refresh Queue` button.
+
 ## [v1.21.6] — 2026-12-08 *(Production & Staging)*
 ### Clean Sweep for Uncalibrated Vehicles & Post-Top-Up Fuel Reduction Alignment (`FKJ 244 CC`)
 - **Backend (`fleet.service.ts`, `jimi-sync.service.ts`, `onafriq.service.ts`, `onafriq-sync.service.ts`):**
