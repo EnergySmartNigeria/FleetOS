@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.13] — 2026-12-09 *(Production & Staging)*
+### Exact Mapbox Vehicle Marker Pin Placement (Fix Vertical Lagoon/Ocean Drift)
+- **Client Portal (`CommandCenterMapbox.tsx`, `MapPlayback.tsx`, `CommandCenterPage.tsx`):**
+  - Removed the inline `position: relative` override on `.mapboxgl-marker` root DOM elements (`.cc-mb-vehicle` and `.esn-car-wrap`), which previously caused Mapbox markers inside `.mapboxgl-marker-container` to stack vertically in normal document flow (+66 px downward per vehicle) and push later vehicles south into Lagos Lagoon and the Atlantic Ocean.
+  - Anchored the `44x44` vehicle icon stage cleanly on `(lat, lng)` with floating plate/speed pills anchored independently via `position: absolute`, and tightened co-located depot spider separation from `0.0032°` (~355 m) to `0.00045°` (~50 m).
+
 ## [v1.21.12] — 2026-12-09 *(Production & Staging)*
 ### Real-Time 10-Second Command Center Vehicle Movement & Road Heading
 - **Backend (`fleet.service.ts`, `fleet.controller.ts`):**

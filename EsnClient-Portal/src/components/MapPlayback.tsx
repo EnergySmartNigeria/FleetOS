@@ -1075,15 +1075,19 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
 
       <style>{`
         .esn-car-wrap {
-          position: relative;
-          width: 96px;
-          height: 86px;
+          position: absolute;
+          width: 56px;
+          height: 56px;
           display: flex;
-          flex-direction: column;
           align-items: center;
+          justify-content: center;
           pointer-events: none;
         }
         .esn-speed-pill {
+          position: absolute;
+          bottom: 56px;
+          left: 50%;
+          transform: translateX(-50%);
           display: inline-flex;
           align-items: center;
           gap: 5px;
@@ -1098,7 +1102,6 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
           white-space: nowrap;
           border: 1.5px solid rgba(255, 255, 255, 0.9);
           box-shadow: 0 3px 10px rgba(15, 23, 42, 0.35);
-          margin-bottom: 2px;
         }
         .esn-speed-dot {
           width: 6px;

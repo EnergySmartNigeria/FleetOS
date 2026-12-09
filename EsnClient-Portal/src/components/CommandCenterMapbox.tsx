@@ -53,7 +53,7 @@ const createVehicleMarkerDom = (v: CommandCenterMappedVehicle, bearing: number, 
 
   const root = document.createElement('div');
   root.className = 'cc-mb-vehicle';
-  root.style.cssText = 'position:relative;width:54px;height:66px;display:flex;flex-direction:column;align-items:center;cursor:pointer;user-select:none;';
+  root.style.cssText = 'width:44px;height:44px;display:flex;align-items:center;justify-content:center;cursor:pointer;user-select:none;';
 
   root.innerHTML = `
     <div class="cc-mb-stage" style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;">
@@ -81,12 +81,13 @@ const createVehicleMarkerDom = (v: CommandCenterMappedVehicle, bearing: number, 
       </div>
     </div>
     <div class="cc-mb-pill" style="
-      margin-top:-2px;display:inline-flex;align-items:center;gap:4px;
+      position:absolute;top:43px;left:50%;transform:translateX(-50%);
+      display:inline-flex;align-items:center;gap:4px;
       background:${isSelected ? '#ffffff' : 'rgba(13,15,20,0.92)'};
       color:${isSelected ? '#0f172a' : '#f9fafb'};
       padding:2px 7px;border-radius:9999px;font-size:9.5px;font-weight:800;letter-spacing:0.03em;
       white-space:nowrap;border:1px solid ${isSelected ? '#f97316' : 'rgba(255,255,255,0.18)'};
-      box-shadow:0 3px 10px rgba(0,0,0,0.55);
+      box-shadow:0 3px 10px rgba(0,0,0,0.55);pointer-events:auto;
     ">
       <span style="width:6px;height:6px;border-radius:9999px;background:${theme.main};display:inline-block;"></span>
       <span>${v.plate}</span>

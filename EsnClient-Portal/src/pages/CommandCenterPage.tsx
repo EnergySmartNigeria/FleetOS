@@ -250,7 +250,7 @@ const CommandCenterPage: React.FC = () => {
         placed.push({ ...v, displayLat: baseLat, displayLng: baseLng });
       } else {
         const angle = ((clusterIndex - 1) * (2 * Math.PI)) / 6 + Math.PI / 6;
-        const offset = 0.0032; // ~37px visual separation at fleet-overview zoom (~14)
+        const offset = 0.00045; // ~50m visual separation at depot zoom without pushing pins off-block
         placed.push({
           ...v,
           displayLat: baseLat + Math.sin(angle) * offset,
