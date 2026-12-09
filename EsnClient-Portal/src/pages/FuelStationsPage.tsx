@@ -125,17 +125,17 @@ const FuelStationsPage: React.FC = () => {
             <div>
               <h1 className="text-xl font-semibold tracking-tight text-gray-900">Filling Stations &amp; Live Pump Prices</h1>
               <p className="text-xs text-gray-500 mt-0.5">
-                Compare verified petrol (PMS) and diesel (AGO) pump prices across Nigerian states and corridors
+                Browse ESN-approved filling stations and verified petrol (PMS) &amp; diesel (AGO) pump prices
               </p>
             </div>
             <div className="flex items-center gap-2.5">
               <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
-                hasLiveFeed
+                stations.length > 0
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                   : 'bg-slate-100 text-slate-700 border-slate-200'
               }`}>
-                <span className={`w-1.5 h-1.5 rounded-full ${hasLiveFeed ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
-                {hasLiveFeed ? 'Fuel Price Watch Feed Active' : 'Regional Benchmark Directory'}
+                <span className={`w-1.5 h-1.5 rounded-full ${stations.length > 0 ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'}`} />
+                {hasLiveFeed ? 'Fuel Price Watch Feed Active' : stations.length > 0 ? 'Approved Stations Active' : 'Directory Pending Approval'}
               </span>
               <button
                 onClick={fetchStations}
@@ -173,11 +173,11 @@ const FuelStationsPage: React.FC = () => {
               </p>
             </div>
             <div className="bg-white rounded-xl p-4 border border-gray-200/80 shadow-sm">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Data Source</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">Verification Source</p>
               <p className="text-lg font-bold tracking-tight text-gray-900 mt-1.5 truncate">
-                {hasLiveFeed ? 'Fuel Price Watch' : 'ESN Regional Feed'}
+                {hasLiveFeed ? 'Fuel Price Watch' : 'ESN Verified Network'}
               </p>
-              <p className="text-xs text-gray-500 mt-1 truncate">Auto-syncs with Admin benchmarks</p>
+              <p className="text-xs text-gray-500 mt-1 truncate">Only Admin-approved stations shown</p>
             </div>
           </div>
 
@@ -265,7 +265,11 @@ const FuelStationsPage: React.FC = () => {
             </div>
           ) : filteredStations.length === 0 ? (
             <div className="py-16 text-center bg-white rounded-xl border border-dashed border-gray-300">
-              <p className="text-gray-500 font-medium">No filling stations match your current filters.</p>
+              <p className="text-gray-500 font-medium">
+                {stations.length === 0
+                  ? 'No Admin-approved filling stations published yet.'
+                  : 'No approved filling stations match your current filters.'}
+              </p>
             </div>
           ) : viewMode === 'cards' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">

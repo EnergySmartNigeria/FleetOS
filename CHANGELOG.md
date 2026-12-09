@@ -4,6 +4,15 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.10] — 2026-12-09 *(Production & Staging)*
+### Approved Filling Stations Directory & Client Portal Release
+- **Backend (`regional-fuel-price.service.ts`, `regional-fuel-price.controller.ts`, `station-refuel-detector.service.ts`):**
+  - Marked filling stations linked to `APPROVED` Price Verification observations or `Admin Verified` / `Admin Directory` sources as `isApproved: true`, filtered `GET /api/v1/client/fuel-prices/stations` to strictly return `approvedOnly: true` stations (including states/brands scoped only to approved outlets), invalidated `stationCache` on station mutations and observation approvals, and cleared unverified AGO seed pricing on `Nepal Energies (Alcon Road, Woji)`.
+- **Admin Portal (`api.ts`, `RegionalFuelPricesPage.tsx`):**
+  - Added the **Filling Stations** directory tab (defaulting to **Approved Only** alongside **All Discovered**) displaying verified stations (`Nepal Energies (Alcon Road, Woji)` and `TotalEnergies (Toyin Street, Ikeja)`), with Add, Edit, Approve, and Delete controls.
+- **Client Portal (`DashboardLayout.tsx`, `FuelStationsPage.tsx`, `StationBrandLogo.tsx`):**
+  - Released the **Filling Stations** (`/fuel-stations`) sidebar navigation page revealing only Admin-approved filling stations and verified pump prices, and added the `Nepal Energies` brand badge.
+
 ## [v1.21.9] — 2026-12-09 *(Production & Staging)*
 ### Exact Filling Station Resolution & Station Name Editing (`Nepal Energies`)
 - **Backend (`station-refuel-detector.service.ts`, `regional-fuel-price.service.ts`, `regional-fuel-price.controller.ts`):**

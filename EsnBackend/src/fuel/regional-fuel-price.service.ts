@@ -147,13 +147,17 @@ export class RegionalFuelPriceService implements OnModuleInit {
                     latitude: 4.810684,
                     longitude: 7.059325,
                     pmsPrice: 1432,
-                    agoPrice: 1485,
+                    agoPrice: null,
                     dpkPrice: null,
                     source: 'Verified Corridor Directory',
                     lastUpdated: new Date(),
                 }),
             );
         }
+    }
+
+    invalidateStationCache() {
+        this.stationCache = null;
     }
 
     async seedDefaultBrandsIfEmpty(): Promise<void> {
@@ -293,7 +297,7 @@ export class RegionalFuelPriceService implements OnModuleInit {
             { externalStationId: 'seed-abj-03', name: 'Conoil Airport Road Abuja', brand: 'Conoil', state: 'FCT Abuja', city: 'Abuja', location: 'Umaru Musa Yar\'Adua Way (Airport Rd), Abuja', latitude: 9.0124, longitude: 7.3672, pmsPrice: 1415, agoPrice: 1525, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
             { externalStationId: 'seed-riv-01', name: 'TotalEnergies Aba Road PH', brand: 'TotalEnergies', state: 'Rivers', city: 'Port Harcourt', location: 'Port Harcourt-Aba Expressway, GRA, Port Harcourt, Rivers', latitude: 4.8156, longitude: 7.0498, pmsPrice: 1375, agoPrice: 1480, dpkPrice: 1255, source: 'Verified Corridor Directory', lastUpdated: now },
             { externalStationId: 'seed-riv-02', name: 'NNPC Retail Trans-Amadi', brand: 'NNPC Retail', state: 'Rivers', city: 'Port Harcourt', location: 'Trans-Amadi Industrial Layout, Port Harcourt, Rivers', latitude: 4.8087, longitude: 7.0391, pmsPrice: 1365, agoPrice: 1475, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
-            { externalStationId: 'seed-riv-03', name: 'Nepal Energies (Alcon Road, Woji)', brand: 'Nepal Energies', state: 'Rivers', city: 'Port Harcourt', location: 'Alcon Road, near Alcon Gate, Woji, Port Harcourt, Rivers', latitude: 4.810684, longitude: 7.059325, pmsPrice: 1432, agoPrice: 1485, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-riv-03', name: 'Nepal Energies (Alcon Road, Woji)', brand: 'Nepal Energies', state: 'Rivers', city: 'Port Harcourt', location: 'Alcon Road, near Alcon Gate, Woji, Port Harcourt, Rivers', latitude: 4.810684, longitude: 7.059325, pmsPrice: 1432, agoPrice: null, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
             { externalStationId: 'seed-kan-01', name: 'NNPC Mega Station Zaria Road', brand: 'NNPC Retail', state: 'Kano', city: 'Kano', location: 'Zaria Road, Gyadi-Gyadi, Kano', latitude: 11.9765, longitude: 8.5417, pmsPrice: 1425, agoPrice: 1535, dpkPrice: 1300, source: 'Verified Corridor Directory', lastUpdated: now },
             { externalStationId: 'seed-kad-01', name: 'TotalEnergies Ahmadu Bello Way', brand: 'TotalEnergies', state: 'Kaduna', city: 'Kaduna', location: 'Ahmadu Bello Way, Kaduna Central, Kaduna', latitude: 10.5222, longitude: 7.4383, pmsPrice: 1420, agoPrice: 1530, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
             { externalStationId: 'seed-enu-01', name: 'Rainoil Independence Layout', brand: 'Rainoil', state: 'Enugu', city: 'Enugu', location: 'Independence Layout, Enugu', latitude: 6.4402, longitude: 7.5159, pmsPrice: 1400, agoPrice: 1510, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
@@ -302,14 +306,23 @@ export class RegionalFuelPriceService implements OnModuleInit {
         this.logger.log(`Seeded ${seedStations.length} initial Nigerian corridor filling stations.`);
     }
 
-    async listStations(filters?: { state?: string; brand?: string; search?: string }) {
+    async listStations(filters?: { state?: string; brand?: string; search?: string; approvedOnly?: boolean }) {
         await this.seedDefaultBrandsIfEmpty();
         await this.seedDefaultStationsIfEmpty();
-        const [allStations, benchmarks, allBrands] = await Promise.all([
+        const [allStations, benchmarks, allBrands, approvedObs] = await Promise.all([
             this.stationRepo.find({ order: { state: 'ASC', pmsPrice: 'ASC', name: 'ASC' } }),
             this.getCachedPrices(),
             this.brandRepo.find(),
+            this.observationRepo.find({ where: { status: 'APPROVED' as any }, select: ['stationId'] }),
         ]);
+
+        const approvedStationIds = new Set(
+            approvedObs.map((o) => o.stationId).filter((id): id is string => Boolean(id)),
+        );
+        const isStationApproved = (st: FuelStation): boolean =>
+            approvedStationIds.has(st.id) || /^admin\s*(verified|directory)/i.test(st.source || '');
+
+        const baseStations = filters?.approvedOnly ? allStations.filter(isStationApproved) : allStations;
 
         const brandLogoMap = new Map<string, string | null>();
         for (const b of allBrands) {
@@ -317,7 +330,7 @@ export class RegionalFuelPriceService implements OnModuleInit {
         }
 
         const q = (filters?.search || '').trim().toLowerCase();
-        const filtered = allStations.filter((st) => {
+        const filtered = baseStations.filter((st) => {
             if (filters?.state && filters.state !== 'All' && st.state.toLowerCase() !== filters.state.toLowerCase()) {
                 return false;
             }
@@ -343,6 +356,7 @@ export class RegionalFuelPriceService implements OnModuleInit {
             const stateAgoAvg = agoBenchmarks.get(st.state.toLowerCase()) ?? agoBenchmarks.get('national default') ?? 1480;
             return {
                 ...st,
+                isApproved: isStationApproved(st),
                 logoUrl: brandLogoMap.get((st.brand || '').trim().toLowerCase()) || st.logoUrl || null,
                 pmsPrice: st.pmsPrice != null ? Number(st.pmsPrice) : null,
                 agoPrice: st.agoPrice != null ? Number(st.agoPrice) : null,
@@ -358,9 +372,15 @@ export class RegionalFuelPriceService implements OnModuleInit {
 
         return {
             stations: enriched,
-            states: Array.from(new Set(allStations.map((s) => s.state))).sort(),
-            brands: Array.from(new Set(allStations.map((s) => s.brand))).sort(),
-            hasLiveFeed: allStations.some((s) => s.source.toLowerCase().includes('fuel price watch') || s.source.toLowerCase().includes('external')),
+            states: Array.from(new Set(baseStations.map((s) => s.state))).sort(),
+            brands: Array.from(new Set(baseStations.map((s) => s.brand))).sort(),
+            approvedCount: allStations.filter(isStationApproved).length,
+            hasLiveFeed: baseStations.some(
+                (s) =>
+                    isStationApproved(s) ||
+                    s.source.toLowerCase().includes('fuel price watch') ||
+                    s.source.toLowerCase().includes('external'),
+            ),
         };
     }
 
@@ -404,7 +424,9 @@ export class RegionalFuelPriceService implements OnModuleInit {
             source: dto.source || 'Admin Directory',
             lastUpdated: new Date(),
         });
-        return this.stationRepo.save(entity);
+        const saved = await this.stationRepo.save(entity);
+        this.stationCache = null;
+        return saved;
     }
 
     async updateStation(
@@ -421,6 +443,7 @@ export class RegionalFuelPriceService implements OnModuleInit {
             agoPrice?: number | null;
             dpkPrice?: number | null;
             logoUrl?: string | null;
+            source?: string;
             applyLogoToBrand?: boolean;
         },
     ): Promise<FuelStation> {
@@ -438,9 +461,11 @@ export class RegionalFuelPriceService implements OnModuleInit {
         if (dto.agoPrice !== undefined) station.agoPrice = dto.agoPrice != null && !isNaN(Number(dto.agoPrice)) ? Number(dto.agoPrice) : null;
         if (dto.dpkPrice !== undefined) station.dpkPrice = dto.dpkPrice != null && !isNaN(Number(dto.dpkPrice)) ? Number(dto.dpkPrice) : null;
         if (dto.logoUrl !== undefined) station.logoUrl = dto.logoUrl || null;
+        if (dto.source != null && dto.source.trim()) station.source = dto.source.trim();
         station.lastUpdated = new Date();
 
         const saved = await this.stationRepo.save(station);
+        this.stationCache = null;
 
         // Optionally propagate the uploaded logo to all stations sharing this brand
         if (dto.applyLogoToBrand && dto.logoUrl !== undefined && saved.brand) {
@@ -459,6 +484,7 @@ export class RegionalFuelPriceService implements OnModuleInit {
         const station = await this.stationRepo.findOne({ where: { id } });
         if (!station) throw new NotFoundException('Filling station not found');
         await this.stationRepo.remove(station);
+        this.stationCache = null;
         return { success: true };
     }
 

@@ -113,15 +113,14 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
       ),
     },
-    // Hidden for now
-    // {
-    //   id: 'fuel-stations',
-    //   label: 'Filling Stations',
-    //   path: '/fuel-stations',
-    //   icon: (
-    //     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z" />
-    //   ),
-    // },
+    {
+      id: 'fuel-stations',
+      label: 'Filling Stations',
+      path: '/fuel-stations',
+      icon: (
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0zM15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+      ),
+    },
     {
       id: 'trip-mgt',
       label: 'Trip Management',

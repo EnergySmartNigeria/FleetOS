@@ -1268,15 +1268,17 @@ class ApiService {
     });
   }
 
-  async getAdminFuelStations(): Promise<{
+  async getAdminFuelStations(approvedOnly = false): Promise<{
     stations: AdminFuelStationRecord[];
     states: string[];
     brands: string[];
+    approvedCount?: number;
     hasLiveFeed: boolean;
   }> {
     return this.request({
       method: 'GET',
       url: 'admin/fuel-prices/stations',
+      params: approvedOnly ? { approvedOnly: 'true' } : undefined,
     });
   }
 
@@ -1310,6 +1312,7 @@ class ApiService {
       agoPrice: number | null;
       dpkPrice: number | null;
       logoUrl: string | null;
+      source: string;
       applyLogoToBrand: boolean;
     }>
   ): Promise<AdminFuelStationRecord> {
@@ -1646,6 +1649,7 @@ export interface AdminFuelStationRecord {
   agoPrice: number | null;
   dpkPrice: number | null;
   source: string;
+  isApproved?: boolean;
   lastUpdated: string | null;
 }
 

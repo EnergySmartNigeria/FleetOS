@@ -169,6 +169,18 @@ const StationBrandLogo: React.FC<StationBrandLogoProps> = ({ brand, logoUrl, siz
     );
   }
 
+  // Nepal Energies — deep navy & orange
+  if (b.includes('nepal')) {
+    return (
+      <div className={`${dim} bg-[#0F172A] border border-slate-700 shadow-sm flex flex-col items-center justify-center shrink-0`} title="Nepal Energies">
+        <span className="text-white font-black tracking-tight leading-none" style={{ fontSize: size === 'sm' ? '7.5px' : '9.5px' }}>
+          NEPAL
+        </span>
+        <div className="w-6 h-0.5 bg-[#F97316] rounded-full mt-1" />
+      </div>
+    );
+  }
+
   // Default / Independent Station — clean fuel pump icon
   const initials = (brand || 'FS')
     .split(/\s+/)

@@ -857,6 +857,7 @@ export class StationRefuelDetectorService implements OnModuleInit {
                 station.source = `Admin Verified (${obs.vehiclePlate})`;
                 station.lastUpdated = new Date();
                 await this.stationRepo.save(station);
+                this.regionalFuelPriceService.invalidateStationCache();
             }
         } else if (customStationName.length >= 2 && !/^Fuel Station \(/i.test(customStationName)) {
             const inferredBrand = customStationName.split('(')[0].trim().split(/\s+/)[0] || 'Independent';
@@ -874,6 +875,7 @@ export class StationRefuelDetectorService implements OnModuleInit {
             });
             const savedSt = await this.stationRepo.save(createdSt);
             obs.stationId = savedSt.id;
+            this.regionalFuelPriceService.invalidateStationCache();
         }
 
         if (opts?.updateRegionalBenchmark && obs.stationState) {

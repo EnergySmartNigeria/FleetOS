@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Bell, Building2, CheckCircle2, CloudDownload, Fuel, ImagePlus, MapPin, Plus, RefreshCw, Save, Sparkles, Trash2, XCircle } from 'lucide-react';
-import { apiService, type AdminFuelBrandRecord, type RegionalFuelPriceRecord, type StationPriceObservationRecord } from '../../services/api';
+import { apiService, type AdminFuelBrandRecord, type AdminFuelStationRecord, type RegionalFuelPriceRecord, type StationPriceObservationRecord } from '../../services/api';
 import './RegionalFuelPricesPage.css';
 
 const GPS_PRESETS = [
@@ -12,7 +12,7 @@ const GPS_PRESETS = [
 ];
 
 const RegionalFuelPricesPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'benchmarks' | 'verification' | 'brands'>('benchmarks');
+  const [activeTab, setActiveTab] = useState<'benchmarks' | 'verification' | 'stations' | 'brands'>('benchmarks');
   const [observations, setObservations] = useState<StationPriceObservationRecord[]>([]);
   const [pendingObsCount, setPendingObsCount] = useState(0);
   const [obsFilter, setObsFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
@@ -28,6 +28,26 @@ const RegionalFuelPricesPage: React.FC = () => {
   const [editValue, setEditValue] = useState<string>('');
   const [savingId, setSavingId] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Filling Stations Directory state
+  const [stations, setStations] = useState<AdminFuelStationRecord[]>([]);
+  const [stationsLoading, setStationsLoading] = useState(false);
+  const [stationFilterMode, setStationFilterMode] = useState<'approved' | 'all'>('approved');
+  const [stationSearch, setStationSearch] = useState('');
+  const [stationStateFilter, setStationStateFilter] = useState('All');
+  const [showStationModal, setShowStationModal] = useState(false);
+  const [editingStation, setEditingStation] = useState<AdminFuelStationRecord | null>(null);
+  const [stationForm, setStationForm] = useState({
+    name: '',
+    brand: 'TotalEnergies',
+    state: 'Lagos',
+    city: '',
+    location: '',
+    pmsPrice: '',
+    agoPrice: '',
+    dpkPrice: '',
+  });
+  const [savingStation, setSavingStation] = useState(false);
 
   // Filling Station Brands state
   const [brands, setBrands] = useState<AdminFuelBrandRecord[]>([]);
@@ -97,6 +117,18 @@ const RegionalFuelPricesPage: React.FC = () => {
     }
   };
 
+  const loadStations = async () => {
+    setStationsLoading(true);
+    try {
+      const res = await apiService.getAdminFuelStations(false);
+      setStations(Array.isArray(res?.stations) ? res.stations : []);
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to load filling stations.' });
+    } finally {
+      setStationsLoading(false);
+    }
+  };
+
   const loadObservations = async (status: 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' = obsFilter) => {
     setObsLoading(true);
     try {
@@ -151,7 +183,7 @@ const RegionalFuelPricesPage: React.FC = () => {
         ...(validOverride !== undefined ? { pricePerLitre: validOverride } : {}),
         ...(cleanStationOverride !== undefined ? { stationName: cleanStationOverride } : {}),
       });
-      await Promise.all([loadObservations(obsFilter), loadPrices()]);
+      await Promise.all([loadObservations(obsFilter), loadPrices(), loadStations()]);
       setBanner({
         type: 'success',
         text: `Verified & published ₦${Math.round(verifiedPrice).toLocaleString()}/L for ${effectiveStationName}${updateRegionalBenchmark ? ` and updated ${obs.stationState} (${obs.fuelType}) benchmark` : ''}.`,
@@ -183,8 +215,117 @@ const RegionalFuelPricesPage: React.FC = () => {
   useEffect(() => {
     loadPrices();
     loadBrands();
+    loadStations();
     loadObservations('ALL');
   }, []);
+
+  const approvedStationsCount = useMemo(
+    () => stations.filter((s) => s.isApproved).length,
+    [stations],
+  );
+
+  const stationStatesList = useMemo(() => {
+    const pool = stationFilterMode === 'approved' ? stations.filter((s) => s.isApproved) : stations;
+    return Array.from(new Set(pool.map((s) => s.state))).sort();
+  }, [stations, stationFilterMode]);
+
+  const filteredStations = useMemo(() => {
+    const q = stationSearch.trim().toLowerCase();
+    return stations.filter((st) => {
+      if (stationFilterMode === 'approved' && !st.isApproved) return false;
+      if (stationStateFilter !== 'All' && st.state !== stationStateFilter) return false;
+      if (!q) return true;
+      return `${st.name} ${st.brand} ${st.state} ${st.city || ''} ${st.location}`.toLowerCase().includes(q);
+    });
+  }, [stations, stationFilterMode, stationStateFilter, stationSearch]);
+
+  const openAddStationModal = () => {
+    setEditingStation(null);
+    setStationForm({
+      name: '',
+      brand: brands[0]?.name || 'TotalEnergies',
+      state: 'Lagos',
+      city: '',
+      location: '',
+      pmsPrice: '',
+      agoPrice: '',
+      dpkPrice: '',
+    });
+    setShowStationModal(true);
+  };
+
+  const openEditStationModal = (st: AdminFuelStationRecord) => {
+    setEditingStation(st);
+    setStationForm({
+      name: st.name,
+      brand: st.brand,
+      state: st.state,
+      city: st.city || '',
+      location: st.location,
+      pmsPrice: st.pmsPrice != null ? String(Math.round(Number(st.pmsPrice))) : '',
+      agoPrice: st.agoPrice != null ? String(Math.round(Number(st.agoPrice))) : '',
+      dpkPrice: st.dpkPrice != null ? String(Math.round(Number(st.dpkPrice))) : '',
+    });
+    setShowStationModal(true);
+  };
+
+  const handleSaveStation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!stationForm.name.trim() || !stationForm.state.trim() || !stationForm.location.trim()) {
+      setBanner({ type: 'error', text: 'Station name, state, and street address are required.' });
+      return;
+    }
+    const toOptNum = (v: string) => (v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
+    setSavingStation(true);
+    setBanner(null);
+    try {
+      const payload = {
+        name: stationForm.name.trim(),
+        brand: stationForm.brand.trim() || 'Independent',
+        state: stationForm.state.trim(),
+        city: stationForm.city.trim() || undefined,
+        location: stationForm.location.trim(),
+        pmsPrice: toOptNum(stationForm.pmsPrice),
+        agoPrice: toOptNum(stationForm.agoPrice),
+        dpkPrice: toOptNum(stationForm.dpkPrice),
+        source: editingStation?.isApproved ? editingStation.source : 'Admin Directory',
+      };
+      if (editingStation) {
+        await apiService.updateAdminFuelStation(editingStation.id, payload);
+        setBanner({ type: 'success', text: `Updated "${payload.name}" in approved Filling Stations directory.` });
+      } else {
+        await apiService.createAdminFuelStation(payload);
+        setBanner({ type: 'success', text: `Added "${payload.name}" to approved Filling Stations directory.` });
+      }
+      setShowStationModal(false);
+      await loadStations();
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to save filling station.' });
+    } finally {
+      setSavingStation(false);
+    }
+  };
+
+  const handleApproveDirectoryStation = async (st: AdminFuelStationRecord) => {
+    try {
+      await apiService.updateAdminFuelStation(st.id, { source: 'Admin Directory' });
+      setBanner({ type: 'success', text: `Approved "${st.name}" — now visible to clients.` });
+      await loadStations();
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to approve filling station.' });
+    }
+  };
+
+  const handleDeleteStation = async (st: AdminFuelStationRecord) => {
+    if (!window.confirm(`Remove "${st.name}" from the filling stations directory?`)) return;
+    try {
+      await apiService.deleteAdminFuelStation(st.id);
+      setStations((prev) => prev.filter((item) => item.id !== st.id));
+      setBanner({ type: 'success', text: `Removed "${st.name}" from directory.` });
+    } catch (err: any) {
+      setBanner({ type: 'error', text: err?.message || 'Failed to delete filling station.' });
+    }
+  };
 
   const filteredBrands = useMemo(() => {
     const q = brandSearch.trim().toLowerCase();
@@ -582,6 +723,17 @@ const RegionalFuelPricesPage: React.FC = () => {
         </button>
         <button
           type="button"
+          className={`rfp-tab-btn ${activeTab === 'stations' ? 'active' : ''}`}
+          onClick={() => {
+            setActiveTab('stations');
+            loadStations();
+          }}
+        >
+          <MapPin size={15} />
+          <span>Filling Stations ({approvedStationsCount})</span>
+        </button>
+        <button
+          type="button"
           className={`rfp-tab-btn ${activeTab === 'brands' ? 'active' : ''}`}
           onClick={() => setActiveTab('brands')}
         >
@@ -590,7 +742,151 @@ const RegionalFuelPricesPage: React.FC = () => {
         </button>
       </div>
 
-      {activeTab === 'verification' ? (
+      {activeTab === 'stations' ? (
+        <div className="rfp-card">
+          <div className="rfp-toolbar">
+            <div className="rfp-filters">
+              <div style={{ display: 'inline-flex', gap: '6px' }}>
+                <button
+                  type="button"
+                  className={`rfp-btn ${stationFilterMode === 'approved' ? 'rfp-btn-primary' : 'rfp-btn-secondary'}`}
+                  style={{ padding: '6px 12px', fontSize: '12px' }}
+                  onClick={() => setStationFilterMode('approved')}
+                >
+                  Approved Only ({approvedStationsCount})
+                </button>
+                <button
+                  type="button"
+                  className={`rfp-btn ${stationFilterMode === 'all' ? 'rfp-btn-primary' : 'rfp-btn-secondary'}`}
+                  style={{ padding: '6px 12px', fontSize: '12px' }}
+                  onClick={() => setStationFilterMode('all')}
+                >
+                  All Discovered ({stations.length})
+                </button>
+              </div>
+              <input
+                type="text"
+                className="rfp-input"
+                style={{ minWidth: '220px' }}
+                placeholder="Search station, brand, street..."
+                value={stationSearch}
+                onChange={(e) => setStationSearch(e.target.value)}
+              />
+              <select
+                className="rfp-select"
+                value={stationStateFilter}
+                onChange={(e) => setStationStateFilter(e.target.value)}
+              >
+                <option value="All">All States</option>
+                {stationStatesList.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+            <button type="button" className="rfp-btn rfp-btn-primary" onClick={openAddStationModal}>
+              <Plus size={15} />
+              <span>Add Approved Station</span>
+            </button>
+          </div>
+
+          <div className="rfp-table-wrap">
+            <table className="rfp-table">
+              <thead>
+                <tr>
+                  <th>Filling Station</th>
+                  <th>State / Location</th>
+                  <th>PMS (₦/L)</th>
+                  <th>AGO (₦/L)</th>
+                  <th>Status &amp; Source</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {stationsLoading && stations.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} style={{ textAlign: 'center', padding: '28px', color: '#6b7280' }}>
+                      Loading filling stations directory...
+                    </td>
+                  </tr>
+                ) : filteredStations.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} style={{ textAlign: 'center', padding: '28px', color: '#6b7280' }}>
+                      {stationFilterMode === 'approved'
+                        ? 'No approved filling stations yet. Approve a refuel on Price Verification or add a station manually.'
+                        : 'No filling stations match your filter.'}
+                    </td>
+                  </tr>
+                ) : (
+                  filteredStations.map((st) => (
+                    <tr key={st.id}>
+                      <td>
+                        <div style={{ fontWeight: 700, color: '#111827' }}>{st.name}</div>
+                        <div style={{ fontSize: '11px', color: '#6b7280' }}>{st.brand}</div>
+                      </td>
+                      <td>
+                        <div style={{ fontWeight: 600, fontSize: '12px', color: '#374151' }}>{st.state}{st.city ? ` • ${st.city}` : ''}</div>
+                        <div style={{ fontSize: '11px', color: '#6b7280', maxWidth: '260px' }}>{st.location}</div>
+                      </td>
+                      <td style={{ fontWeight: 700, color: '#ea580c' }}>
+                        {st.pmsPrice != null ? `₦${Math.round(Number(st.pmsPrice)).toLocaleString()}` : '—'}
+                      </td>
+                      <td style={{ fontWeight: 600, color: '#1d4ed8' }}>
+                        {st.agoPrice != null ? `₦${Math.round(Number(st.agoPrice)).toLocaleString()}` : '—'}
+                      </td>
+                      <td>
+                        <span
+                          className="rfp-badge"
+                          style={
+                            st.isApproved
+                              ? { background: '#f0fdf4', color: '#15803d', border: '1px solid #bbf7d0' }
+                              : { background: '#fef3c7', color: '#92400e', border: '1px solid #fde68a' }
+                          }
+                        >
+                          {st.isApproved ? 'Approved (Client Visible)' : 'Unverified / Hidden'}
+                        </span>
+                        <div style={{ fontSize: '11px', color: '#6b7280', marginTop: '3px' }}>
+                          {st.source}{st.lastUpdated ? ` • ${new Date(st.lastUpdated).toLocaleDateString()}` : ''}
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                          {!st.isApproved && (
+                            <button
+                              type="button"
+                              className="rfp-btn rfp-btn-primary"
+                              style={{ padding: '5px 10px', fontSize: '12px' }}
+                              onClick={() => handleApproveDirectoryStation(st)}
+                            >
+                              <CheckCircle2 size={13} />
+                              <span>Approve</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="rfp-btn rfp-btn-secondary"
+                            style={{ padding: '5px 10px', fontSize: '12px' }}
+                            onClick={() => openEditStationModal(st)}
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            className="rfp-btn rfp-btn-danger"
+                            title="Remove station"
+                            onClick={() => handleDeleteStation(st)}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : activeTab === 'verification' ? (
         <div className="rfp-card">
           <div className="rfp-toolbar">
             <div className="rfp-filters">
@@ -1383,6 +1679,106 @@ const RegionalFuelPricesPage: React.FC = () => {
                 </button>
                 <button type="submit" className="rfp-btn rfp-btn-primary" disabled={feedSyncing}>
                   {feedSyncing ? 'Syncing...' : 'Sync Now'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Station Create / Edit Modal */}
+      {showStationModal && (
+        <div className="rfp-modal-backdrop" onClick={() => setShowStationModal(false)}>
+          <div className="rfp-modal" onClick={(e) => e.stopPropagation()}>
+            <h3>{editingStation ? 'Edit Filling Station' : 'Add Approved Filling Station'}</h3>
+            <form onSubmit={handleSaveStation}>
+              <div className="rfp-form-group">
+                <label>Station Name</label>
+                <input
+                  type="text"
+                  className="rfp-input"
+                  placeholder="e.g. Nepal Energies (Alcon Road, Woji)"
+                  value={stationForm.name}
+                  onChange={(e) => setStationForm((p) => ({ ...p, name: e.target.value }))}
+                  required
+                />
+              </div>
+              <div className="rfp-form-group">
+                <label>Brand</label>
+                <input
+                  type="text"
+                  className="rfp-input"
+                  placeholder="e.g. TotalEnergies, Nepal Energies, NNPC Retail"
+                  value={stationForm.brand}
+                  onChange={(e) => setStationForm((p) => ({ ...p, brand: e.target.value }))}
+                />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div className="rfp-form-group">
+                  <label>State</label>
+                  <input
+                    type="text"
+                    className="rfp-input"
+                    value={stationForm.state}
+                    onChange={(e) => setStationForm((p) => ({ ...p, state: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="rfp-form-group">
+                  <label>City (optional)</label>
+                  <input
+                    type="text"
+                    className="rfp-input"
+                    value={stationForm.city}
+                    onChange={(e) => setStationForm((p) => ({ ...p, city: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <div className="rfp-form-group">
+                <label>Street Address</label>
+                <input
+                  type="text"
+                  className="rfp-input"
+                  placeholder="e.g. Toyin Street, Ikeja, Lagos"
+                  value={stationForm.location}
+                  onChange={(e) => setStationForm((p) => ({ ...p, location: e.target.value }))}
+                  required
+                />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
+                <div className="rfp-form-group">
+                  <label>PMS (₦/L)</label>
+                  <input
+                    type="number"
+                    className="rfp-input"
+                    value={stationForm.pmsPrice}
+                    onChange={(e) => setStationForm((p) => ({ ...p, pmsPrice: e.target.value }))}
+                  />
+                </div>
+                <div className="rfp-form-group">
+                  <label>AGO (₦/L)</label>
+                  <input
+                    type="number"
+                    className="rfp-input"
+                    value={stationForm.agoPrice}
+                    onChange={(e) => setStationForm((p) => ({ ...p, agoPrice: e.target.value }))}
+                  />
+                </div>
+                <div className="rfp-form-group">
+                  <label>DPK (₦/L)</label>
+                  <input
+                    type="number"
+                    className="rfp-input"
+                    value={stationForm.dpkPrice}
+                    onChange={(e) => setStationForm((p) => ({ ...p, dpkPrice: e.target.value }))}
+                  />
+                </div>
+              </div>
+              <div className="rfp-modal-actions">
+                <button type="button" className="rfp-btn rfp-btn-secondary" onClick={() => setShowStationModal(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className="rfp-btn rfp-btn-primary" disabled={savingStation}>
+                  {savingStation ? 'Saving...' : 'Save Station'}
                 </button>
               </div>
             </form>

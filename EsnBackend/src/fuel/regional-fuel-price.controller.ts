@@ -66,8 +66,14 @@ export class AdminRegionalFuelPriceController {
         @Query('state') state?: string,
         @Query('brand') brand?: string,
         @Query('search') search?: string,
+        @Query('approvedOnly') approvedOnly?: string,
     ) {
-        return this.service.listStations({ state, brand, search });
+        return this.service.listStations({
+            state,
+            brand,
+            search,
+            approvedOnly: approvedOnly === 'true',
+        });
     }
 
     @Post('stations')
@@ -190,13 +196,13 @@ export class ClientRegionalFuelPriceController {
     }
 
     @Get('stations')
-    @ApiOperation({ summary: 'List filling stations with live locations and fuel prices' })
+    @ApiOperation({ summary: 'List Admin-approved filling stations with live locations and verified fuel prices' })
     async listStations(
         @Query('state') state?: string,
         @Query('brand') brand?: string,
         @Query('search') search?: string,
     ) {
-        return this.service.listStations({ state, brand, search });
+        return this.service.listStations({ state, brand, search, approvedOnly: true });
     }
 
     @Get('resolve')
