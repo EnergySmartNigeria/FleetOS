@@ -357,6 +357,68 @@ export class StationRefuelDetectorService implements OnModuleInit {
             // Continue to verified fuel POS fallback
         }
 
+        // 4b. Google Places API (New) gas_station lookup (only fires when DB, ArcGIS & OSM miss an outlet)
+        const googleKey = (process.env.GOOGLE_MAPS_API_KEY || '').trim();
+        if (googleKey) {
+            try {
+                const gpResp = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Goog-Api-Key': googleKey,
+                        'X-Goog-FieldMask': 'places.id,places.displayName,places.formattedAddress,places.location',
+                    },
+                    body: JSON.stringify({
+                        includedTypes: ['gas_station'],
+                        maxResultCount: 5,
+                        locationRestriction: {
+                            circle: { center: { latitude: lat, longitude: lng }, radius: 220.0 },
+                        },
+                    }),
+                    signal: AbortSignal.timeout(7000),
+                });
+                if (gpResp.ok) {
+                    const gpJson: any = await gpResp.json();
+                    const places: any[] = Array.isArray(gpJson?.places) ? gpJson.places : [];
+                    let bestPlace: any = null;
+                    let bestPlaceDist = Infinity;
+                    for (const pl of places) {
+                        const py = Number(pl?.location?.latitude);
+                        const px = Number(pl?.location?.longitude);
+                        if (!Number.isFinite(py) || !Number.isFinite(px)) continue;
+                        const dist = this.haversineMeters(lat, lng, py, px);
+                        if (dist <= 220 && dist < bestPlaceDist) {
+                            bestPlaceDist = dist;
+                            bestPlace = pl;
+                        }
+                    }
+                    if (bestPlace) {
+                        const py = Number(bestPlace.location.latitude);
+                        const px = Number(bestPlace.location.longitude);
+                        const rawName = String(bestPlace.displayName?.text || '').trim();
+                        if (rawName) {
+                            const address =
+                                String(bestPlace.formattedAddress || '').trim() ||
+                                (await this.geocodingService.reverseGeocode(py, px).catch(() => null)) ||
+                                '';
+                            return saveDiscoveredStation({
+                                extId: `gplaces-${String(bestPlace.id || `${py.toFixed(5)}-${px.toFixed(5)}`).slice(0, 100)}`,
+                                displayName: this.formatStationWithAddress(rawName, address),
+                                brand: rawName.split(/\s+/)[0] || 'Independent',
+                                address,
+                                stLat: py,
+                                stLng: px,
+                                source: 'Auto-Discovered (Jimi GPS + Google Places)',
+                                distM: bestPlaceDist,
+                            });
+                        }
+                    }
+                }
+            } catch {
+                // Continue to verified fuel POS fallback
+            }
+        }
+
         // 5. Verified Downstream-Fuel POS Brand corroborated by JimiIoT GPS coordinates
         //    (covers real Nigerian stations missing from ArcGIS/OSM maps, e.g. Nepal Energies Woji)
         if (verifiedBrand) {

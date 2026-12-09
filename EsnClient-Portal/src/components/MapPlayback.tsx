@@ -1,134 +1,16 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { MapContainer, TileLayer, Marker, Polyline, Popup, Circle, Polygon, useMap } from "react-leaflet";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
-import "leaflet-rotatedmarker";
+import { useEffect, useMemo, useRef, useState } from "react";
+import mapboxgl from "mapbox-gl";
+import "mapbox-gl/dist/mapbox-gl.css";
 import { format } from "date-fns";
 import { getSecurityOverview, type GeofenceRecord } from "@/services/securityApi";
-import { MAP_TILE_LAYERS as TILE_LAYERS, type MapStyle } from "@/config/mapTiles";
-
-// react-leaflet type definitions are mismatched in this version — cast to any
-const AnyMapContainer = MapContainer as React.ComponentType<any>;
-const AnyTileLayer = TileLayer as React.ComponentType<any>;
-const AnyPolyline = Polyline as React.ComponentType<any>;
-const AnyMarker = Marker as React.ComponentType<any>;
-const AnyPopup = Popup as React.ComponentType<any>;
-const AnyCircle = Circle as React.ComponentType<any>;
-const AnyPolygon = Polygon as React.ComponentType<any>;
-
-// @ts-ignore
-delete L.Icon.Default.prototype._getIconUrl;
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png",
-  iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png",
-  shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png",
-});
-
-const createVehicleIcon = () =>
-  L.divIcon({
-    className: "esn-vehicle-marker-icon",
-    html: `
-      <div class="esn-car-wrap">
-        <div class="esn-speed-pill">
-          <span class="esn-speed-dot"></span>
-          <span class="esn-speed-text">0 km/h</span>
-        </div>
-        <div class="esn-car-stage">
-          <div class="esn-car-halo"></div>
-          <div class="esn-car-rotator">
-            <svg width="46" height="46" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="esn-car-svg">
-              <defs>
-                <linearGradient id="esnBodyGrad" x1="18" y1="10" x2="46" y2="54" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#FFFFFF"/>
-                  <stop offset="55%" stop-color="#F1F5F9"/>
-                  <stop offset="100%" stop-color="#CBD5E1"/>
-                </linearGradient>
-                <linearGradient id="esnGlassGrad" x1="32" y1="18" x2="32" y2="47" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#1E293B"/>
-                  <stop offset="50%" stop-color="#0F172A"/>
-                  <stop offset="100%" stop-color="#334155"/>
-                </linearGradient>
-                <linearGradient id="esnRoofGrad" x1="24" y1="26" x2="40" y2="41" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#FFFFFF"/>
-                  <stop offset="100%" stop-color="#E2E8F0"/>
-                </linearGradient>
-                <linearGradient id="esnBeamGrad" x1="32" y1="13" x2="32" y2="0" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.72"/>
-                  <stop offset="100%" stop-color="#FEF08A" stop-opacity="0"/>
-                </linearGradient>
-              </defs>
-              <!-- Subtle Headlight Cones (toggled when moving/ignition ON) -->
-              <g class="esn-headlight-beams" style="opacity:0.85;">
-                <path d="M22 14 L15 2 L28 2 L27 14 Z" fill="url(#esnBeamGrad)"/>
-                <path d="M37 14 L36 2 L49 2 L42 14 Z" fill="url(#esnBeamGrad)"/>
-              </g>
-              <!-- Side Mirrors -->
-              <path d="M19 25 L14.5 26.8 C13.8 27.1 13.8 28.4 14.7 28.6 L19.2 28.8 Z" fill="#E2E8F0" stroke="#64748B" stroke-width="0.9"/>
-              <path d="M45 25 L49.5 26.8 C50.2 27.1 50.2 28.4 49.3 28.6 L44.8 28.8 Z" fill="#E2E8F0" stroke="#64748B" stroke-width="0.9"/>
-              <!-- Main Sculpted Chassis -->
-              <rect x="19" y="10" width="26" height="44" rx="11" fill="url(#esnBodyGrad)" stroke="#475569" stroke-width="1.35"/>
-              <!-- Hood Creases -->
-              <path d="M24 14 L25.5 21" stroke="#CBD5E1" stroke-width="1" stroke-linecap="round"/>
-              <path d="M40 14 L38.5 21" stroke="#CBD5E1" stroke-width="1" stroke-linecap="round"/>
-              <!-- Panoramic Cabin Glass -->
-              <path d="M22.5 24 C23.5 19.5 27 18.2 32 18.2 C37 18.2 40.5 19.5 41.5 24 L40.6 44.5 C39.8 47.4 36.5 48.2 32 48.2 C27.5 48.2 24.2 47.4 23.4 44.5 Z" fill="url(#esnGlassGrad)"/>
-              <!-- Roof Panel -->
-              <rect x="24.5" y="26.5" width="15" height="14.5" rx="4" fill="url(#esnRoofGrad)" stroke="#94A3B8" stroke-width="0.7"/>
-              <!-- Windshield Glint -->
-              <path d="M25.5 21.3 C28 20.3 36 20.3 38.5 21.3" stroke="#94A3B8" stroke-width="1" stroke-linecap="round" opacity="0.55"/>
-              <!-- LED Headlights -->
-              <path d="M22 12.2 C23.5 11.2 25.5 11.2 26.8 12.2" stroke="#FEF08A" stroke-width="2" stroke-linecap="round"/>
-              <path d="M37.2 12.2 C38.5 11.2 40.5 11.2 42 12.2" stroke="#FEF08A" stroke-width="2" stroke-linecap="round"/>
-              <!-- LED Taillights / Brake Glow -->
-              <rect class="esn-brakelights" x="21.5" y="51.2" width="6.5" height="2" rx="1" fill="#EF4444"/>
-              <rect class="esn-brakelights" x="36" y="51.2" width="6.5" height="2" rx="1" fill="#EF4444"/>
-            </svg>
-          </div>
-        </div>
-      </div>
-    `,
-    iconSize: [96, 86],
-    iconAnchor: [48, 52],
-  });
-
-const startPinIcon = L.divIcon({
-  className: "custom-pin-icon",
-  html: `<div style="width:22px;height:22px;border-radius:9999px;background:#16a34a;border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:900;">A</div>`,
-  iconSize: [22, 22],
-  iconAnchor: [11, 11],
-});
-
-const endPinIcon = L.divIcon({
-  className: "custom-pin-icon",
-  html: `<div style="width:22px;height:22px;border-radius:9999px;background:#dc2626;border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:900;">B</div>`,
-  iconSize: [22, 22],
-  iconAnchor: [11, 11],
-});
-
-const createStopIcon = (isIdle: boolean) =>
-  L.divIcon({
-    className: "custom-stop-icon",
-    html: `<div style="width:20px;height:20px;border-radius:9999px;background:${isIdle ? "#f59e0b" : "#334155"};border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,0.3);display:flex;align-items:center;justify-content:center;color:#fff;font-size:9px;font-weight:900;">${isIdle ? "I" : "P"}</div>`,
-    iconSize: [20, 20],
-    iconAnchor: [10, 10],
-  });
-
-const createOverspeedIcon = (speed: number, index: number, isActive = false) =>
-  L.divIcon({
-    className: "custom-overspeed-icon",
-    html: `
-      <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);pointer-events:auto;">
-        <div style="display:inline-flex;align-items:center;gap:4px;background:${isActive ? "#991b1b" : "#dc2626"};color:#fff;border:2px solid #fff;border-radius:999px;padding:3px 8px;font-size:10px;font-weight:900;white-space:nowrap;box-shadow:0 4px 12px rgba(220,38,38,0.55);${isActive ? "transform:scale(1.1);" : ""}">
-          <span style="display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:999px;background:#fef08a;color:#991b1b;font-size:9px;font-weight:900;">!</span>
-          <span>#${index + 1} · ${Math.round(speed)} km/h</span>
-        </div>
-        <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid #dc2626;margin-top:-1px;filter:drop-shadow(0 2px 2px rgba(0,0,0,0.3));"></div>
-        <div style="width:10px;height:10px;border-radius:999px;background:#dc2626;border:2px solid #fff;box-shadow:0 0 0 4px rgba(220,38,38,0.3);margin-top:1px;"></div>
-      </div>
-    `,
-    iconSize: [0, 0],
-    iconAnchor: [0, 0],
-  });
+import { MAPBOX_STYLES, MAPBOX_TOKEN, type MapStyle } from "@/config/mapTiles";
+import {
+  buildGeofencesGeoJson,
+  computeBearingDeg,
+  ensure3DBuildingsLayer,
+  interpolateAngleDeg,
+  matchRouteWithMapbox,
+} from "@/utils/mapboxUtils";
 
 const haversineKm = (a: [number, number], b: [number, number]): number => {
   const R = 6371;
@@ -140,18 +22,6 @@ const haversineKm = (a: [number, number], b: [number, number]): number => {
     Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
   return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 };
-
-const parseCircleGeom = (geom: string): [number, number] | null => {
-  const parts = (geom || "").split(",").map((s) => parseFloat(s.trim()));
-  if (parts.length !== 2 || Number.isNaN(parts[0]) || Number.isNaN(parts[1])) return null;
-  return [parts[0] as number, parts[1] as number];
-};
-
-const parsePolygonGeom = (geom: string): Array<[number, number]> =>
-  (geom || "")
-    .split("#")
-    .map((p) => p.split(",").map((s) => parseFloat(s.trim())))
-    .filter((p) => p.length === 2 && !Number.isNaN(p[0]) && !Number.isNaN(p[1])) as Array<[number, number]>;
 
 interface Point {
   lat: number;
@@ -168,146 +38,100 @@ interface MapPlaybackProps {
   onProgress?: (index: number) => void;
 }
 
-const VehicleMarker = ({
-  position,
-  rotationAngle,
-  speed,
-  ignition,
-}: {
-  position: [number, number];
-  rotationAngle: number;
-  speed: number;
-  ignition: string;
-}) => {
-  const markerRef = useRef<any>(null);
-  const icon = useMemo(() => createVehicleIcon(), []);
-
-  useEffect(() => {
-    const el = markerRef.current?.getElement?.() as HTMLElement | null;
-    if (!el) return;
-
-    const rotator = el.querySelector<HTMLElement>(".esn-car-rotator");
-    if (rotator) {
-      rotator.style.transform = `rotate(${rotationAngle}deg)`;
-    }
-
-    const roundedSpeed = Math.round(Number(speed || 0));
-    const isMoving = roundedSpeed >= 2;
-    const isOverspeed = roundedSpeed > 90;
-    const isIdle = !isMoving && ignition === "ON";
-
-    const statusColor = isOverspeed
-      ? "#ef4444"
-      : isMoving
-        ? "#10b981"
-        : isIdle
-          ? "#f59e0b"
-          : "#64748b";
-
-    const halo = el.querySelector<HTMLElement>(".esn-car-halo");
-    if (halo) {
-      halo.style.setProperty("--halo-color", statusColor);
-      halo.style.opacity = isMoving || isIdle ? "1" : "0.35";
-    }
-
-    const dot = el.querySelector<HTMLElement>(".esn-speed-dot");
-    if (dot) dot.style.background = statusColor;
-
-    const label = el.querySelector<HTMLElement>(".esn-speed-text");
-    if (label) {
-      label.textContent = isMoving ? `${roundedSpeed} km/h` : isIdle ? "IDLE" : "PARKED";
-    }
-
-    const beams = el.querySelector<HTMLElement>(".esn-headlight-beams");
-    if (beams) {
-      beams.style.opacity = isMoving ? "0.9" : isIdle ? "0.4" : "0";
-    }
-
-    el.querySelectorAll<HTMLElement>(".esn-brakelights").forEach((bl: HTMLElement) => {
-      bl.style.filter = !isMoving && ignition === "ON" ? "drop-shadow(0 0 4px #ef4444)" : "none";
-      bl.style.opacity = !isMoving && ignition !== "ON" ? "0.45" : "1";
-    });
-  }, [rotationAngle, speed, ignition, position]);
-
-  return <AnyMarker position={position} icon={icon} ref={markerRef} zIndexOffset={1000} />;
+const createCarMarkerDom = (): HTMLDivElement => {
+  const wrap = document.createElement("div");
+  wrap.className = "esn-car-wrap";
+  wrap.innerHTML = `
+    <div class="esn-speed-pill">
+      <span class="esn-speed-dot"></span>
+      <span class="esn-speed-text">0 km/h</span>
+    </div>
+    <div class="esn-car-stage">
+      <div class="esn-car-halo"></div>
+      <div class="esn-car-rotator">
+        <svg width="46" height="46" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" class="esn-car-svg">
+          <defs>
+            <linearGradient id="esnBodyGrad" x1="18" y1="10" x2="46" y2="54" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FFFFFF"/>
+              <stop offset="55%" stop-color="#F1F5F9"/>
+              <stop offset="100%" stop-color="#CBD5E1"/>
+            </linearGradient>
+            <linearGradient id="esnGlassGrad" x1="32" y1="18" x2="32" y2="47" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#1E293B"/>
+              <stop offset="50%" stop-color="#0F172A"/>
+              <stop offset="100%" stop-color="#334155"/>
+            </linearGradient>
+            <linearGradient id="esnRoofGrad" x1="24" y1="26" x2="40" y2="41" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FFFFFF"/>
+              <stop offset="100%" stop-color="#E2E8F0"/>
+            </linearGradient>
+            <linearGradient id="esnBeamGrad" x1="32" y1="13" x2="32" y2="0" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#FEF08A" stop-opacity="0.72"/>
+              <stop offset="100%" stop-color="#FEF08A" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <g class="esn-headlight-beams" style="opacity:0.85;">
+            <path d="M22 14 L15 2 L28 2 L27 14 Z" fill="url(#esnBeamGrad)"/>
+            <path d="M37 14 L36 2 L49 2 L42 14 Z" fill="url(#esnBeamGrad)"/>
+          </g>
+          <path d="M19 25 L14.5 26.8 C13.8 27.1 13.8 28.4 14.7 28.6 L19.2 28.8 Z" fill="#E2E8F0" stroke="#64748B" stroke-width="0.9"/>
+          <path d="M45 25 L49.5 26.8 C50.2 27.1 50.2 28.4 49.3 28.6 L44.8 28.8 Z" fill="#E2E8F0" stroke="#64748B" stroke-width="0.9"/>
+          <rect x="19" y="10" width="26" height="44" rx="11" fill="url(#esnBodyGrad)" stroke="#475569" stroke-width="1.35"/>
+          <path d="M24 14 L25.5 21" stroke="#CBD5E1" stroke-width="1" stroke-linecap="round"/>
+          <path d="M40 14 L38.5 21" stroke="#CBD5E1" stroke-width="1" stroke-linecap="round"/>
+          <path d="M22.5 24 C23.5 19.5 27 18.2 32 18.2 C37 18.2 40.5 19.5 41.5 24 L40.6 44.5 C39.8 47.4 36.5 48.2 32 48.2 C27.5 48.2 24.2 47.4 23.4 44.5 Z" fill="url(#esnGlassGrad)"/>
+          <rect x="24.5" y="26.5" width="15" height="14.5" rx="4" fill="url(#esnRoofGrad)" stroke="#94A3B8" stroke-width="0.7"/>
+          <path d="M25.5 21.3 C28 20.3 36 20.3 38.5 21.3" stroke="#94A3B8" stroke-width="1" stroke-linecap="round" opacity="0.55"/>
+          <path d="M22 12.2 C23.5 11.2 25.5 11.2 26.8 12.2" stroke="#FEF08A" stroke-width="2" stroke-linecap="round"/>
+          <path d="M37.2 12.2 C38.5 11.2 40.5 11.2 42 12.2" stroke="#FEF08A" stroke-width="2" stroke-linecap="round"/>
+          <rect class="esn-brakelights" x="21.5" y="51.2" width="6.5" height="2" rx="1" fill="#EF4444"/>
+          <rect class="esn-brakelights" x="36" y="51.2" width="6.5" height="2" rx="1" fill="#EF4444"/>
+        </svg>
+      </div>
+    </div>
+  `;
+  return wrap;
 };
 
-const MapBoundsAndFollow = ({
-  allCoords,
-  currentPos,
-  followCar,
-  isFullscreen,
-  fitTrigger,
-  focusCoord,
-}: {
-  allCoords: [number, number][];
-  currentPos: [number, number];
-  followCar: boolean;
-  isFullscreen: boolean;
-  fitTrigger: number;
-  focusCoord: { pos: [number, number]; nonce: number } | null;
-}) => {
-  const map = useMap();
-  const fittedRef = useRef(false);
+const createEndpointDom = (label: "A" | "B", bgColor: string): HTMLDivElement => {
+  const el = document.createElement("div");
+  el.style.cssText = `width:22px;height:22px;border-radius:9999px;background:${bgColor};border:2.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;color:#fff;font-size:10px;font-weight:900;`;
+  el.textContent = label;
+  return el;
+};
 
-  const fitAll = () => {
-    map.invalidateSize();
-    if (allCoords.length > 1) {
-      const bounds = L.latLngBounds(allCoords);
-      if (bounds.isValid()) {
-        map.fitBounds(bounds, { padding: [45, 45], maxZoom: 16 });
-      }
-    } else if (allCoords.length === 1 && allCoords[0]) {
-      map.setView(allCoords[0], 15);
-    }
-  };
+const createStopDom = (isIdle: boolean): HTMLDivElement => {
+  const el = document.createElement("div");
+  el.style.cssText = `width:20px;height:20px;border-radius:9999px;background:${isIdle ? "#f59e0b" : "#334155"};border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,0.35);display:flex;align-items:center;justify-content:center;color:#fff;font-size:9px;font-weight:900;cursor:pointer;`;
+  el.textContent = isIdle ? "I" : "P";
+  return el;
+};
 
-  useEffect(() => {
-    fittedRef.current = false;
-  }, [allCoords]);
-
-  useEffect(() => {
-    const timer = setTimeout(fitAll, 220);
-    return () => clearTimeout(timer);
-  }, [isFullscreen, fitTrigger, map]);
-
-  useEffect(() => {
-    if (!fittedRef.current && allCoords.length > 0) {
-      fittedRef.current = true;
-      setTimeout(fitAll, 60);
-    }
-  }, [allCoords, map]);
-
-  useEffect(() => {
-    if (focusCoord && focusCoord.pos[0] !== 0 && focusCoord.pos[1] !== 0) {
-      map.flyTo(focusCoord.pos, Math.max(map.getZoom(), 16), { duration: 0.6 });
-    }
-  }, [focusCoord, map]);
-
-  useEffect(() => {
-    if (followCar && currentPos[0] !== 0 && currentPos[1] !== 0) {
-      const bounds = map.getBounds();
-      if (!bounds.pad(-0.15).contains(currentPos)) {
-        map.panTo(currentPos, { animate: true, duration: 0.35 });
-      }
-    }
-  }, [currentPos, followCar, map]);
-
-  return null;
+const createOverspeedDom = (speed: number, index: number, isActive: boolean): HTMLDivElement => {
+  const el = document.createElement("div");
+  el.style.cssText = "display:flex;flex-direction:column;align-items:center;cursor:pointer;";
+  el.innerHTML = `
+    <div style="display:inline-flex;align-items:center;gap:4px;background:${isActive ? "#991b1b" : "#dc2626"};color:#fff;border:2px solid #fff;border-radius:999px;padding:3px 8px;font-size:10px;font-weight:900;white-space:nowrap;box-shadow:0 4px 12px rgba(220,38,38,0.55);${isActive ? "transform:scale(1.1);" : ""}">
+      <span style="display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:999px;background:#fef08a;color:#991b1b;font-size:9px;font-weight:900;">!</span>
+      <span>#${index + 1} · ${Math.round(speed)} km/h</span>
+    </div>
+    <div style="width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-top:7px solid #dc2626;margin-top:-1px;"></div>
+    <div style="width:10px;height:10px;border-radius:999px;background:#dc2626;border:2px solid #fff;box-shadow:0 0 0 4px rgba(220,38,38,0.3);margin-top:1px;"></div>
+  `;
+  return el;
 };
 
 export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90, onProgress }: MapPlaybackProps) {
   const [speedLimit, setSpeedLimit] = useState<number>(initialSpeedLimit);
   const [activeOverspeedIdx, setActiveOverspeedIdx] = useState<number | null>(null);
-  const [focusCoord, setFocusCoord] = useState<{ pos: [number, number]; nonce: number } | null>(null);
   const validPoints = useMemo(
     () => (points || []).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && (p.lat !== 0 || p.lng !== 0)),
-    [points]
+    [points],
   );
 
   const allCoords = useMemo<[number, number][]>(
     () => validPoints.map((p) => [p.lat, p.lng]),
-    [validPoints]
+    [validPoints],
   );
 
   // Precompute cumulative distance (km), speed-colored segments, stops/idling, and overspeed peaks
@@ -332,8 +156,7 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
       }
     }
 
-    // Speed-colored polyline chunks (merge consecutive segments of same color band)
-    const speedSegments: Array<{ color: string; positions: [number, number][] }> = [];
+    const speedSegments: Array<{ color: string; coordsLngLat: [number, number][] }> = [];
     const bandColor = (spd: number) => (spd > speedLimit ? "#ef4444" : spd >= 60 ? "#f59e0b" : "#10b981");
     for (let i = 1; i < validPoints.length; i++) {
       const prev = validPoints[i - 1]!;
@@ -341,13 +164,12 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
       const color = bandColor(Math.max(Number(prev.gpsSpeed || 0), Number(cur.gpsSpeed || 0)));
       const last = speedSegments[speedSegments.length - 1];
       if (last && last.color === color) {
-        last.positions.push([cur.lat, cur.lng]);
+        last.coordsLngLat.push([cur.lng, cur.lat]);
       } else {
-        speedSegments.push({ color, positions: [[prev.lat, prev.lng], [cur.lat, cur.lng]] });
+        speedSegments.push({ color, coordsLngLat: [[prev.lng, prev.lat], [cur.lng, cur.lat]] });
       }
     }
 
-    // Detect stops & idling clusters (< 2 km/h for >= 3 minutes)
     const stops: Array<{
       lat: number;
       lng: number;
@@ -384,17 +206,14 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
       }
     }
 
-    // Detect overspeed events (> speedLimit km/h) with exact peak pin, route stretch, duration & timeline index
     const overspeeds: Array<{
       lat: number;
       lng: number;
       speed: number;
       gpsTime: string;
       pointIndex: number;
-      startIndex: number;
-      endIndex: number;
       durationSec: number;
-      segmentCoords: [number, number][];
+      segmentLngLat: [number, number][];
     }> = [];
     let osStartIdx: number | null = null;
     let peakPt: Point | null = null;
@@ -409,19 +228,14 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
       const durationSec = !isNaN(t0) && !isNaN(t1) ? Math.max(0, Math.round((t1 - t0) / 1000)) : 0;
       const segStart = Math.max(0, osStartIdx - 1);
       const segEnd = Math.min(validPoints.length - 1, endIdx + 1);
-      const segmentCoords: [number, number][] = validPoints
-        .slice(segStart, segEnd + 1)
-        .map((p) => [p.lat, p.lng]);
       overspeeds.push({
         lat: peakPt.lat,
         lng: peakPt.lng,
         speed: Number(peakPt.gpsSpeed),
         gpsTime: peakPt.gpsTime,
         pointIndex: peakIdx,
-        startIndex: osStartIdx,
-        endIndex: endIdx,
         durationSec,
-        segmentCoords,
+        segmentLngLat: validPoints.slice(segStart, segEnd + 1).map((p) => [p.lng, p.lat]),
       });
       osStartIdx = null;
       peakPt = null;
@@ -440,9 +254,7 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
         flushOverspeed(i - 1);
       }
     }
-    if (osStartIdx !== null) {
-      flushOverspeed(validPoints.length - 1);
-    }
+    if (osStartIdx !== null) flushOverspeed(validPoints.length - 1);
 
     return {
       cumDist,
@@ -466,21 +278,50 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Map enhancement controls
   const [mapStyle, setMapStyle] = useState<MapStyle>("street");
+  const [is3D, setIs3D] = useState(true);
+  const [roadSnapEnabled, setRoadSnapEnabled] = useState(true);
+  const [snappedRouteLngLat, setSnappedRouteLngLat] = useState<[number, number][] | null>(null);
   const [showSpeedHeatmap, setShowSpeedHeatmap] = useState(true);
   const [showStops, setShowStops] = useState(true);
   const [showOverspeeds, setShowOverspeeds] = useState(true);
   const [showGeofences, setShowGeofences] = useState(false);
   const [geofences, setGeofences] = useState<GeofenceRecord[]>([]);
   const [followCar, setFollowCar] = useState(true);
-  const [fitTrigger, setFitTrigger] = useState(0);
+
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<mapboxgl.Map | null>(null);
+  const styleLoadedRef = useRef(false);
+  const currentStyleRef = useRef<MapStyle>(mapStyle);
+  const carMarkerRef = useRef<mapboxgl.Marker | null>(null);
+  const staticMarkersRef = useRef<mapboxgl.Marker[]>([]);
+
+  const formatTimeSafe = (raw?: string) => {
+    if (!raw) return "--:--:--";
+    const d = new Date(raw);
+    return isNaN(d.getTime()) ? "--:--:--" : format(d, "HH:mm:ss");
+  };
 
   useEffect(() => {
     getSecurityOverview()
       .then((res) => setGeofences((res.geofences || []).filter((g) => g.isActive)))
       .catch(() => {});
   }, []);
+
+  // Snap raw GPS trail to roads via Mapbox Map Matching API whenever points change
+  useEffect(() => {
+    let cancelled = false;
+    setSnappedRouteLngLat(null);
+    if (!roadSnapEnabled || validPoints.length < 2) return;
+    matchRouteWithMapbox(validPoints).then((res) => {
+      if (!cancelled && res && res.length >= 2) {
+        setSnappedRouteLngLat(res);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [validPoints, roadSnapEnabled]);
 
   useEffect(() => {
     if (!isFullscreen) return;
@@ -510,20 +351,6 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
     start[1] + (end[1] - start[1]) * t,
   ];
 
-  const computeBearing = (start: [number, number], end: [number, number], fallback: number) => {
-    const dLat = end[0] - start[0];
-    const cosLat = Math.cos((start[0] * Math.PI) / 180);
-    const dLng = (end[1] - start[1]) * cosLat;
-    if (Math.abs(dLat) < 1e-6 && Math.abs(dLng) < 1e-6) return fallback;
-    const angle = (Math.atan2(dLng, dLat) * 180) / Math.PI;
-    return (angle + 360) % 360;
-  };
-
-  const interpolateAngle = (from: number, to: number, t: number) => {
-    const diff = ((to - from + 540) % 360) - 180;
-    return (from + diff * t + 360) % 360;
-  };
-
   const animate = () => {
     if (!isPlayingRef.current) return;
     const i = indexRef.current;
@@ -538,9 +365,9 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
     const start: [number, number] = [startPoint.lat, startPoint.lng];
     const end: [number, number] = [endPoint.lat, endPoint.lng];
     const startBearing =
-      startPoint.direction || computeBearing(start, end, 0);
+      startPoint.direction || computeBearingDeg(start[0], start[1], end[0], end[1], 0);
     const targetBearing =
-      computeBearing(start, end, endPoint.direction || startBearing);
+      computeBearingDeg(start[0], start[1], end[0], end[1], endPoint.direction || startBearing);
 
     const duration = Math.max(80, 600 / speedRef.current);
 
@@ -552,7 +379,7 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
       if (progress < 1) {
         const pos = interpolate(start, end, progress);
         setCurrentPos(pos);
-        setCurrentDirection(interpolateAngle(startBearing, targetBearing, Math.min(1, progress * 1.6)));
+        setCurrentDirection(interpolateAngleDeg(startBearing, targetBearing, Math.min(1, progress * 1.6)));
         animationRef.current = requestAnimationFrame(step);
       } else {
         startTimeRef.current = null;
@@ -591,12 +418,6 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
     };
   }, [isPlaying, playbackSpeed]);
 
-  useEffect(() => {
-    if (validPoints.length > 0) {
-      resetPlayback();
-    }
-  }, [validPoints]);
-
   const resetPlayback = () => {
     setIsPlaying(false);
     isPlayingRef.current = false;
@@ -613,6 +434,298 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
     startTimeRef.current = null;
   };
 
+  useEffect(() => {
+    if (validPoints.length > 0) {
+      resetPlayback();
+    }
+  }, [validPoints]);
+
+  const fitRouteBounds = () => {
+    const map = mapRef.current;
+    if (!map || allCoords.length === 0) return;
+    if (allCoords.length === 1) {
+      map.flyTo({ center: [allCoords[0]![1], allCoords[0]![0]], zoom: 15, pitch: is3D ? 42 : 0 });
+      return;
+    }
+    const bounds = new mapboxgl.LngLatBounds();
+    allCoords.forEach(([la, ln]) => bounds.extend([ln, la]));
+    map.fitBounds(bounds, { padding: 55, maxZoom: 16, pitch: is3D ? 30 : 0, duration: 750 });
+  };
+
+  const syncVectorLayers = (map: mapboxgl.Map) => {
+    if (!styleLoadedRef.current) return;
+
+    const upsertGeoJsonLayer = (
+      sourceId: string,
+      layerId: string,
+      data: any,
+      type: "line" | "fill",
+      paint: Record<string, any>,
+    ) => {
+      const existing = map.getSource(sourceId) as mapboxgl.GeoJSONSource | undefined;
+      if (existing) {
+        existing.setData(data);
+        return;
+      }
+      map.addSource(sourceId, { type: "geojson", data });
+      map.addLayer({ id: layerId, type, source: sourceId, paint } as any);
+    };
+
+    // 1. Geofences
+    const gfFc = showGeofences ? buildGeofencesGeoJson(geofences) : { type: "FeatureCollection", features: [] };
+    upsertGeoJsonLayer("pb-geofences", "pb-geofences-fill", gfFc, "fill", {
+      "fill-color": ["get", "color"],
+      "fill-opacity": 0.14,
+    });
+    if (!map.getLayer("pb-geofences-line")) {
+      map.addLayer({
+        id: "pb-geofences-line",
+        type: "line",
+        source: "pb-geofences",
+        paint: { "line-color": ["get", "color"], "line-width": 2 },
+      });
+    }
+
+    // 2. Road-snapped full base route (subtle casing under heatmap/active trail)
+    const baseRouteLngLat =
+      roadSnapEnabled && snappedRouteLngLat && snappedRouteLngLat.length >= 2
+        ? snappedRouteLngLat
+        : allCoords.map(([la, ln]) => [ln, la] as [number, number]);
+    const baseFc =
+      baseRouteLngLat.length > 1
+        ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "LineString", coordinates: baseRouteLngLat } }] }
+        : { type: "FeatureCollection", features: [] };
+    upsertGeoJsonLayer("pb-base-route", "pb-base-route-line", baseFc, "line", {
+      "line-color": "#64748b",
+      "line-width": showSpeedHeatmap ? 7 : 4,
+      "line-opacity": showSpeedHeatmap ? 0.28 : 0.65,
+    });
+
+    // 3. Speed-colored route heatmap
+    const heatFeatures = showSpeedHeatmap
+      ? analytics.speedSegments.map((seg) => ({
+          type: "Feature",
+          properties: { color: seg.color },
+          geometry: { type: "LineString", coordinates: seg.coordsLngLat },
+        }))
+      : [];
+    upsertGeoJsonLayer("pb-heat", "pb-heat-line", { type: "FeatureCollection", features: heatFeatures }, "line", {
+      "line-color": ["get", "color"],
+      "line-width": 4.5,
+      "line-opacity": 0.88,
+    });
+
+    // 4. Active travelled path highlight
+    const activeCoordsLngLat = path.map(([la, ln]) => [ln, la]);
+    const activeFc =
+      activeCoordsLngLat.length > 1
+        ? { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "LineString", coordinates: activeCoordsLngLat } }] }
+        : { type: "FeatureCollection", features: [] };
+    upsertGeoJsonLayer("pb-active", "pb-active-line", activeFc, "line", {
+      "line-color": showSpeedHeatmap ? "#0f172a" : "#FF5722",
+      "line-width": showSpeedHeatmap ? 3 : 5,
+      "line-opacity": 0.9,
+    });
+
+    // 5. Red overspeed road stretches
+    const osFeatures = showOverspeeds
+      ? analytics.overspeeds
+          .filter((os) => os.segmentLngLat.length > 1)
+          .map((os, idx) => ({
+            type: "Feature",
+            properties: { weight: activeOverspeedIdx === idx ? 9 : 7 },
+            geometry: { type: "LineString", coordinates: os.segmentLngLat },
+          }))
+      : [];
+    upsertGeoJsonLayer("pb-overspeed", "pb-overspeed-line", { type: "FeatureCollection", features: osFeatures }, "line", {
+      "line-color": "#dc2626",
+      "line-width": ["get", "weight"],
+      "line-opacity": 0.92,
+    });
+  };
+
+  // Initialize Mapbox GL JS instance once
+  useEffect(() => {
+    if (!mapContainerRef.current || mapRef.current || validPoints.length === 0) return;
+    mapboxgl.accessToken = MAPBOX_TOKEN;
+
+    const first = validPoints[0]!;
+    const map = new mapboxgl.Map({
+      container: mapContainerRef.current,
+      style: MAPBOX_STYLES[mapStyle].styleUrl,
+      center: [first.lng, first.lat],
+      zoom: 15,
+      pitch: is3D ? 42 : 0,
+      antialias: true,
+    });
+
+    map.addControl(new mapboxgl.NavigationControl({ showCompass: true }), "bottom-right");
+
+    const carEl = createCarMarkerDom();
+    const carMarker = new mapboxgl.Marker({ element: carEl, anchor: "center" })
+      .setLngLat([first.lng, first.lat])
+      .addTo(map);
+    carMarkerRef.current = carMarker;
+
+    map.on("style.load", () => {
+      styleLoadedRef.current = true;
+      ensure3DBuildingsLayer(map);
+      syncVectorLayers(map);
+      fitRouteBounds();
+    });
+
+    mapRef.current = map;
+    return () => {
+      staticMarkersRef.current.forEach((m) => m.remove());
+      staticMarkersRef.current = [];
+      carMarkerRef.current?.remove();
+      carMarkerRef.current = null;
+      map.remove();
+      mapRef.current = null;
+      styleLoadedRef.current = false;
+    };
+  }, [validPoints.length > 0]);
+
+  // Style switcher
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || currentStyleRef.current === mapStyle) return;
+    currentStyleRef.current = mapStyle;
+    styleLoadedRef.current = false;
+    map.setStyle(MAPBOX_STYLES[mapStyle].styleUrl);
+  }, [mapStyle]);
+
+  // 2D / 3D toggle
+  useEffect(() => {
+    mapRef.current?.easeTo({ pitch: is3D ? 42 : 0, duration: 400 });
+  }, [is3D]);
+
+  // Resize cleanly when fullscreen changes
+  useEffect(() => {
+    const t = setTimeout(() => {
+      mapRef.current?.resize();
+      fitRouteBounds();
+    }, 220);
+    return () => clearTimeout(t);
+  }, [isFullscreen]);
+
+  // Keep vector layers synchronized
+  useEffect(() => {
+    if (mapRef.current && styleLoadedRef.current) {
+      syncVectorLayers(mapRef.current);
+    }
+  }, [allCoords, snappedRouteLngLat, roadSnapEnabled, path, showSpeedHeatmap, showOverspeeds, showGeofences, geofences, activeOverspeedIdx, analytics]);
+
+  // Rebuild Start/End, Stops & Overspeed pins cleanly
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    staticMarkersRef.current.forEach((m) => m.remove());
+    staticMarkersRef.current = [];
+
+    if (allCoords.length > 0) {
+      staticMarkersRef.current.push(
+        new mapboxgl.Marker({ element: createEndpointDom("A", "#16a34a") })
+          .setLngLat([allCoords[0]![1], allCoords[0]![0]])
+          .addTo(map),
+      );
+    }
+    if (allCoords.length > 1) {
+      const last = allCoords[allCoords.length - 1]!;
+      staticMarkersRef.current.push(
+        new mapboxgl.Marker({ element: createEndpointDom("B", "#dc2626") })
+          .setLngLat([last[1], last[0]])
+          .addTo(map),
+      );
+    }
+
+    if (showStops) {
+      for (const st of analytics.stops) {
+        const popup = new mapboxgl.Popup({ offset: 14 }).setHTML(`
+          <div style="font-size:12px;color:#111827;">
+            <strong>${st.isIdle ? "Idling Stop (Ignition ON)" : "Parked Stop"}</strong>
+            <div>Duration: <strong>${st.durationMin} min</strong></div>
+            <div style="color:#6b7280;">${formatTimeSafe(st.startTime)} – ${formatTimeSafe(st.endTime)}</div>
+          </div>
+        `);
+        staticMarkersRef.current.push(
+          new mapboxgl.Marker({ element: createStopDom(st.isIdle) })
+            .setLngLat([st.lng, st.lat])
+            .setPopup(popup)
+            .addTo(map),
+        );
+      }
+    }
+
+    if (showOverspeeds) {
+      analytics.overspeeds.forEach((os, idx) => {
+        const el = createOverspeedDom(os.speed, idx, activeOverspeedIdx === idx);
+        el.addEventListener("click", () => setActiveOverspeedIdx(idx));
+        const durStr =
+          os.durationSec >= 60 ? `${Math.floor(os.durationSec / 60)}m ${os.durationSec % 60}s` : `${os.durationSec}s`;
+        const popup = new mapboxgl.Popup({ offset: 18 }).setHTML(`
+          <div style="font-size:12px;color:#111827;min-width:160px;">
+            <div style="font-weight:700;color:#dc2626;margin-bottom:3px;">Overspeed #${idx + 1} (+${Math.round(os.speed - speedLimit)} km/h)</div>
+            <div>Peak Speed: <strong>${Math.round(os.speed)} km/h</strong> (Limit: ${speedLimit})</div>
+            ${os.durationSec > 0 ? `<div>Duration: <strong>${durStr}</strong></div>` : ""}
+            <div style="color:#6b7280;">Time: ${formatTimeSafe(os.gpsTime)}</div>
+          </div>
+        `);
+        staticMarkersRef.current.push(
+          new mapboxgl.Marker({ element: el, anchor: "bottom" })
+            .setLngLat([os.lng, os.lat])
+            .setPopup(popup)
+            .addTo(map),
+        );
+      });
+    }
+  }, [allCoords, analytics, showStops, showOverspeeds, activeOverspeedIdx, speedLimit]);
+
+  const currentPoint = validPoints[currentIndex] || validPoints[0];
+
+  // Update live animated car marker & smooth Uber follow camera
+  useEffect(() => {
+    const marker = carMarkerRef.current;
+    const map = mapRef.current;
+    if (!marker || !currentPoint) return;
+    if (currentPos[0] === 0 && currentPos[1] === 0) return;
+
+    marker.setLngLat([currentPos[1], currentPos[0]]);
+    const el = marker.getElement();
+    const rotator = el.querySelector<HTMLElement>(".esn-car-rotator");
+    if (rotator) rotator.style.transform = `rotate(${currentDirection}deg)`;
+
+    const roundedSpeed = Math.round(Number(currentPoint.gpsSpeed || 0));
+    const isMoving = roundedSpeed >= 2;
+    const isOverspeed = roundedSpeed > speedLimit;
+    const isIdle = !isMoving && currentPoint.ignition === "ON";
+    const statusColor = isOverspeed ? "#ef4444" : isMoving ? "#10b981" : isIdle ? "#f59e0b" : "#64748b";
+
+    const halo = el.querySelector<HTMLElement>(".esn-car-halo");
+    if (halo) {
+      halo.style.setProperty("--halo-color", statusColor);
+      halo.style.opacity = isMoving || isIdle ? "1" : "0.35";
+    }
+    const dot = el.querySelector<HTMLElement>(".esn-speed-dot");
+    if (dot) dot.style.background = statusColor;
+    const label = el.querySelector<HTMLElement>(".esn-speed-text");
+    if (label) label.textContent = isMoving ? `${roundedSpeed} km/h` : isIdle ? "IDLE" : "PARKED";
+    const beams = el.querySelector<HTMLElement>(".esn-headlight-beams");
+    if (beams) beams.style.opacity = isMoving ? "0.9" : isIdle ? "0.4" : "0";
+    el.querySelectorAll<HTMLElement>(".esn-brakelights").forEach((bl) => {
+      bl.style.filter = !isMoving && currentPoint.ignition === "ON" ? "drop-shadow(0 0 4px #ef4444)" : "none";
+      bl.style.opacity = !isMoving && currentPoint.ignition !== "ON" ? "0.45" : "1";
+    });
+
+    if (map && isPlaying && followCar) {
+      map.easeTo({
+        center: [currentPos[1], currentPos[0]],
+        pitch: is3D ? 45 : 0,
+        duration: 180,
+      });
+    }
+  }, [currentPos, currentDirection, currentPoint, isPlaying, followCar, is3D, speedLimit]);
+
   if (validPoints.length === 0) return null;
 
   const jumpToPointIndex = (val: number, flyToPoint = false) => {
@@ -624,8 +737,8 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
       setCurrentPos([pt.lat, pt.lng]);
       setCurrentDirection(pt.direction || 0);
       setPath(validPoints.slice(0, clamped + 1).map((p) => [p.lat, p.lng]));
-      if (flyToPoint) {
-        setFocusCoord({ pos: [pt.lat, pt.lng], nonce: Date.now() });
+      if (flyToPoint && mapRef.current) {
+        mapRef.current.flyTo({ center: [pt.lng, pt.lat], zoom: Math.max(mapRef.current.getZoom(), 16), pitch: is3D ? 45 : 0, duration: 650 });
       }
     }
     onProgress?.(clamped);
@@ -640,15 +753,7 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
     jumpToPointIndex(os.pointIndex, true);
   };
 
-  const formatTimeSafe = (raw?: string) => {
-    if (!raw) return "--:--:--";
-    const d = new Date(raw);
-    return isNaN(d.getTime()) ? "--:--:--" : format(d, "HH:mm:ss");
-  };
-
-  const currentPoint = validPoints[currentIndex] || validPoints[0]!;
   const distanceCovered = analytics.cumDist[currentIndex] || 0;
-  const activeTile = TILE_LAYERS[mapStyle];
 
   return (
     <div
@@ -661,8 +766,7 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
       {/* Map Content */}
       <div className="relative flex-1">
         {/* Top-Right Controls Toolbar */}
-        <div className="absolute top-3 right-3 z-[1100] flex flex-wrap items-center justify-end gap-1.5 max-w-[75%]">
-          {/* Map Style Switcher (Free Leaflet Layers) */}
+        <div className="absolute top-3 right-3 z-[1100] flex flex-wrap items-center justify-end gap-1.5 max-w-[78%]">
           <div className="inline-flex bg-gray-900/90 backdrop-blur-sm border border-white/15 rounded-lg p-0.5 shadow-lg">
             {(["street", "satellite", "dark"] as MapStyle[]).map((st) => (
               <button
@@ -673,12 +777,37 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
                   mapStyle === st ? "bg-orange-500 text-white" : "text-gray-300 hover:text-white"
                 }`}
               >
-                {TILE_LAYERS[st].label}
+                {MAPBOX_STYLES[st].label}
               </button>
             ))}
           </div>
 
-          {/* Overlay Toggles */}
+          <button
+            type="button"
+            onClick={() => setRoadSnapEnabled((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border shadow-lg transition-colors ${
+              roadSnapEnabled
+                ? "bg-indigo-600 text-white border-indigo-500"
+                : "bg-gray-900/90 text-gray-300 border-white/15 hover:text-white"
+            }`}
+            title="Snap route onto Nigerian streets using Mapbox Map Matching"
+          >
+            {roadSnapEnabled && snappedRouteLngLat ? "Road Snap ✓" : "Road Snap"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIs3D((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border shadow-lg transition-colors ${
+              is3D
+                ? "bg-slate-800 text-orange-400 border-orange-500/60"
+                : "bg-gray-900/90 text-gray-300 border-white/15 hover:text-white"
+            }`}
+            title="Toggle 3D perspective camera"
+          >
+            {is3D ? "3D" : "2D"}
+          </button>
+
           <button
             type="button"
             onClick={() => setShowSpeedHeatmap((v) => !v)}
@@ -710,9 +839,7 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
               type="button"
               onClick={() => setShowOverspeeds((v) => !v)}
               className={`px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                showOverspeeds
-                  ? "bg-red-600 text-white"
-                  : "bg-gray-900/90 text-gray-300 hover:text-white"
+                showOverspeeds ? "bg-red-600 text-white" : "bg-gray-900/90 text-gray-300 hover:text-white"
               }`}
               title={`Show overspeeding pointer pins & red zones (>${speedLimit} km/h)`}
             >
@@ -763,14 +890,13 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
 
           <button
             type="button"
-            onClick={() => setFitTrigger((n) => n + 1)}
+            onClick={fitRouteBounds}
             className="px-2.5 py-1.5 bg-gray-900/90 hover:bg-gray-900 border border-white/15 text-gray-200 hover:text-white rounded-lg text-[11px] font-semibold shadow-lg"
             title="Fit entire trip route in view"
           >
             Fit Route
           </button>
 
-          {/* Fullscreen / Enlarge toggle */}
           <button
             type="button"
             onClick={() => setIsFullscreen((prev) => !prev)}
@@ -778,181 +904,11 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
             aria-label={isFullscreen ? "Exit full screen" : "Expand map to full screen"}
             className="bg-gray-900/90 hover:bg-gray-900 backdrop-blur-sm border border-white/20 text-white px-2.5 py-1.5 rounded-lg shadow-lg transition-colors cursor-pointer flex items-center gap-1.5 text-[11px] font-semibold"
           >
-            {isFullscreen ? (
-              <>
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 9L4 4m0 0v5m0-5h5m6 5l5-5m0 0v5m0-5h-5m-6 6l-5 5m0 0v-5m0 5h5m6-5l5 5m0 0v-5m0 5h-5" />
-                </svg>
-                <span>Exit</span>
-              </>
-            ) : (
-              <>
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-                </svg>
-                <span>Enlarge</span>
-              </>
-            )}
+            <span>{isFullscreen ? "Exit" : "Enlarge"}</span>
           </button>
         </div>
 
-        <AnyMapContainer
-          center={[validPoints[0]!.lat, validPoints[0]!.lng]}
-          zoom={15}
-          style={{ height: "100%", width: "100%" }}
-          className="z-10"
-        >
-          <AnyTileLayer key={mapStyle} url={activeTile.url} attribution={activeTile.attribution} />
-
-          {/* Optional Company Geofences Overlay */}
-          {showGeofences &&
-            geofences.map((gf) => {
-              const stroke = gf.color || (gf.zoneCategory === "RESTRICTED" ? "#ef4444" : gf.zoneCategory === "DEPOT" ? "#2563eb" : "#10b981");
-              if (gf.boundaryType === "CIRCLE") {
-                const c = parseCircleGeom(gf.geom);
-                if (!c) return null;
-                return (
-                  <AnyCircle
-                    key={gf.id}
-                    center={c}
-                    radius={gf.radius || 500}
-                    pathOptions={{ color: stroke, fillColor: stroke, fillOpacity: 0.14, weight: 2 }}
-                  >
-                    <AnyPopup>
-                      <div className="text-xs">
-                        <strong>{gf.name}</strong>
-                        <div>{gf.zoneCategory} Zone</div>
-                      </div>
-                    </AnyPopup>
-                  </AnyCircle>
-                );
-              }
-              const polyPts = parsePolygonGeom(gf.geom);
-              if (polyPts.length < 3) return null;
-              return (
-                <AnyPolygon
-                  key={gf.id}
-                  positions={polyPts}
-                  pathOptions={{ color: stroke, fillColor: stroke, fillOpacity: 0.14, weight: 2 }}
-                >
-                  <AnyPopup>
-                    <div className="text-xs">
-                      <strong>{gf.name}</strong>
-                      <div>{gf.zoneCategory} Zone</div>
-                    </div>
-                  </AnyPopup>
-                </AnyPolygon>
-              );
-            })}
-
-          {/* Full Route Track — either Speed-Colored Heatmap or Neutral Dashed */}
-          {showSpeedHeatmap
-            ? analytics.speedSegments.map((seg, idx) => (
-                <AnyPolyline
-                  key={`spd-${idx}`}
-                  positions={seg.positions}
-                  pathOptions={{ color: seg.color, weight: 5, opacity: 0.85 }}
-                />
-              ))
-            : allCoords.length > 1 && (
-                <AnyPolyline
-                  positions={allCoords}
-                  pathOptions={{ color: "#94a3b8", weight: 4, opacity: 0.55, dashArray: "6 6" }}
-                />
-              )}
-
-          {/* Active Travelled Route Highlight */}
-          {path.length > 1 && (
-            <AnyPolyline
-              positions={path}
-              pathOptions={{ color: showSpeedHeatmap ? "#0f172a" : "#FF5722", weight: showSpeedHeatmap ? 3 : 5, opacity: 0.85 }}
-            />
-          )}
-
-          {/* Auto-Detected Stop & Idling Pins */}
-          {showStops &&
-            analytics.stops.map((st, idx) => (
-              <AnyMarker key={`stop-${idx}`} position={[st.lat, st.lng]} icon={createStopIcon(st.isIdle)}>
-                <AnyPopup>
-                  <div className="text-xs space-y-0.5">
-                    <div className="font-bold text-gray-900">{st.isIdle ? "Idling Stop (Ignition ON)" : "Parked Stop"}</div>
-                    <div>Duration: <strong>{st.durationMin} min</strong></div>
-                    <div className="text-gray-500">
-                      {formatTimeSafe(st.startTime)} – {formatTimeSafe(st.endTime)}
-                    </div>
-                  </div>
-                </AnyPopup>
-              </AnyMarker>
-            ))}
-
-          {/* Highlighted Red Overspeed Road Stretches + Pointer Pins */}
-          {showOverspeeds &&
-            analytics.overspeeds.map((os, idx) => (
-              <React.Fragment key={`os-${idx}`}>
-                {os.segmentCoords.length > 1 && (
-                  <AnyPolyline
-                    positions={os.segmentCoords}
-                    pathOptions={{
-                      color: "#dc2626",
-                      weight: activeOverspeedIdx === idx ? 9 : 7,
-                      opacity: 0.92,
-                    }}
-                  />
-                )}
-                <AnyMarker
-                  position={[os.lat, os.lng]}
-                  icon={createOverspeedIcon(os.speed, idx, activeOverspeedIdx === idx)}
-                  zIndexOffset={activeOverspeedIdx === idx ? 950 : 850}
-                  eventHandlers={{
-                    click: () => setActiveOverspeedIdx(idx),
-                  }}
-                >
-                  <AnyPopup>
-                    <div className="text-xs space-y-1 min-w-[165px]">
-                      <div className="font-bold text-red-600 flex items-center justify-between gap-2">
-                        <span>Overspeed #{idx + 1}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 text-[10px]">
-                          +{Math.round(os.speed - speedLimit)} km/h
-                        </span>
-                      </div>
-                      <div>Peak Speed: <strong>{Math.round(os.speed)} km/h</strong> (Limit: {speedLimit})</div>
-                      {os.durationSec > 0 && (
-                        <div>Duration: <strong>{os.durationSec >= 60 ? `${Math.floor(os.durationSec / 60)}m ${os.durationSec % 60}s` : `${os.durationSec}s`}</strong></div>
-                      )}
-                      <div className="text-gray-500">Time: {formatTimeSafe(os.gpsTime)}</div>
-                      <button
-                        type="button"
-                        onClick={() => jumpToOverspeed(os, idx)}
-                        className="mt-1 w-full py-1 px-2 rounded bg-red-600 hover:bg-red-700 text-white text-[10px] font-bold transition-colors"
-                      >
-                        Jump Playback Here
-                      </button>
-                    </div>
-                  </AnyPopup>
-                </AnyMarker>
-              </React.Fragment>
-            ))}
-
-          {/* Start & Destination Markers */}
-          <AnyMarker position={allCoords[0]} icon={startPinIcon} />
-          {allCoords.length > 1 && <AnyMarker position={allCoords[allCoords.length - 1]} icon={endPinIcon} />}
-
-          <VehicleMarker
-            position={currentPos}
-            rotationAngle={currentDirection}
-            speed={Number(currentPoint?.gpsSpeed || 0)}
-            ignition={currentPoint?.ignition || "OFF"}
-          />
-
-          <MapBoundsAndFollow
-            allCoords={allCoords}
-            currentPos={currentPos}
-            followCar={isPlaying && followCar}
-            isFullscreen={isFullscreen}
-            fitTrigger={fitTrigger}
-            focusCoord={focusCoord}
-          />
-        </AnyMapContainer>
+        <div ref={mapContainerRef} className="w-full h-full" />
 
         {/* Floating Trip Summary HUD (Left) */}
         <div className="absolute top-3 left-3 z-20 space-y-2 pointer-events-none">
@@ -961,7 +917,7 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
             <div className="flex items-baseline gap-1">
               <span
                 className={`text-2xl font-black ${
-                  Number(currentPoint?.gpsSpeed || 0) > 90
+                  Number(currentPoint?.gpsSpeed || 0) > speedLimit
                     ? "text-red-600"
                     : Number(currentPoint?.gpsSpeed || 0) >= 60
                       ? "text-amber-600"
@@ -1077,7 +1033,6 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
                 }}
                 className="w-full h-1.5 bg-gray-700 rounded-lg appearance-none cursor-pointer accent-orange-500 relative z-10"
               />
-              {/* Red Overspeed Tick Markers along the Timeline */}
               {validPoints.length > 1 &&
                 analytics.overspeeds.map((os, idx) => {
                   const pct = (os.pointIndex / (validPoints.length - 1)) * 100;
@@ -1119,10 +1074,6 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
       </div>
 
       <style>{`
-        .esn-vehicle-marker-icon {
-          background: transparent !important;
-          border: none !important;
-        }
         .esn-car-wrap {
           position: relative;
           width: 96px;
@@ -1191,9 +1142,6 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
         }
         .esn-car-svg {
           filter: drop-shadow(0 5px 7px rgba(15, 23, 42, 0.42));
-        }
-        .leaflet-container {
-          border-radius: 12px;
         }
       `}</style>
     </div>

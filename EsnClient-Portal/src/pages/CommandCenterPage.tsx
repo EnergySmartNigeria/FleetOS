@@ -1,180 +1,14 @@
-import React, { useEffect, useMemo, useState, useRef } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { MapContainer, TileLayer, Marker, Popup, Circle, Polygon, useMap } from 'react-leaflet';
-const AnyMapContainer = MapContainer as any;
-const AnyTileLayer = TileLayer as any;
-const AnyMarker = Marker as any;
-const AnyPopup = Popup as any;
-const AnyCircle = Circle as any;
-const AnyPolygon = Polygon as any;
-import 'leaflet/dist/leaflet.css';
-import L from 'leaflet';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchFuelStatuses } from '@/store/slices/fuelStatusSlice';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
+import CommandCenterMapbox from '@/components/CommandCenterMapbox';
 import { formatConsumption } from '@/utils/fuelConsumptionTracker';
 import { getFleetAlarms, getFleetIncidents, type VehicleAlarm, type SafetyIncident } from '@/services/vehicleService';
 import { getSecurityOverview, type GeofenceRecord } from '@/services/securityApi';
 import { MAP_TILE_LAYERS as CC_TILE_LAYERS, type MapStyle as CCMapStyle } from '@/config/mapTiles';
-
-// Custom Dark Glassmorphism Floating Zoom (+ / −) Controls
-const DarkGlassZoomControl = () => {
-  const map = useMap();
-  return (
-    <div
-      className="absolute bottom-8 right-3 z-[1100] flex flex-col bg-[#111318]/95 backdrop-blur-sm border border-[#3A3F4D] rounded-lg shadow-lg overflow-hidden"
-      onClick={(e) => e.stopPropagation()}
-      onDoubleClick={(e) => e.stopPropagation()}
-    >
-      <button
-        type="button"
-        onClick={() => map.zoomIn()}
-        title="Zoom in"
-        aria-label="Zoom in"
-        className="w-8 h-8 flex items-center justify-center text-gray-200 hover:text-white hover:bg-[#1E2330] transition-colors border-b border-[#2A2E39] cursor-pointer"
-      >
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M12 5v14M5 12h14" />
-        </svg>
-      </button>
-      <button
-        type="button"
-        onClick={() => map.zoomOut()}
-        title="Zoom out"
-        aria-label="Zoom out"
-        className="w-8 h-8 flex items-center justify-center text-gray-200 hover:text-white hover:bg-[#1E2330] transition-colors cursor-pointer"
-      >
-        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.2} d="M5 12h14" />
-        </svg>
-      </button>
-    </div>
-  );
-};
-
-const parseCCCircle = (geom: string): [number, number] | null => {
-  const parts = (geom || '').split(',').map((s) => parseFloat(s.trim()));
-  if (parts.length !== 2 || Number.isNaN(parts[0]) || Number.isNaN(parts[1])) return null;
-  return [parts[0] as number, parts[1] as number];
-};
-
-const parseCCPolygon = (geom: string): Array<[number, number]> =>
-  (geom || '')
-    .split('#')
-    .map((p) => p.split(',').map((s) => parseFloat(s.trim())))
-    .filter((p) => p.length === 2 && !Number.isNaN(p[0]) && !Number.isNaN(p[1])) as Array<[number, number]>;
-
-// Custom 3D/Emoji-style Vehicle Marker Icon with status-based styles & plate label
-const createVehicleMarkerIcon = (status: string, plate: string, isSelected: boolean) => {
-  const colorMap: Record<string, { top: string; base: string; border: string; glow: string; bodyTop: string; bodyBot: string }> = {
-    Good: { top: '#34D399', base: '#059669', border: '#6EE7B7', glow: 'rgba(16, 185, 129, 0.55)', bodyTop: '#ECFDF5', bodyBot: '#A7F3D0' },
-    Idling: { top: '#FBBF24', base: '#D97706', border: '#FDE68A', glow: 'rgba(245, 158, 11, 0.55)', bodyTop: '#FFFBEB', bodyBot: '#FDE68A' },
-    Alert: { top: '#F87171', base: '#DC2626', border: '#FCA5A5', glow: 'rgba(239, 68, 68, 0.6)', bodyTop: '#FEF2F2', bodyBot: '#FECACA' },
-    Offline: { top: '#9CA3AF', base: '#4B5563', border: '#D1D5DB', glow: 'rgba(107, 114, 128, 0.35)', bodyTop: '#F3F4F6', bodyBot: '#D1D5DB' },
-  };
-  const theme = colorMap[status] || colorMap['Good'];
-  const ringStyle = isSelected
-    ? `box-shadow: 0 0 0 3px #FFFFFF, 0 8px 20px ${theme.glow}, inset 0 2px 3px rgba(255,255,255,0.65); transform: scale(1.16);`
-    : `box-shadow: 0 6px 14px rgba(0,0,0,0.55), 0 0 12px ${theme.glow}, inset 0 2px 3px rgba(255,255,255,0.55);`;
-
-  return L.divIcon({
-    className: 'custom-vehicle-marker',
-    html: `
-      <div style="position: relative; width: 38px; height: 38px; display: flex; align-items: center; justify-content: center; cursor: pointer;">
-        <div style="
-          width: 36px;
-          height: 36px;
-          background: radial-gradient(circle at 30% 25%, ${theme.top}, ${theme.base} 72%);
-          border: 1.5px solid ${theme.border};
-          border-radius: 50%;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          transition: transform 0.15s ease;
-          ${ringStyle}
-        ">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" style="filter: drop-shadow(0 1px 2px rgba(0,0,0,0.45));">
-            <path d="M4 13L5.6 8.6C6 7.6 6.9 7 8 7H15.5C16.6 7 17.5 7.6 17.9 8.6L19.5 13H4Z" fill="${theme.bodyTop}"/>
-            <path d="M6.8 9.2H16.7L17.8 12.2H5.7L6.8 9.2Z" fill="#1E293B"/>
-            <rect x="2.5" y="12.2" width="19" height="5.3" rx="2" fill="${theme.bodyBot}"/>
-            <rect x="3.5" y="13.5" width="2.8" height="1.5" rx="0.7" fill="#FEF08A"/>
-            <rect x="17.7" y="13.5" width="2.8" height="1.5" rx="0.7" fill="#FEF08A"/>
-            <circle cx="6.8" cy="18" r="2.2" fill="#111827" stroke="#E5E7EB" stroke-width="1"/>
-            <circle cx="17.2" cy="18" r="2.2" fill="#111827" stroke="#E5E7EB" stroke-width="1"/>
-          </svg>
-        </div>
-        <div style="
-          position: absolute;
-          bottom: -20px;
-          display: inline-flex;
-          align-items: center;
-          gap: 4px;
-          background: rgba(13, 15, 20, 0.95);
-          backdrop-filter: blur(6px);
-          color: #F9FAFB;
-          padding: 2px 7px;
-          border-radius: 9999px;
-          font-size: 9.5px;
-          font-weight: 700;
-          letter-spacing: 0.03em;
-          white-space: nowrap;
-          border: 1px solid rgba(255, 255, 255, 0.16);
-          box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
-          pointer-events: none;
-        "><span style="width: 6px; height: 6px; border-radius: 9999px; background: ${theme.top}; box-shadow: 0 0 6px ${theme.top}; display: inline-block;"></span>${plate}</div>
-      </div>
-    `,
-    iconSize: [38, 38],
-    iconAnchor: [19, 19],
-    popupAnchor: [0, -21],
-  });
-};
-
-// MapController to handle size invalidation, auto-fitting bounds, and centering on selected vehicle
-const MapController: React.FC<{
-  vehicles: any[];
-  selectedVehicle: any | null;
-  isFullscreen: boolean;
-}> = ({ vehicles, selectedVehicle, isFullscreen }) => {
-  const map = useMap();
-  const lastFittedCountRef = useRef(0);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      map.invalidateSize();
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [map, isFullscreen]);
-
-  useEffect(() => {
-    const lat = selectedVehicle?.displayLat ?? selectedVehicle?.lat;
-    const lng = selectedVehicle?.displayLng ?? selectedVehicle?.lng;
-    if (selectedVehicle && lat != null && lng != null) {
-      map.setView([lat, lng], Math.max(map.getZoom(), 14), {
-        animate: true,
-      });
-    }
-  }, [selectedVehicle, map]);
-
-  useEffect(() => {
-    const validCoords = vehicles
-      .filter((v) => (v.displayLat ?? v.lat) != null && (v.displayLng ?? v.lng) != null)
-      .map((v) => [v.displayLat ?? v.lat, v.displayLng ?? v.lng] as [number, number]);
-
-    if (validCoords.length > 0 && validCoords.length !== lastFittedCountRef.current) {
-      if (validCoords.length === 1) {
-        map.setView(validCoords[0], 14, { animate: true });
-      } else {
-        const bounds = L.latLngBounds(validCoords);
-        map.fitBounds(bounds, { padding: [60, 60], maxZoom: 14 });
-      }
-      lastFittedCountRef.current = validCoords.length;
-    }
-  }, [vehicles, map]);
-
-  return null;
-};
 
 const CommandCenterPage: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -699,93 +533,16 @@ const CommandCenterPage: React.FC = () => {
                 <span className='flex items-center gap-1.5'><span className='w-2 h-2 rounded-full bg-gray-400' />Offline: <strong className='text-white'>{vehicleStatusData.filter((v) => v.status === 'Offline').length}</strong></span>
               </div>
 
-              <AnyMapContainer
-                center={[6.5244, 3.3792] as any}
-                zoom={11}
-                style={{ height: '100%', width: '100%', background: '#1A1D24' }}
-                zoomControl={false}
-              >
-                <AnyTileLayer
-                  key={ccMapStyle}
-                  url={CC_TILE_LAYERS[ccMapStyle].url}
-                  attribution={CC_TILE_LAYERS[ccMapStyle].attribution}
-                />
-                <MapController key={`mc-${fitFleetTrigger}`} vehicles={mappedVehicles} selectedVehicle={selectedVehicle} isFullscreen={isMapFullscreen} />
-                <DarkGlassZoomControl />
-
-                {/* Active Company Geofences Overlay */}
-                {showGeofences &&
-                  ccGeofences.map((gf) => {
-                    const stroke = gf.color || (gf.zoneCategory === 'RESTRICTED' ? '#ef4444' : gf.zoneCategory === 'DEPOT' ? '#2563eb' : '#10b981');
-                    if (gf.boundaryType === 'CIRCLE') {
-                      const c = parseCCCircle(gf.geom);
-                      if (!c) return null;
-                      return (
-                        <AnyCircle
-                          key={gf.id}
-                          center={c}
-                          radius={gf.radius || 500}
-                          pathOptions={{ color: stroke, fillColor: stroke, fillOpacity: 0.14, weight: 2 }}
-                        >
-                          <AnyPopup>
-                            <div className="text-xs text-gray-900">
-                              <strong>{gf.name}</strong>
-                              <div>{gf.zoneCategory} Zone • {((gf.radius || 500) / 1000).toFixed(1)} km</div>
-                            </div>
-                          </AnyPopup>
-                        </AnyCircle>
-                      );
-                    }
-                    const polyPts = parseCCPolygon(gf.geom);
-                    if (polyPts.length < 3) return null;
-                    return (
-                      <AnyPolygon
-                        key={gf.id}
-                        positions={polyPts}
-                        pathOptions={{ color: stroke, fillColor: stroke, fillOpacity: 0.14, weight: 2 }}
-                      >
-                        <AnyPopup>
-                          <div className="text-xs text-gray-900">
-                            <strong>{gf.name}</strong>
-                            <div>{gf.zoneCategory} Zone</div>
-                          </div>
-                        </AnyPopup>
-                      </AnyPolygon>
-                    );
-                  })}
-
-                {mappedVehicles.map((v) => (
-                  <AnyMarker
-                    key={v.id}
-                    position={[v.displayLat, v.displayLng]}
-                    icon={createVehicleMarkerIcon(v.status, v.plate, selectedVehicleId === v.id)}
-                    eventHandlers={{
-                      click: () => {
-                        setSelectedVehicleId(v.id);
-                      },
-                    }}
-                  >
-                    <AnyPopup>
-                      <div className="text-gray-900 font-sans p-1 min-w-[170px]">
-                        <div className="font-bold border-b pb-1 mb-1 text-sm flex items-center justify-between">
-                          <span>{v.plate}</span>
-                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${v.status === 'Good' ? 'bg-emerald-100 text-emerald-800' : v.status === 'Idling' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800'}`}>
-                            {v.status}
-                          </span>
-                        </div>
-                        <div className="text-xs text-gray-600 space-y-0.5">
-                          <div><strong>Speed:</strong> {v.speed}</div>
-                          <div><strong>Flag:</strong> {v.flag}</div>
-                          <div><strong>Fuel Rate:</strong> {v.consumptionLabel}</div>
-                          <div className="text-[11px] text-gray-600 mt-1 leading-snug">
-                            {v.address || `${v.lat!.toFixed(5)}, ${v.lng!.toFixed(5)}`}
-                          </div>
-                        </div>
-                      </div>
-                    </AnyPopup>
-                  </AnyMarker>
-                ))}
-              </AnyMapContainer>
+              <CommandCenterMapbox
+                vehicles={mappedVehicles}
+                geofences={ccGeofences}
+                showGeofences={showGeofences}
+                mapStyle={ccMapStyle}
+                selectedVehicleId={selectedVehicleId}
+                onSelectVehicle={(id) => setSelectedVehicleId(id)}
+                fitFleetTrigger={fitFleetTrigger}
+                isFullscreen={isMapFullscreen}
+              />
             </div>
 
             {/* Alerts Sidebar */}

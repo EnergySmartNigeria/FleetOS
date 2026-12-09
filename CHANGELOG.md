@@ -4,6 +4,14 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.11] — 2026-12-09 *(Production & Staging)*
+### Uber-Style Mapbox GL JS Live Fleet Monitoring, Road-Snapped Playback & Google Places Station Fallback
+- **Backend (`station-refuel-detector.service.ts`):**
+  - Added environment-configured **Google Places API (New)** (`GOOGLE_MAPS_API_KEY` -> `places:searchNearby`, `gas_station`) as step 4b inside `findOrDiscoverStationAt` (firing only when local `fuel_stations`, ArcGIS, and OSM Photon miss an outlet).
+- **Client Portal (`package.json`, `mapTiles.ts`, `mapboxUtils.ts`, `CommandCenterMapbox.tsx`, `CommandCenterPage.tsx`, `MapPlayback.tsx`):**
+  - Replaced Leaflet raster maps in **Command Center** and **Vehicle Trip Playback** with WebGL **Mapbox GL JS** (`navigation-night-v1`, `navigation-day-v1`, `satellite-streets-v12`) supporting smooth 3D camera perspective (`3D`/`2D` tilt toggle) and extruded 3D buildings (`fill-extrusion`).
+  - Added smooth heading-aware vehicle glide animation between live 30-second telemetry polls on Command Center, interactive WebGL GeoJSON geofence overlays, and Mapbox **Map Matching API** road-snapping (`Road Snap` toggle) + smooth 60fps follow-cam playback in `MapPlayback`.
+
 ## [v1.21.10] — 2026-12-09 *(Production & Staging)*
 ### Approved Filling Stations Directory & Client Portal Release
 - **Backend (`regional-fuel-price.service.ts`, `regional-fuel-price.controller.ts`, `station-refuel-detector.service.ts`):**

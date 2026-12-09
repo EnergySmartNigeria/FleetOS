@@ -8,6 +8,24 @@ export interface MapTileLayerConfig {
   maxZoom?: number;
 }
 
+export const MAPBOX_TOKEN =
+  (import.meta.env["VITE_MAPBOX_TOKEN"] as string | undefined)?.trim() || "";
+
+export const MAPBOX_STYLES: Record<MapStyle, { label: string; styleUrl: string }> = {
+  street: {
+    label: "Street",
+    styleUrl: "mapbox://styles/mapbox/navigation-day-v1",
+  },
+  satellite: {
+    label: "Satellite",
+    styleUrl: "mapbox://styles/mapbox/satellite-streets-v12",
+  },
+  dark: {
+    label: "Dark",
+    styleUrl: "mapbox://styles/mapbox/navigation-night-v1",
+  },
+};
+
 const MAPTILER_KEY =
   (import.meta.env["VITE_MAPTILER_KEY"] as string | undefined)?.trim() ||
   "G9Hm6lqQfijGzWGmirB0";
