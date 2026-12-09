@@ -22,6 +22,7 @@ export interface CommandCenterMappedVehicle {
   lng: number | null;
   displayLat: number;
   displayLng: number;
+  heading?: number | null;
   address: string | null;
   consumptionLabel: string;
   ignition?: boolean;
@@ -269,9 +270,15 @@ const CommandCenterMapbox: React.FC<CommandCenterMapboxProps> = ({
 
     for (const v of vehicles) {
       const prev = prevStateRef.current.get(v.id);
-      const nextBearing = prev
-        ? computeBearingDeg(prev.lat, prev.lng, v.displayLat, v.displayLng, prev.bearing)
-        : 0;
+      const movedEnoughForBearing = prev
+        ? Math.abs(prev.lat - v.displayLat) > 0.00003 || Math.abs(prev.lng - v.displayLng) > 0.00003
+        : false;
+      const hasExplicitHeading = typeof v.heading === 'number' && Number.isFinite(v.heading);
+      const nextBearing = hasExplicitHeading
+        ? v.heading!
+        : prev && movedEnoughForBearing
+          ? computeBearingDeg(prev.lat, prev.lng, v.displayLat, v.displayLng, prev.bearing)
+          : prev?.bearing ?? 0;
       const isSelected = selectedVehicleId === v.id;
 
       let marker = markersRef.current.get(v.id);
@@ -288,13 +295,16 @@ const CommandCenterMapbox: React.FC<CommandCenterMapboxProps> = ({
           .addTo(map);
         markersRef.current.set(v.id, marker);
       } else {
-        const freshEl = createVehicleMarkerDom(v, nextBearing, isSelected);
+        const willAnimate = Boolean(
+          prev && (Math.abs(prev.lat - v.displayLat) > 1e-6 || Math.abs(prev.lng - v.displayLng) > 1e-6),
+        );
+        const freshEl = createVehicleMarkerDom(v, willAnimate ? prev!.bearing : nextBearing, isSelected);
         const existingEl = marker.getElement();
         existingEl.innerHTML = freshEl.innerHTML;
         existingEl.style.zIndex = isSelected ? '20' : '5';
         marker.getPopup()?.setHTML(buildPopupHtml(v));
 
-        if (prev && (Math.abs(prev.lat - v.displayLat) > 1e-6 || Math.abs(prev.lng - v.displayLng) > 1e-6)) {
+        if (willAnimate && prev) {
           animations.push({
             marker,
             fromLat: prev.lat,
@@ -315,7 +325,7 @@ const CommandCenterMapbox: React.FC<CommandCenterMapboxProps> = ({
     if (animations.length > 0) {
       if (animRafRef.current) cancelAnimationFrame(animRafRef.current);
       const t0 = performance.now();
-      const DURATION = 1200;
+      const DURATION = 2800;
       const tick = (now: number) => {
         const progress = Math.min(1, (now - t0) / DURATION);
         const ease = 1 - Math.pow(1 - progress, 3);

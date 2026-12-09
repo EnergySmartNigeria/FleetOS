@@ -4,6 +4,14 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.12] — 2026-12-09 *(Production & Staging)*
+### Real-Time 10-Second Command Center Vehicle Movement & Road Heading
+- **Backend (`fleet.service.ts`, `fleet.controller.ts`):**
+  - Added `GET /api/v1/client/vehicles/live-positions` backed by a lightweight, 9-second cached, singleflight-coalesced batched `jimi.device.location.get` call (with automatic `1006` rate-limit backoff) returning live coordinates, speed, true GPS `heading` (`direction`), ignition status, online state, and heartbeat timestamps without waiting on the heavy 10-minute `JimiSyncService` sweep, while softly persisting moved coordinates in Postgres.
+- **Client Portal (`vehicleService.ts`, `CommandCenterPage.tsx`, `CommandCenterMapbox.tsx`):**
+  - Polled `getLiveVehiclePositions()` every **10 seconds** (while active/visible, with immediate visibility-return refresh) and overlaid live telemetry onto the Command Center map & table.
+  - Oriented vehicle icons directly from real GPS hardware `heading` on load and smoothly glided markers across `2800ms` cubic easing between updates.
+
 ## [v1.21.11] — 2026-12-09 *(Production & Staging)*
 ### Uber-Style Mapbox GL JS Live Fleet Monitoring, Road-Snapped Playback & Google Places Station Fallback
 - **Backend (`station-refuel-detector.service.ts`):**

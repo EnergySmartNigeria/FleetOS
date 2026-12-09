@@ -40,6 +40,11 @@ const NON_RELAY_TRACKER_MODELS = ['VG502', 'VL502', 'VL502_E', 'JC181', 'PB705',
 @Injectable()
 export class FleetService implements OnModuleInit {
     private readonly logger = new Logger(FleetService.name);
+    private readonly livePosCache = new Map<string, { expiresAt: number; data: any[] }>();
+    private readonly livePosInFlight = new Map<string, Promise<any[]>>();
+    private livePosRateLimitedUntil = 0;
+    private static readonly LIVE_POS_CACHE_TTL_MS = 9000;
+    private static readonly LIVE_POS_RATE_LIMIT_MS = 5 * 60 * 1000;
     constructor(
         @InjectRepository(Vehicle)
         private readonly vehicleRepository: Repository<Vehicle>,
@@ -1390,6 +1395,201 @@ export class FleetService implements OnModuleInit {
 
         await this.cacheManager.set(cacheKey, result, 15000); // cache for 15 seconds
         return result;
+    }
+
+    /**
+     * Lightweight real-time GPS polling for Command Center.
+     * Uses a single batched jimi.device.location.get call per company cached for 9s
+     * (with singleflight coalescing and 1006 rate-limit backoff) so moving vehicles
+     * glide smoothly every ~10s instead of waiting for the 10-minute heavy cron sync.
+     */
+    async getCompanyLivePositions(companyId: string): Promise<any[]> {
+        const now = Date.now();
+        const cached = this.livePosCache.get(companyId);
+        if (cached && cached.expiresAt > now) {
+            return cached.data;
+        }
+
+        const existing = this.livePosInFlight.get(companyId);
+        if (existing) {
+            return existing;
+        }
+
+        const promise = (async () => {
+            const vehicles = await this.vehicleRepository.find({
+                where: { companyId },
+                select: [
+                    'id',
+                    'imei',
+                    'plateNumber',
+                    'region',
+                    'lastLatitude',
+                    'lastLongitude',
+                    'currentSpeed',
+                    'ignitionStatus',
+                    'isOnline',
+                    'lastHeartbeat',
+                    'lastLocationUpdate',
+                ],
+                order: { createdAt: 'DESC' },
+            });
+
+            const imeis = vehicles
+                .map((v) => v.imei?.trim())
+                .filter((x): x is string => Boolean(x));
+
+            const locByImei = new Map<string, any>();
+            if (imeis.length > 0 && Date.now() >= this.livePosRateLimitedUntil) {
+                for (let i = 0; i < imeis.length; i += 100) {
+                    const chunk = imeis.slice(i, i + 100);
+                    try {
+                        const locs = await this.jimiClient.getLocation(chunk.join(','));
+                        if (Array.isArray(locs)) {
+                            for (const loc of locs) {
+                                if (loc?.imei) {
+                                    locByImei.set(String(loc.imei).trim(), loc);
+                                }
+                            }
+                        }
+                    } catch (err: any) {
+                        const msg = String(err?.message || '').toLowerCase();
+                        if (msg.includes('1006') || msg.includes('too high') || msg.includes('rate')) {
+                            this.livePosRateLimitedUntil = Date.now() + FleetService.LIVE_POS_RATE_LIMIT_MS;
+                            this.logger.warn(`Jimi live-positions rate-limited; backing off for 5m (${err?.message})`);
+                        } else {
+                            this.logger.warn(`Jimi live-positions batch fetch failed: ${err?.message}`);
+                        }
+                        break;
+                    }
+                }
+            }
+
+            const dbUpdates: Promise<any>[] = [];
+            const rows = vehicles.map((v) => {
+                const imei = v.imei?.trim();
+                const loc = imei ? locByImei.get(imei) : undefined;
+
+                const parsedLat = loc?.lat != null ? parseFloat(loc.lat) : NaN;
+                const parsedLng = loc?.lng != null ? parseFloat(loc.lng) : NaN;
+                const hasValidLiveCoord =
+                    Number.isFinite(parsedLat) &&
+                    Number.isFinite(parsedLng) &&
+                    (parsedLat !== 0 || parsedLng !== 0);
+
+                const lat = hasValidLiveCoord
+                    ? parsedLat
+                    : v.lastLatitude != null
+                        ? Number(v.lastLatitude)
+                        : null;
+                const lng = hasValidLiveCoord
+                    ? parsedLng
+                    : v.lastLongitude != null
+                        ? Number(v.lastLongitude)
+                        : null;
+
+                const parsedSpeed = loc?.speed != null ? Number(loc.speed) : NaN;
+                const currentSpeed = Number.isFinite(parsedSpeed)
+                    ? parsedSpeed
+                    : v.currentSpeed != null
+                        ? Number(v.currentSpeed)
+                        : 0;
+
+                const parsedHeading = loc?.direction != null ? Number(loc.direction) : NaN;
+                const heading = Number.isFinite(parsedHeading)
+                    ? ((parsedHeading % 360) + 360) % 360
+                    : null;
+
+                const ignitionStatus =
+                    loc?.accStatus !== undefined && loc?.accStatus !== null
+                        ? loc.accStatus === '1' || loc.accStatus === 1
+                        : Boolean(v.ignitionStatus);
+
+                const isOnline =
+                    loc?.status !== undefined && loc?.status !== null
+                        ? loc.status === '1' || loc.status === 1
+                        : Boolean(v.isOnline);
+
+                const parsedHb = loc?.hbTime ? new Date(loc.hbTime) : null;
+                const lastHeartbeat =
+                    parsedHb && !isNaN(parsedHb.getTime())
+                        ? parsedHb.toISOString()
+                        : v.lastHeartbeat
+                            ? new Date(v.lastHeartbeat).toISOString()
+                            : null;
+
+                const parsedGps = loc?.gpsTime ? new Date(loc.gpsTime) : null;
+                const lastLocationUpdate = loc
+                    ? parsedGps && !isNaN(parsedGps.getTime())
+                        ? parsedGps.toISOString()
+                        : new Date().toISOString()
+                    : v.lastLocationUpdate
+                        ? new Date(v.lastLocationUpdate).toISOString()
+                        : null;
+
+                // Persist moved coordinates / status changes softly in DB without delaying response
+                if (loc && hasValidLiveCoord) {
+                    const prevLat = v.lastLatitude != null ? Number(v.lastLatitude) : 0;
+                    const prevLng = v.lastLongitude != null ? Number(v.lastLongitude) : 0;
+                    const prevSpeed = v.currentSpeed != null ? Number(v.currentSpeed) : 0;
+                    const moved =
+                        Math.abs(parsedLat - prevLat) > 0.00003 ||
+                        Math.abs(parsedLng - prevLng) > 0.00003;
+                    const stateChanged =
+                        Math.abs(currentSpeed - prevSpeed) >= 1 ||
+                        ignitionStatus !== Boolean(v.ignitionStatus) ||
+                        isOnline !== Boolean(v.isOnline);
+                    if (moved || stateChanged) {
+                        const patch: Partial<Vehicle> = {
+                            lastLatitude: parsedLat,
+                            lastLongitude: parsedLng,
+                            currentSpeed,
+                            ignitionStatus,
+                            isOnline,
+                            lastLocationUpdate: new Date(),
+                        };
+                        if (parsedHb && !isNaN(parsedHb.getTime())) {
+                            patch.lastHeartbeat = parsedHb;
+                        }
+                        dbUpdates.push(
+                            this.vehicleRepository.update({ id: v.id }, patch).catch(() => undefined),
+                        );
+                    }
+                }
+
+                return {
+                    id: v.id,
+                    vehicleId: v.id,
+                    plateNumber: v.plateNumber,
+                    region: v.region || null,
+                    lat,
+                    lng,
+                    lastLatitude: lat,
+                    lastLongitude: lng,
+                    currentSpeed,
+                    heading,
+                    ignitionStatus,
+                    isOnline,
+                    lastHeartbeat,
+                    lastLocationUpdate,
+                    source: loc ? 'jimi-live' : 'db-cache',
+                };
+            });
+
+            if (dbUpdates.length > 0) {
+                void Promise.allSettled(dbUpdates);
+            }
+
+            this.livePosCache.set(companyId, {
+                expiresAt: Date.now() + FleetService.LIVE_POS_CACHE_TTL_MS,
+                data: rows,
+            });
+            return rows;
+        })().finally(() => {
+            this.livePosInFlight.delete(companyId);
+        });
+
+        this.livePosInFlight.set(companyId, promise);
+        return promise;
     }
 
     async remove(id: string, userId?: string, companyId?: string): Promise<void> {

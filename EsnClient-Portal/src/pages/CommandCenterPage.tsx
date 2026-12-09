@@ -6,7 +6,14 @@ import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import CommandCenterMapbox from '@/components/CommandCenterMapbox';
 import { formatConsumption } from '@/utils/fuelConsumptionTracker';
-import { getFleetAlarms, getFleetIncidents, type VehicleAlarm, type SafetyIncident } from '@/services/vehicleService';
+import {
+  getFleetAlarms,
+  getFleetIncidents,
+  getLiveVehiclePositions,
+  type VehicleAlarm,
+  type SafetyIncident,
+  type LiveVehiclePosition,
+} from '@/services/vehicleService';
 import { getSecurityOverview, type GeofenceRecord } from '@/services/securityApi';
 import { MAP_TILE_LAYERS as CC_TILE_LAYERS, type MapStyle as CCMapStyle } from '@/config/mapTiles';
 
@@ -25,6 +32,7 @@ const CommandCenterPage: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'All' | 'Alert' | 'Idling' | 'Offline' | 'Good'>('All');
   const [hardwareAlarms, setHardwareAlarms] = useState<VehicleAlarm[]>([]);
   const [safetyIncidents, setSafetyIncidents] = useState<SafetyIncident[]>([]);
+  const [livePositions, setLivePositions] = useState<Record<string, LiveVehiclePosition>>({});
 
   useEffect(() => {
     if (!isMapFullscreen) return;
@@ -36,6 +44,21 @@ const CommandCenterPage: React.FC = () => {
   }, [isMapFullscreen]);
 
   useEffect(() => {
+    const loadLivePositions = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      getLiveVehiclePositions()
+        .then((rows) => {
+          if (!Array.isArray(rows)) return;
+          const nextMap: Record<string, LiveVehiclePosition> = {};
+          for (const r of rows) {
+            const k = r.id || r.vehicleId;
+            if (k) nextMap[k] = r;
+          }
+          setLivePositions(nextMap);
+        })
+        .catch(() => {});
+    };
+
     const loadAll = () => {
       dispatch(fetchFuelStatuses());
       getFleetAlarms().then(setHardwareAlarms).catch(() => {});
@@ -45,11 +68,23 @@ const CommandCenterPage: React.FC = () => {
         .catch(() => {});
     };
     loadAll();
+    loadLivePositions();
 
-    // Auto refresh every 30 seconds
-    const interval = setInterval(loadAll, 30000);
+    // Heavy summary + alerts refresh every 30 seconds; lightweight Jimi GPS positions poll every 10 seconds
+    const heavyInterval = setInterval(loadAll, 30000);
+    const liveInterval = setInterval(loadLivePositions, 10000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        loadLivePositions();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
 
-    return () => clearInterval(interval);
+    return () => {
+      clearInterval(heavyInterval);
+      clearInterval(liveInterval);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [dispatch]);
 
   const isTamperSignal = (label?: string, typeId?: string | number) => {
@@ -104,17 +139,23 @@ const CommandCenterPage: React.FC = () => {
       let status: 'Good' | 'Idling' | 'Alert' | 'Offline' = 'Good';
       let flag = '—';
 
-      const actualSpeed = (v as any).currentSpeed ?? (v as any).speed ?? 0;
+      const vehKey = v.id || v.vehicleId;
+      const live = livePositions[vehKey];
+
+      const actualSpeed = live?.currentSpeed ?? (v as any).currentSpeed ?? (v as any).speed ?? 0;
+      const actualIgnition = live?.ignitionStatus ?? v.ignitionStatus;
+      const actualOnline = live?.isOnline ?? v.isOnline;
+      const actualHeartbeat = live?.lastHeartbeat ?? v.lastHeartbeat;
+
       let speed = `${Math.round(actualSpeed)} km/h`;
       let driverScore = (v as any).driverScore ?? 'N/A';
 
       const nowMs = Date.now();
-      const hbMs = v.lastHeartbeat ? new Date(v.lastHeartbeat).getTime() : 0;
+      const hbMs = actualHeartbeat ? new Date(actualHeartbeat).getTime() : 0;
       const hbRecent = hbMs > 0 && (nowMs - hbMs) <= 30 * 60 * 1000;
-      const isConsideredOnline = Boolean(v.isOnline) && (hbMs === 0 || hbRecent);
+      const isConsideredOnline = Boolean(actualOnline) && (hbMs === 0 || hbRecent);
 
       // Determine Status & Flags based on available telemetry
-      const vehKey = v.id || v.vehicleId;
       if (recentTamperVehicleIds.has(vehKey)) {
         status = 'Alert';
         flag = 'Tamper Alert';
@@ -144,31 +185,32 @@ const CommandCenterPage: React.FC = () => {
       } else if (v.fuelLevel != null && v.fuelLevel > 0 && v.fuelLevel <= 20) {
         status = 'Alert';
         flag = 'Low fuel';
-      } else if (v.ignitionStatus && actualSpeed === 0) {
+      } else if (actualIgnition && actualSpeed === 0) {
         status = 'Idling';
         flag = 'Engine idling';
         speed = '0 km/h';
-      } else if (v.ignitionStatus && actualSpeed > 0) {
+      } else if (actualSpeed > 0) {
         status = 'Good';
         flag = 'In transit';
-      } else if (!v.ignitionStatus) {
+      } else if (!actualIgnition) {
         status = 'Good';
         flag = 'Parked';
         speed = '0 km/h';
       }
 
-      // Use real Jimi IoT locations strictly
-      const rawLat = (v as any).lat ?? (v as any).lastLatitude ?? null;
-      const rawLng = (v as any).lng ?? (v as any).lastLongitude ?? null;
+      // Use real Jimi IoT locations strictly (10s live overlay falls back to fleet-summary DB cache)
+      const rawLat = live?.lat ?? (v as any).lat ?? (v as any).lastLatitude ?? null;
+      const rawLng = live?.lng ?? (v as any).lng ?? (v as any).lastLongitude ?? null;
       const lat = rawLat != null && !isNaN(Number(rawLat)) && Number(rawLat) !== 0 ? Number(rawLat) : null;
       const lng = rawLng != null && !isNaN(Number(rawLng)) && Number(rawLng) !== 0 ? Number(rawLng) : null;
+      const heading = live?.heading ?? (v as any).heading ?? null;
 
       const consumption = v.currentFuelConsumption;
       const consumptionMethod = v.currentConsumptionMethod || 'L/h';
       const consumptionLabel = formatConsumption(consumption, consumptionMethod);
 
       return {
-        id: v.id || v.vehicleId,
+        id: vehKey,
         plate: v.plateNumber || 'Unknown',
         make: v.make || '',
         model: v.model || '',
@@ -185,12 +227,13 @@ const CommandCenterPage: React.FC = () => {
         status,
         lat,
         lng,
+        heading,
         address: ((v as any).lastAddress as string | null) || null,
-        lastHeartbeat: v.lastHeartbeat,
+        lastHeartbeat: actualHeartbeat,
         consumptionLabel,
       };
     });
-  }, [vehicles, recentTamperVehicleIds]);
+  }, [vehicles, recentTamperVehicleIds, livePositions]);
 
   // Vehicles with valid GPS coordinates for the map (with small spider offset when parked together)
   const mappedVehicles = useMemo(() => {

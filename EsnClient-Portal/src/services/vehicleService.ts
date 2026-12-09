@@ -156,6 +156,33 @@ export const getFleetSummary = async (): Promise<FleetVehicle[]> => {
     return response.data;
 };
 
+export interface LiveVehiclePosition {
+    id: string;
+    vehicleId: string;
+    plateNumber: string;
+    region?: string | null;
+    lat: number | null;
+    lng: number | null;
+    lastLatitude: number | null;
+    lastLongitude: number | null;
+    currentSpeed: number;
+    heading: number | null;
+    ignitionStatus: boolean;
+    isOnline: boolean;
+    lastHeartbeat: string | null;
+    lastLocationUpdate: string | null;
+    source?: 'jimi-live' | 'db-cache';
+}
+
+/**
+ * Get lightweight 10-second cached real-time positions & headings for Command Center.
+ * GET /client/vehicles/live-positions
+ */
+export const getLiveVehiclePositions = async (): Promise<LiveVehiclePosition[]> => {
+    const response = await api.get<LiveVehiclePosition[]>('/client/vehicles/live-positions');
+    return response.data;
+};
+
 export interface AdminCreateVehicleRequest {
     imei?: string;
     cardId: string;

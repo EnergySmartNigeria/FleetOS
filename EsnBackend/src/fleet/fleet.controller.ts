@@ -222,6 +222,18 @@ export class FleetController {
         return list;
     }
 
+    @Get('live-positions')
+    @ApiOperation({ summary: 'Get real-time cached GPS positions and headings for Command Center (10s TTL)' })
+    @ApiResponse({ status: 200, description: 'Real-time vehicle positions for the company' })
+    async getLivePositions(@CurrentUser() user: any, @Query('region') regionQuery?: string) {
+        const list = await this.fleetService.getCompanyLivePositions(user.companyId);
+        const effectiveRegion = user.region || (regionQuery && regionQuery !== 'ALL' ? regionQuery : null);
+        if (effectiveRegion && Array.isArray(list)) {
+            return list.filter((v: any) => String(v.region || '').toLowerCase() === effectiveRegion.toLowerCase());
+        }
+        return list;
+    }
+
     @Get()
     @ApiOperation({ summary: 'Get all vehicles in fleet' })
     @ApiResponse({ status: 200, description: 'Return all vehicles for the current user', type: [Vehicle] })
