@@ -114,6 +114,46 @@ export class RegionalFuelPriceService implements OnModuleInit {
         await this.seedDefaultStationsIfEmpty().catch((err) => {
             this.logger.warn(`Fuel station directory seed skipped: ${err.message}`);
         });
+        await this.ensureAdditionalCorridorEntries().catch((err) => {
+            this.logger.warn(`Fuel station addition sync skipped: ${err.message}`);
+        });
+    }
+
+    async ensureAdditionalCorridorEntries(): Promise<void> {
+        const nepalBrand = await this.brandRepo
+            .createQueryBuilder('b')
+            .where('LOWER(b.name) = LOWER(:name)', { name: 'Nepal Energies' })
+            .getOne();
+        if (!nepalBrand) {
+            await this.brandRepo.save(
+                this.brandRepo.create({
+                    name: 'Nepal Energies',
+                    website: 'https://nepalgroupng.com',
+                    notes: 'Nepal Energies / Nepal Oil retail stations',
+                    isActive: true,
+                }),
+            );
+        }
+        const nepalAlcon = await this.stationRepo.findOne({ where: { externalStationId: 'seed-riv-03' } });
+        if (!nepalAlcon) {
+            await this.stationRepo.save(
+                this.stationRepo.create({
+                    externalStationId: 'seed-riv-03',
+                    name: 'Nepal Energies (Alcon Road, Woji)',
+                    brand: 'Nepal Energies',
+                    state: 'Rivers',
+                    city: 'Port Harcourt',
+                    location: 'Alcon Road, near Alcon Gate, Woji, Port Harcourt, Rivers',
+                    latitude: 4.810684,
+                    longitude: 7.059325,
+                    pmsPrice: 1432,
+                    agoPrice: 1485,
+                    dpkPrice: null,
+                    source: 'Verified Corridor Directory',
+                    lastUpdated: new Date(),
+                }),
+            );
+        }
     }
 
     async seedDefaultBrandsIfEmpty(): Promise<void> {
@@ -131,6 +171,7 @@ export class RegionalFuelPriceService implements OnModuleInit {
             { name: 'Oando', website: 'https://oandoplc.com', notes: 'Oando / OVH retail network' },
             { name: 'Enyo', website: 'https://enyoretail.com', notes: 'Enyo Retail & Supply' },
             { name: 'NIPCO', website: 'https://nipcoplc.com', notes: 'NIPCO Plc stations' },
+            { name: 'Nepal Energies', website: 'https://nepalgroupng.com', notes: 'Nepal Energies / Nepal Oil retail stations' },
         ];
         await this.brandRepo.save(this.brandRepo.create(defaults));
         this.logger.log(`Seeded ${defaults.length} Nigerian filling station brands.`);
@@ -252,6 +293,7 @@ export class RegionalFuelPriceService implements OnModuleInit {
             { externalStationId: 'seed-abj-03', name: 'Conoil Airport Road Abuja', brand: 'Conoil', state: 'FCT Abuja', city: 'Abuja', location: 'Umaru Musa Yar\'Adua Way (Airport Rd), Abuja', latitude: 9.0124, longitude: 7.3672, pmsPrice: 1415, agoPrice: 1525, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
             { externalStationId: 'seed-riv-01', name: 'TotalEnergies Aba Road PH', brand: 'TotalEnergies', state: 'Rivers', city: 'Port Harcourt', location: 'Port Harcourt-Aba Expressway, GRA, Port Harcourt, Rivers', latitude: 4.8156, longitude: 7.0498, pmsPrice: 1375, agoPrice: 1480, dpkPrice: 1255, source: 'Verified Corridor Directory', lastUpdated: now },
             { externalStationId: 'seed-riv-02', name: 'NNPC Retail Trans-Amadi', brand: 'NNPC Retail', state: 'Rivers', city: 'Port Harcourt', location: 'Trans-Amadi Industrial Layout, Port Harcourt, Rivers', latitude: 4.8087, longitude: 7.0391, pmsPrice: 1365, agoPrice: 1475, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
+            { externalStationId: 'seed-riv-03', name: 'Nepal Energies (Alcon Road, Woji)', brand: 'Nepal Energies', state: 'Rivers', city: 'Port Harcourt', location: 'Alcon Road, near Alcon Gate, Woji, Port Harcourt, Rivers', latitude: 4.810684, longitude: 7.059325, pmsPrice: 1432, agoPrice: 1485, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
             { externalStationId: 'seed-kan-01', name: 'NNPC Mega Station Zaria Road', brand: 'NNPC Retail', state: 'Kano', city: 'Kano', location: 'Zaria Road, Gyadi-Gyadi, Kano', latitude: 11.9765, longitude: 8.5417, pmsPrice: 1425, agoPrice: 1535, dpkPrice: 1300, source: 'Verified Corridor Directory', lastUpdated: now },
             { externalStationId: 'seed-kad-01', name: 'TotalEnergies Ahmadu Bello Way', brand: 'TotalEnergies', state: 'Kaduna', city: 'Kaduna', location: 'Ahmadu Bello Way, Kaduna Central, Kaduna', latitude: 10.5222, longitude: 7.4383, pmsPrice: 1420, agoPrice: 1530, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },
             { externalStationId: 'seed-enu-01', name: 'Rainoil Independence Layout', brand: 'Rainoil', state: 'Enugu', city: 'Enugu', location: 'Independence Layout, Enugu', latitude: 6.4402, longitude: 7.5159, pmsPrice: 1400, agoPrice: 1510, dpkPrice: null, source: 'Verified Corridor Directory', lastUpdated: now },

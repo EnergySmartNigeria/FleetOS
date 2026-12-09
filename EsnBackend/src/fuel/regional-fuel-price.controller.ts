@@ -31,7 +31,7 @@ export class AdminRegionalFuelPriceController {
     async approveObservation(
         @CurrentUser() user: any,
         @Param('id') id: string,
-        @Body() body?: { updateRegionalBenchmark?: boolean; notes?: string; pricePerLitre?: number },
+        @Body() body?: { updateRegionalBenchmark?: boolean; notes?: string; pricePerLitre?: number; stationName?: string },
     ) {
         const reviewer = user?.email || user?.firstName || 'Admin';
         return this.stationRefuelDetector.approveObservation(id, reviewer, body);

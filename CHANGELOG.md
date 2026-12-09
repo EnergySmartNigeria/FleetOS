@@ -4,6 +4,14 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.9] — 2026-12-09 *(Production & Staging)*
+### Exact Filling Station Resolution & Station Name Editing (`Nepal Energies`)
+- **Backend (`station-refuel-detector.service.ts`, `regional-fuel-price.service.ts`, `regional-fuel-price.controller.ts`):**
+  - Replaced generic `"Station at ..."` / `"Unlisted Station"` fallbacks with a multi-source exact station resolver: local `fuel_stations` directory (`200 m`), fixed ArcGIS `Gas Station` POI lookup (`220 m`), OpenStreetMap Photon `amenity=fuel` fallback (`220 m`), and verified downstream-fuel POS brand extraction corroborated by JimiIoT GPS coordinates (rejecting payment aggregators and non-fuel merchants).
+  - Added `Nepal Energies` brand + seeded `Nepal Energies (Alcon Road, Woji)` (`4.810684, 7.059325`), and updated `POST /api/v1/admin/fuel-prices/observations/:id/approve` to accept optional `stationName` overrides (saving unmapped stations directly into `fuel_stations`).
+- **Admin Portal (`api.ts`, `RegionalFuelPricesPage.tsx`):**
+  - Added inline editable **Filling Station** name input on pending Price Verification rows so Admins can confirm or rename any station before approval.
+
 ## [v1.21.8] — 2026-12-09 *(Production & Staging)*
 ### Restrict Price Verification to Fuel-Calibrated & Hardware-Sensed Devices
 - **Backend (`station-refuel-detector.service.ts`):**

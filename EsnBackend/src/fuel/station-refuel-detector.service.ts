@@ -29,7 +29,7 @@ export class StationRefuelDetectorService implements OnModuleInit {
     private readonly activeVisits = new Map<string, ActiveStationVisit>();
     private readonly osmGridCache = new Map<string, { checkedAt: number; stationId: string | null }>();
     private readonly OSM_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
-    private readonly STATION_RADIUS_M = 150;
+    private readonly STATION_RADIUS_M = 200;
     private readonly MIN_REFUEL_DELTA_L = 5;
 
     constructor(
@@ -108,15 +108,84 @@ export class StationRefuelDetectorService implements OnModuleInit {
         return cleaned.length > 0 ? cleaned.slice(0, 155) : null;
     }
 
+    /**
+     * Extract a genuine filling-station brand name from a POS merchant string,
+     * strictly rejecting payment aggregators, supermarkets, and generic holding companies.
+     */
+    private extractVerifiedFuelBrand(raw?: string | null): string | null {
+        if (!raw) return null;
+        const upper = String(raw).replace(/\s+/g, ' ').trim().toUpperCase();
+        if (!upper || /^\d+$/.test(upper)) return null;
+
+        const DOWNSTREAM_BRANDS: Array<{ re: RegExp; canonical: string }> = [
+            { re: /\bTOTAL\s*ENERGIES?\b|\bTOTALSSORE\b|\bTOTAL\s+NIG/i, canonical: 'TotalEnergies' },
+            { re: /\bNNPC\b/i, canonical: 'NNPC Retail' },
+            { re: /\bMOBIL\b|\b11\s*PLC\b/i, canonical: 'Mobil (11Plc)' },
+            { re: /\bCONOIL\b/i, canonical: 'Conoil' },
+            { re: /\bARDOVA\b|\bAP\s+(FILLING|PETROL|STATION)/i, canonical: 'Ardova (AP)' },
+            { re: /\bMRS\b/i, canonical: 'MRS' },
+            { re: /\bRAINOIL\b|\bRAIN\s*OIL\b/i, canonical: 'Rainoil' },
+            { re: /\bBOVAS\b/i, canonical: 'Bovas' },
+            { re: /\bOANDO\b/i, canonical: 'Oando' },
+            { re: /\bENYO\b/i, canonical: 'Enyo' },
+            { re: /\bNIPCO\b/i, canonical: 'NIPCO' },
+            { re: /\bNEPAL\b/i, canonical: 'Nepal Energies' },
+            { re: /\bHEYDEN\b/i, canonical: 'Heyden Petroleum' },
+            { re: /\bMATRIX\b/i, canonical: 'Matrix Energy' },
+            { re: /\bNORTHWEST\b/i, canonical: 'Northwest Petroleum' },
+            { re: /\bSHAAFA\b|\bAYM\s*SHAAFA\b/i, canonical: 'AYM Shafa' },
+            { re: /\bEMADEB\b/i, canonical: 'Emadeb Energy' },
+            { re: /\bA\.?\s*A\.?\s*RANO\b|\bRANO\s*OIL\b/i, canonical: 'A.A. Rano' },
+            { re: /\bETERNA\b/i, canonical: 'Eterna' },
+        ];
+
+        for (const b of DOWNSTREAM_BRANDS) {
+            if (b.re.test(upper)) return b.canonical;
+        }
+
+        const AGGREGATOR_OR_NON_FUEL_RE =
+            /\b(OPAY|MONIEPOINT|PALMPAY|KUDA|PAYSTACK|FLUTTERWAVE|HYDROGEN|INTERSWITCH|NOMBA|BAXI|PAGA|CARBON|WALLET|GILEADHOLD|SHOPPING|SUPERMARKET|RESTAURANT|BUKA|RESORT|HOTEL|PHARMACY|LOUNGE|INVEST|VENTURES|ENTERPRISES|CONSULT|TRADING|HOLDINGS)\b/i;
+        const FUEL_TERM_RE = /\b(FILLING\s*STATION|PETROL\s*STATION|GAS\s*STATION|ENERGIES|PETROLEUM|OIL\s*(&|AND)\s*GAS)\b/i;
+
+        if (!FUEL_TERM_RE.test(upper) || AGGREGATOR_OR_NON_FUEL_RE.test(upper)) {
+            return null;
+        }
+
+        const stripped = upper
+            .replace(/^[A-Z]\s+/, '')
+            .replace(/\s+(LI|LIM|LIMITED|LTD|PLC|NIG|NIGERIA)(\s+\d+)?$/i, '')
+            .replace(/\s+\d{2,4}$/, '')
+            .trim();
+        if (!stripped || stripped.length < 3) return null;
+
+        return stripped
+            .toLowerCase()
+            .replace(/\b[a-z]/g, (ch) => ch.toUpperCase());
+    }
+
+    private formatStationWithAddress(baseName: string, address: string): string {
+        const cleanBase = baseName.trim();
+        const streetHint = address ? address.split(',').slice(0, 2).join(',').trim() : '';
+        if (streetHint && !cleanBase.toLowerCase().includes(streetHint.toLowerCase().split(',')[0].trim())) {
+            return `${cleanBase} (${streetHint})`.slice(0, 155);
+        }
+        return cleanBase.slice(0, 155);
+    }
+
     private isWithinNigeria(lat: number, lng: number): boolean {
         return lat >= 4.0 && lat <= 14.2 && lng >= 2.5 && lng <= 15.0;
     }
 
     /**
-     * Find an existing station within 150m in fuel_stations, or auto-discover
-     * nearest petrol/gas station via ArcGIS World Geocoder POI lookup and save to fuel_stations.
+     * Find an existing station within 200m in fuel_stations, or auto-discover the exact
+     * station via ArcGIS Gas Station POIs, OpenStreetMap Photon POIs, or verified
+     * downstream-fuel POS brand corroborated by JimiIoT GPS coordinates.
      */
-    async findOrDiscoverStationAt(lat: number, lng: number): Promise<FuelStation | null> {
+    async findOrDiscoverStationAt(
+        lat: number,
+        lng: number,
+        opts?: { merchantHint?: string | null },
+    ): Promise<FuelStation | null> {
         if (!Number.isFinite(lat) || !Number.isFinite(lng) || !this.isWithinNigeria(lat, lng)) {
             return null;
         }
@@ -135,95 +204,177 @@ export class StationRefuelDetectorService implements OnModuleInit {
         }
         if (best) return best;
 
-        // 2. Check cached discovery grid cell (~110m precision)
+        // 2. Check cached discovery grid cell (~110m precision; only short-circuit negative cache if no brand hint)
         const gridKey = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+        const verifiedBrand = this.extractVerifiedFuelBrand(opts?.merchantHint);
         const cached = this.osmGridCache.get(gridKey);
         if (cached && Date.now() - cached.checkedAt < this.OSM_CACHE_TTL_MS) {
-            if (!cached.stationId) return null;
-            return this.stationRepo.findOne({ where: { id: cached.stationId } });
+            if (cached.stationId) {
+                const hit = await this.stationRepo.findOne({ where: { id: cached.stationId } });
+                if (hit) return hit;
+            } else if (!verifiedBrand) {
+                return null;
+            }
         }
 
-        // 3. Query ArcGIS World Geocoder Gas Station POIs around vehicle GPS coordinates
-        try {
-            const arcUrl =
-                `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates` +
-                `?f=json&category=${encodeURIComponent('Petrol/Gasoline Station,Gas Station')}` +
-                `&location=${lng},${lat}&distance=250&maxLocations=5&outFields=*`;
-            const resp = await fetch(arcUrl, { signal: AbortSignal.timeout(7000) });
-            if (!resp.ok) {
-                this.osmGridCache.set(gridKey, { checkedAt: Date.now(), stationId: null });
-                return null;
-            }
-            const json: any = await resp.json();
-            const candidates: any[] = Array.isArray(json?.candidates) ? json.candidates : [];
-
-            let closest: any = null;
-            let closestDist = Infinity;
-            for (const cand of candidates) {
-                const cy = Number(cand?.location?.y);
-                const cx = Number(cand?.location?.x);
-                if (!Number.isFinite(cy) || !Number.isFinite(cx)) continue;
-                const dist = this.haversineMeters(lat, lng, cy, cx);
-                if (dist <= 180 && dist < closestDist) {
-                    closestDist = dist;
-                    closest = cand;
-                }
-            }
-
-            if (!closest) {
-                this.osmGridCache.set(gridKey, { checkedAt: Date.now(), stationId: null });
-                return null;
-            }
-
-            const stLat = Number(closest.location.y);
-            const stLng = Number(closest.location.x);
-            const attrs = closest.attributes || {};
-            const rawName = String(attrs.PlaceName || closest.address || 'Filling Station').trim();
-            const placeAddr = String(attrs.Place_addr || '').trim();
-            const brand = rawName.split(/\s+/)[0] || 'Independent';
-            const address = placeAddr || (await this.geocodingService.reverseGeocode(stLat, stLng).catch(() => null)) || '';
-            const resolvedState = await this.regionalFuelPriceService.resolvePriceForLocation(address, 'PMS');
-
-            const streetHint = address ? address.split(',').slice(0, 2).join(',').trim() : '';
-            const displayName = streetHint && !rawName.toLowerCase().includes(streetHint.toLowerCase().split(',')[0].trim())
-                ? `${rawName} (${streetHint})`
-                : rawName;
-
+        const saveDiscoveredStation = async (params: {
+            extId: string;
+            displayName: string;
+            brand: string;
+            address: string;
+            stLat: number;
+            stLng: number;
+            source: string;
+            distM: number;
+        }): Promise<FuelStation> => {
             const existingNear = stations.find(
-                (st) => st.latitude != null && st.longitude != null && this.haversineMeters(stLat, stLng, Number(st.latitude), Number(st.longitude)) <= 80,
+                (st) => st.latitude != null && st.longitude != null && this.haversineMeters(params.stLat, params.stLng, Number(st.latitude), Number(st.longitude)) <= 100,
             );
             if (existingNear) {
                 this.osmGridCache.set(gridKey, { checkedAt: Date.now(), stationId: existingNear.id });
                 return existingNear;
             }
-
-            const extId = `arcgis-${stLat.toFixed(5)}-${stLng.toFixed(5)}`;
-            const existingByExt = await this.stationRepo.findOne({ where: { externalStationId: extId } });
+            const existingByExt = await this.stationRepo.findOne({ where: { externalStationId: params.extId } });
             if (existingByExt) {
                 this.osmGridCache.set(gridKey, { checkedAt: Date.now(), stationId: existingByExt.id });
                 return existingByExt;
             }
-
+            const resolvedState = await this.regionalFuelPriceService.resolvePriceForLocation(params.address, 'PMS');
             const created = this.stationRepo.create({
-                externalStationId: extId,
-                name: displayName.slice(0, 155),
-                brand: brand.slice(0, 75),
+                externalStationId: params.extId,
+                name: params.displayName.slice(0, 155),
+                brand: params.brand.slice(0, 75),
                 state: resolvedState.matched ? resolvedState.state : 'Lagos',
                 city: resolvedState.city || null,
-                location: (address || `${stLat.toFixed(5)}, ${stLng.toFixed(5)}`).slice(0, 250),
-                latitude: stLat,
-                longitude: stLng,
-                source: 'Auto-Discovered (Jimi GPS)',
+                location: (params.address || `${params.stLat.toFixed(5)}, ${params.stLng.toFixed(5)}`).slice(0, 250),
+                latitude: params.stLat,
+                longitude: params.stLng,
+                source: params.source,
                 lastUpdated: new Date(),
             });
             const saved = await this.stationRepo.save(created);
             this.osmGridCache.set(gridKey, { checkedAt: Date.now(), stationId: saved.id });
-            this.logger.log(`⛽ Auto-discovered filling station via Jimi GPS: ${saved.name} (${saved.state}, ${Math.round(closestDist)}m away)`);
+            this.logger.log(`⛽ Auto-discovered filling station: ${saved.name} (${saved.state}, ${Math.round(params.distM)}m away via ${params.source})`);
             return saved;
+        };
+
+        // 3. Query ArcGIS World Geocoder Gas Station POIs around vehicle GPS coordinates
+        try {
+            const arcUrl =
+                `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates` +
+                `?f=json&category=${encodeURIComponent('Gas Station')}` +
+                `&location=${lng},${lat}&distance=400&maxLocations=8&outFields=*`;
+            const resp = await fetch(arcUrl, { signal: AbortSignal.timeout(7000) });
+            if (resp.ok) {
+                const json: any = await resp.json();
+                const candidates: any[] = Array.isArray(json?.candidates) ? json.candidates : [];
+
+                let closest: any = null;
+                let closestDist = Infinity;
+                for (const cand of candidates) {
+                    const cy = Number(cand?.location?.y);
+                    const cx = Number(cand?.location?.x);
+                    if (!Number.isFinite(cy) || !Number.isFinite(cx)) continue;
+                    const dist = this.haversineMeters(lat, lng, cy, cx);
+                    if (dist <= 220 && dist < closestDist) {
+                        closestDist = dist;
+                        closest = cand;
+                    }
+                }
+
+                if (closest) {
+                    const stLat = Number(closest.location.y);
+                    const stLng = Number(closest.location.x);
+                    const attrs = closest.attributes || {};
+                    const rawName = String(attrs.PlaceName || closest.address || 'Filling Station').trim();
+                    const placeAddr = String(attrs.Place_addr || '').trim();
+                    const brand = rawName.split(/\s+/)[0] || 'Independent';
+                    const address = placeAddr || (await this.geocodingService.reverseGeocode(stLat, stLng).catch(() => null)) || '';
+                    return saveDiscoveredStation({
+                        extId: `arcgis-${stLat.toFixed(5)}-${stLng.toFixed(5)}`,
+                        displayName: this.formatStationWithAddress(rawName, address),
+                        brand,
+                        address,
+                        stLat,
+                        stLng,
+                        source: 'Auto-Discovered (Jimi GPS)',
+                        distM: closestDist,
+                    });
+                }
+            }
         } catch {
-            this.osmGridCache.set(gridKey, { checkedAt: Date.now(), stationId: null });
-            return null;
+            // Continue to OSM Photon / verified POS fallback
         }
+
+        // 4. Secondary Map POI Lookup: OpenStreetMap Photon fuel amenities within 220m
+        try {
+            const photonUrl = `https://photon.komoot.io/api/?q=fuel&lat=${lat}&lon=${lng}&limit=5`;
+            const pResp = await fetch(photonUrl, {
+                headers: { 'User-Agent': 'EnergySmart-FleetOS/1.21 (ops@energysmartng.com)' },
+                signal: AbortSignal.timeout(5000),
+            });
+            if (pResp.ok) {
+                const pJson: any = await pResp.json();
+                const features: any[] = Array.isArray(pJson?.features) ? pJson.features : [];
+                let bestFeat: any = null;
+                let bestFeatDist = Infinity;
+                for (const f of features) {
+                    const props = f?.properties || {};
+                    const coords = f?.geometry?.coordinates;
+                    if (props.osm_key !== 'amenity' || props.osm_value !== 'fuel' || !Array.isArray(coords)) continue;
+                    const fx = Number(coords[0]);
+                    const fy = Number(coords[1]);
+                    if (!Number.isFinite(fx) || !Number.isFinite(fy)) continue;
+                    const dist = this.haversineMeters(lat, lng, fy, fx);
+                    if (dist <= 220 && dist < bestFeatDist) {
+                        bestFeatDist = dist;
+                        bestFeat = f;
+                    }
+                }
+                if (bestFeat) {
+                    const fx = Number(bestFeat.geometry.coordinates[0]);
+                    const fy = Number(bestFeat.geometry.coordinates[1]);
+                    const props = bestFeat.properties || {};
+                    const rawName = String(props.name || '').trim();
+                    if (rawName && !/^(filling station|petrol station|fuel station)$/i.test(rawName)) {
+                        const address = [props.street, props.district || props.suburb, props.city, props.state].filter(Boolean).join(', ')
+                            || (await this.geocodingService.reverseGeocode(fy, fx).catch(() => null))
+                            || '';
+                        return saveDiscoveredStation({
+                            extId: `osm-${bestFeat.properties?.osm_id || `${fy.toFixed(5)}-${fx.toFixed(5)}`}`,
+                            displayName: this.formatStationWithAddress(rawName, address),
+                            brand: rawName.split(/\s+/)[0] || 'Independent',
+                            address,
+                            stLat: fy,
+                            stLng: fx,
+                            source: 'Auto-Discovered (Jimi GPS + OSM)',
+                            distM: bestFeatDist,
+                        });
+                    }
+                }
+            }
+        } catch {
+            // Continue to verified fuel POS fallback
+        }
+
+        // 5. Verified Downstream-Fuel POS Brand corroborated by JimiIoT GPS coordinates
+        //    (covers real Nigerian stations missing from ArcGIS/OSM maps, e.g. Nepal Energies Woji)
+        if (verifiedBrand) {
+            const address = (await this.geocodingService.reverseGeocode(lat, lng).catch(() => null)) || '';
+            return saveDiscoveredStation({
+                extId: `posgps-${lat.toFixed(4)}-${lng.toFixed(4)}-${verifiedBrand.toLowerCase().replace(/[^a-z0-9]+/g, '')}`,
+                displayName: this.formatStationWithAddress(verifiedBrand, address),
+                brand: verifiedBrand,
+                address,
+                stLat: lat,
+                stLng: lng,
+                source: 'Auto-Discovered (Jimi GPS + POS Brand)',
+                distM: 0,
+            });
+        }
+
+        this.osmGridCache.set(gridKey, { checkedAt: Date.now(), stationId: null });
+        return null;
     }
 
     /**
@@ -546,7 +697,10 @@ export class StationRefuelDetectorService implements OnModuleInit {
                 // Resolve exact JimiIoT GPS coordinates at purchase timestamp (including track history fallback)
                 const { lat: refLat, lng: refLng } = await this.resolveJimiCoordinatesAtTime(vehicle, txTime, logs);
 
-                const station = refLat != null && refLng != null ? await this.findOrDiscoverStationAt(refLat, refLng) : null;
+                const station =
+                    refLat != null && refLng != null
+                        ? await this.findOrDiscoverStationAt(refLat, refLng, { merchantHint: (tx as any).merchantName })
+                        : null;
                 const fuelType = this.regionalFuelPriceService.normalizeFuelType((vehicle as any).fuelType);
 
                 if (hwDeltaL >= this.MIN_REFUEL_DELTA_L && station) {
@@ -594,9 +748,10 @@ export class StationRefuelDetectorService implements OnModuleInit {
                 }
 
                 const merchantLabel = this.cleanMerchantName((tx as any).merchantName);
-                const stationName =
-                    station?.name ||
-                    (jimiAddress ? `Station at ${jimiAddress}` : `Unlisted Station (${stationState})`).slice(0, 155);
+                const streetSummary = jimiAddress ? jimiAddress.split(',').slice(0, 2).join(',').trim() : stationState;
+                const stationName = (
+                    station?.name || `Fuel Station (${streetSummary}) — Confirm Name`
+                ).slice(0, 155);
                 const benchmarkPrice = benchmark.pricePerLitre > 0 ? Number(benchmark.pricePerLitre) : 1350;
 
                 const litresAdded = hwDeltaL >= this.MIN_REFUEL_DELTA_L
@@ -669,10 +824,15 @@ export class StationRefuelDetectorService implements OnModuleInit {
     async approveObservation(
         id: string,
         reviewedBy: string,
-        opts?: { updateRegionalBenchmark?: boolean; notes?: string; pricePerLitre?: number },
+        opts?: { updateRegionalBenchmark?: boolean; notes?: string; pricePerLitre?: number; stationName?: string },
     ): Promise<StationPriceObservation> {
         const obs = await this.observationRepo.findOne({ where: { id } });
         if (!obs) throw new NotFoundException('Price observation not found');
+
+        const customStationName = opts?.stationName != null ? String(opts.stationName).replace(/\s+/g, ' ').trim() : '';
+        if (customStationName.length >= 2) {
+            obs.stationName = customStationName.slice(0, 155);
+        }
 
         const overridePrice = opts?.pricePerLitre != null ? Number(opts.pricePerLitre) : null;
         if (overridePrice != null && Number.isFinite(overridePrice) && overridePrice >= 300 && overridePrice <= 5000) {
@@ -690,6 +850,7 @@ export class StationRefuelDetectorService implements OnModuleInit {
         if (obs.stationId) {
             const station = await this.stationRepo.findOne({ where: { id: obs.stationId } });
             if (station) {
+                if (customStationName.length >= 2) station.name = obs.stationName;
                 if (obs.fuelType === 'AGO') station.agoPrice = roundedPrice;
                 else if (obs.fuelType === 'DPK') station.dpkPrice = roundedPrice;
                 else station.pmsPrice = roundedPrice;
@@ -697,6 +858,22 @@ export class StationRefuelDetectorService implements OnModuleInit {
                 station.lastUpdated = new Date();
                 await this.stationRepo.save(station);
             }
+        } else if (customStationName.length >= 2 && !/^Fuel Station \(/i.test(customStationName)) {
+            const inferredBrand = customStationName.split('(')[0].trim().split(/\s+/)[0] || 'Independent';
+            const createdSt = this.stationRepo.create({
+                externalStationId: `admin-obs-${obs.id.slice(0, 12)}`,
+                name: obs.stationName,
+                brand: inferredBrand.slice(0, 75),
+                state: obs.stationState || 'Lagos',
+                location: `${obs.stationName}, ${obs.stationState || 'Nigeria'}`.slice(0, 250),
+                pmsPrice: obs.fuelType === 'PMS' ? roundedPrice : null,
+                agoPrice: obs.fuelType === 'AGO' ? roundedPrice : null,
+                dpkPrice: obs.fuelType === 'DPK' ? roundedPrice : null,
+                source: `Admin Verified (${obs.vehiclePlate})`,
+                lastUpdated: new Date(),
+            });
+            const savedSt = await this.stationRepo.save(createdSt);
+            obs.stationId = savedSt.id;
         }
 
         if (opts?.updateRegionalBenchmark && obs.stationState) {

@@ -1217,7 +1217,7 @@ class ApiService {
 
   async approveStationPriceObservation(
     id: string,
-    body?: { updateRegionalBenchmark?: boolean; notes?: string; pricePerLitre?: number },
+    body?: { updateRegionalBenchmark?: boolean; notes?: string; pricePerLitre?: number; stationName?: string },
   ): Promise<StationPriceObservationRecord> {
     return this.request({
       method: 'POST',

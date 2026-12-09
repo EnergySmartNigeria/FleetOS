@@ -19,6 +19,7 @@ const RegionalFuelPricesPage: React.FC = () => {
   const [obsLoading, setObsLoading] = useState(false);
   const [obsActionId, setObsActionId] = useState<string | null>(null);
   const [obsPriceOverrides, setObsPriceOverrides] = useState<Record<string, string>>({});
+  const [obsStationOverrides, setObsStationOverrides] = useState<Record<string, string>>({});
   const [prices, setPrices] = useState<RegionalFuelPriceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -137,16 +138,23 @@ const RegionalFuelPricesPage: React.FC = () => {
       parsedOverride != null && Number.isFinite(parsedOverride) && parsedOverride >= 300 && parsedOverride <= 5000
         ? parsedOverride
         : undefined;
+    const rawStationName = obsStationOverrides[obs.id];
+    const cleanStationOverride =
+      rawStationName != null && rawStationName.trim() !== '' && rawStationName.trim() !== obs.stationName
+        ? rawStationName.trim()
+        : undefined;
+    const effectiveStationName = cleanStationOverride ?? obs.stationName;
     const verifiedPrice = validOverride ?? Math.round(Number(obs.calculatedPricePerLitre));
     try {
       await apiService.approveStationPriceObservation(obs.id, {
         updateRegionalBenchmark,
         ...(validOverride !== undefined ? { pricePerLitre: validOverride } : {}),
+        ...(cleanStationOverride !== undefined ? { stationName: cleanStationOverride } : {}),
       });
       await Promise.all([loadObservations(obsFilter), loadPrices()]);
       setBanner({
         type: 'success',
-        text: `Verified & published ₦${Math.round(verifiedPrice).toLocaleString()}/L for ${obs.stationName}${updateRegionalBenchmark ? ` and updated ${obs.stationState} (${obs.fuelType}) benchmark` : ''}.`,
+        text: `Verified & published ₦${Math.round(verifiedPrice).toLocaleString()}/L for ${effectiveStationName}${updateRegionalBenchmark ? ` and updated ${obs.stationState} (${obs.fuelType}) benchmark` : ''}.`,
       });
     } catch (err: any) {
       setBanner({ type: 'error', text: err?.message || 'Failed to approve price observation.' });
@@ -666,7 +674,29 @@ const RegionalFuelPricesPage: React.FC = () => {
                         </td>
                         <td style={{ fontWeight: 600 }}>{obs.vehiclePlate}</td>
                         <td>
-                          <div style={{ fontWeight: 600 }}>{obs.stationName}</div>
+                          {obs.status === 'PENDING' ? (
+                            <input
+                              type="text"
+                              value={obsStationOverrides[obs.id] ?? obs.stationName}
+                              onChange={(e) =>
+                                setObsStationOverrides((prev) => ({ ...prev, [obs.id]: e.target.value }))
+                              }
+                              title="Confirm or edit the filling station name before approving"
+                              style={{
+                                width: '100%',
+                                minWidth: '210px',
+                                padding: '4px 8px',
+                                border: '1px solid #d1d5db',
+                                borderRadius: '6px',
+                                fontWeight: 600,
+                                fontSize: '13px',
+                                color: '#111827',
+                                marginBottom: '3px',
+                              }}
+                            />
+                          ) : (
+                            <div style={{ fontWeight: 600 }}>{obs.stationName}</div>
+                          )}
                           <div style={{ fontSize: '11px', color: '#6b7280' }}>{obs.stationState} • {obs.fuelType}</div>
                         </td>
                         <td style={{ fontWeight: 600 }}>₦{Math.round(Number(obs.amountPaid)).toLocaleString()}</td>
