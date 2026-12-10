@@ -4,6 +4,11 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.14] — 2026-12-10 *(Production & Staging)*
+### Vehicle-Specific Est. Range Using Fuel Baseline (`L/100km`)
+- **Client Portal (`fuelConsumptionTracker.ts`, `FuelActivityPage.tsx`, `FuelStatusPage.tsx`):**
+  - Replaced the flat `10 km/L` (`remainingFuel * 10`) estimated range formula with `estimateFuelRangeKm()`, calculating `(remainingFuel / fuelBaseline) * 100` using each vehicle's configured `fuelBaseline` (`L/100km`), falling back to live `L/100KM` consumption or the `12 L/100km` fleet default when no baseline is configured.
+
 ## [v1.21.13] — 2026-12-09 *(Production & Staging)*
 ### Exact Mapbox Vehicle Marker Pin Placement (Fix Vertical Lagoon/Ocean Drift)
 - **Client Portal (`CommandCenterMapbox.tsx`, `MapPlayback.tsx`, `CommandCenterPage.tsx`):**

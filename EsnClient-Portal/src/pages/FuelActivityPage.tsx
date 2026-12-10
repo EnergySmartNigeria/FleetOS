@@ -6,7 +6,7 @@ import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchFuelStatuses } from '@/store/slices/fuelStatusSlice';
 import { fetchFuelLogs, setParams, resetParams } from '@/store/slices/fuelLogsSlice';
 import { fetchFleetSummary } from '@/store/slices/vehiclesSlice';
-import { formatConsumption } from '@/utils/fuelConsumptionTracker';
+import { estimateFuelRangeKm, formatConsumption } from '@/utils/fuelConsumptionTracker';
 import { getFuelHistory, type FuelHistoryLog } from '@/services/fuelService';
 import {
   getSecurityOverview,
@@ -241,7 +241,13 @@ const FuelActivityPage: React.FC = () => {
       const lastFueled = vehicle.lastHeartbeat ? new Date(vehicle.lastHeartbeat).toLocaleString() : 'N/A';
       const cardBalance =
         vehicle.runningBalance != null ? `₦${Math.abs(Number(vehicle.runningBalance)).toLocaleString()}` : 'N/A';
-      const estRange = vehicle.remainingFuel != null ? `${Math.round(vehicle.remainingFuel * 10)} km` : 'N/A';
+      const estRangeKm = estimateFuelRangeKm(
+        vehicle.remainingFuel,
+        vehicle.fuelBaseline,
+        vehicle.currentFuelConsumption,
+        vehicle.currentConsumptionMethod,
+      );
+      const estRange = estRangeKm != null ? `${estRangeKm} km` : 'N/A';
       const todaysUsage = vehicle.litres != null ? `${vehicle.litres} L` : '0 L';
       const consumption = vehicle.currentFuelConsumption;
       const consumptionMethod = vehicle.currentConsumptionMethod || 'L/h';

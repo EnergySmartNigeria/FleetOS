@@ -172,6 +172,38 @@ export function resolveFuelConsumption(
   return live;
 }
 
+/** Default fleet fuel baseline (L/100km) used when a vehicle has no configured fuelBaseline. */
+export const DEFAULT_FUEL_BASELINE_L_PER_100KM = 12.0;
+
+/**
+ * Estimates remaining driving range in kilometres using the vehicle's actual
+ * fuelBaseline (L/100km), falling back to live L/100KM telemetry or 12 L/100km.
+ *
+ * Formula: (remainingFuelLitres / baselineLPer100Km) * 100
+ */
+export function estimateFuelRangeKm(
+  remainingFuelLitres?: number | null,
+  fuelBaselineLPer100Km?: number | null,
+  currentFuelConsumption?: number | null,
+  currentConsumptionMethod?: string | null,
+): number | null {
+  if (remainingFuelLitres == null || !isFinite(remainingFuelLitres) || remainingFuelLitres < 0) {
+    return null;
+  }
+  let rateLPer100Km = DEFAULT_FUEL_BASELINE_L_PER_100KM;
+  if (fuelBaselineLPer100Km != null && isFinite(fuelBaselineLPer100Km) && fuelBaselineLPer100Km > 0) {
+    rateLPer100Km = fuelBaselineLPer100Km;
+  } else if (
+    currentFuelConsumption != null &&
+    isFinite(currentFuelConsumption) &&
+    currentFuelConsumption > 0 &&
+    String(currentConsumptionMethod || '').toUpperCase() === 'L/100KM'
+  ) {
+    rateLPer100Km = currentFuelConsumption;
+  }
+  return Math.round((remainingFuelLitres / rateLPer100Km) * 100);
+}
+
 /**
  * Formats a consumption value for display.
  *  • null          → fallback string (default: 'Engine Off')

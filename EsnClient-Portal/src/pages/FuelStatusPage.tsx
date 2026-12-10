@@ -3,7 +3,7 @@ import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchFuelStatuses } from '@/store/slices/fuelStatusSlice';
-import { formatConsumption } from '@/utils/fuelConsumptionTracker';
+import { estimateFuelRangeKm, formatConsumption } from '@/utils/fuelConsumptionTracker';
 
 const FuelStatusPage: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -46,7 +46,13 @@ const FuelStatusPage: React.FC = () => {
       
       const lastFueled = vehicle.lastHeartbeat ? new Date(vehicle.lastHeartbeat).toLocaleString() : 'N/A';
       const lastAmount = vehicle.cardStatus === 'ACTIVE' && vehicle.runningBalance != null ? `₦${vehicle.runningBalance.toLocaleString()}` : 'N/A';
-      const estRange = vehicle.remainingFuel != null ? `${Math.round(vehicle.remainingFuel * 10)}km` : 'N/A';
+      const estRangeKm = estimateFuelRangeKm(
+        vehicle.remainingFuel,
+        vehicle.fuelBaseline,
+        vehicle.currentFuelConsumption,
+        vehicle.currentConsumptionMethod,
+      );
+      const estRange = estRangeKm != null ? `${estRangeKm}km` : 'N/A';
       const location = vehicle.isOnline ? 'Online' : 'Offline';
       const todaysUsage = vehicle.litres != null ? `${vehicle.litres}L` : '0L';
       const consumption = vehicle.currentFuelConsumption;
