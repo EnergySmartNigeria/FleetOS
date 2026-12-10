@@ -1867,9 +1867,9 @@ const TripManagementPage: React.FC = () => {
 
               {/* Route Planning / Trip Playbacks Tab */}
               {activeTab === 'trip-playbacks' && (
-                <div className="p-0 flex h-[calc(100vh-320px)] min-h-[600px]">
+                <div className="p-0 flex flex-col lg:flex-row lg:h-[calc(100vh-280px)] lg:min-h-[620px]">
                   {/* Left Sidebar - Trip List */}
-                  <div className="w-1/3 border-r border-gray-100 overflow-y-auto p-6 bg-gray-50/30">
+                  <div className="w-full lg:w-[320px] xl:w-[360px] shrink-0 max-h-[320px] lg:max-h-none border-b lg:border-b-0 lg:border-r border-gray-100 overflow-y-auto p-5 bg-gray-50/30">
                     <div className="mb-5 space-y-3">
                       <div>
                         <h3 className="text-lg font-bold text-gray-900">Journey History</h3>
@@ -2060,7 +2060,7 @@ const TripManagementPage: React.FC = () => {
                   </div>
 
                   {/* Right Pane - Map Playback */}
-                  <div className="flex-1 bg-white relative flex flex-col">
+                  <div className="flex-1 min-w-0 min-h-[480px] bg-white relative flex flex-col">
                     {!selectedTripForPlayback ? (
                       <div className="h-full flex flex-col items-center justify-center text-center p-12">
                         <div className="w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center text-gray-300 mb-4">

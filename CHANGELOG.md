@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.20] — 2026-12-10 *(Production & Staging)*
+### Trip Management Playback Fixes (Timestamp Sync, Docked Controls & Responsive Layout)
+- **Client Portal (`MapPlayback.tsx`, `TripManagementPage.tsx`):**
+  - Fixed the 1-hour UTC/WAT timestamp discrepancy in Trip Playback (`formatTimeSafe`) by normalizing bare Jimi `YYYY-MM-DD HH:mm:ss` UTC strings with `'Z'` so timeline and overspeed timestamps match the trip header in local Nigeria time (`WAT`).
+  - Docked the Mapbox playback controls into a clean top bar above the map canvas and consolidated the floating left speed/distance HUD so buttons never clip off-screen or collide with telemetry cards.
+  - Made the Trip Playbacks split view responsive (`flex-col lg:flex-row`, fixed `320–360px` desktop sidebar) so `Journey History` no longer crushes on narrower viewports.
+
 ## [v1.21.19] — 2026-12-10 *(Production & Staging)*
 ### Complete 36 States + FCT Regional PMS & AGO Fuel Price Benchmarks (Dec 2026)
 - **Backend (`regional-fuel-price.service.ts`):**

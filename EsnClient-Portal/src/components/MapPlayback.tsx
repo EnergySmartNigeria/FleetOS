@@ -298,7 +298,13 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
 
   const formatTimeSafe = (raw?: string) => {
     if (!raw) return "--:--:--";
-    const d = new Date(raw);
+    const trimmed = String(raw).trim();
+    // Jimi GPS timestamps ("YYYY-MM-DD HH:mm:ss") are UTC without a trailing 'Z'; normalize to UTC so local WAT matches trip start/end times
+    const normalized =
+      /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}/.test(trimmed) && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(trimmed)
+        ? trimmed.replace(/\s+/, "T") + "Z"
+        : trimmed;
+    const d = new Date(normalized);
     return isNaN(d.getTime()) ? "--:--:--" : format(d, "HH:mm:ss");
   };
 
@@ -763,32 +769,31 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
           : "flex flex-col h-full bg-white rounded-2xl overflow-hidden shadow-xl border border-gray-100"
       }
     >
-      {/* Map Content */}
-      <div className="relative flex-1">
-        {/* Top-Right Controls Toolbar */}
-        <div className="absolute top-3 right-3 z-[1100] flex flex-wrap items-center justify-end gap-1.5 max-w-[78%]">
-          <div className="inline-flex bg-gray-900/90 backdrop-blur-sm border border-white/15 rounded-lg p-0.5 shadow-lg">
-            {(["street", "satellite", "dark"] as MapStyle[]).map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setMapStyle(st)}
-                className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
-                  mapStyle === st ? "bg-orange-500 text-white" : "text-gray-300 hover:text-white"
-                }`}
-              >
-                {MAPBOX_STYLES[st].label}
-              </button>
-            ))}
-          </div>
+      {/* Top Controls Toolbar (docked cleanly above map so buttons never clip or overlap telemetry HUD) */}
+      <div className="px-3 py-2 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+        <div className="inline-flex bg-slate-800 border border-white/10 rounded-lg p-0.5">
+          {(["street", "satellite", "dark"] as MapStyle[]).map((st) => (
+            <button
+              key={st}
+              type="button"
+              onClick={() => setMapStyle(st)}
+              className={`px-2 py-1 rounded-md text-[11px] font-semibold transition-colors ${
+                mapStyle === st ? "bg-orange-500 text-white" : "text-gray-300 hover:text-white"
+              }`}
+            >
+              {MAPBOX_STYLES[st].label}
+            </button>
+          ))}
+        </div>
 
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setRoadSnapEnabled((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border shadow-lg transition-colors ${
+            className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
               roadSnapEnabled
                 ? "bg-indigo-600 text-white border-indigo-500"
-                : "bg-gray-900/90 text-gray-300 border-white/15 hover:text-white"
+                : "bg-slate-800 text-gray-300 border-white/15 hover:text-white"
             }`}
             title="Snap route onto Nigerian streets using Mapbox Map Matching"
           >
@@ -798,10 +803,10 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
           <button
             type="button"
             onClick={() => setIs3D((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border shadow-lg transition-colors ${
+            className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
               is3D
                 ? "bg-slate-800 text-orange-400 border-orange-500/60"
-                : "bg-gray-900/90 text-gray-300 border-white/15 hover:text-white"
+                : "bg-slate-800 text-gray-300 border-white/15 hover:text-white"
             }`}
             title="Toggle 3D perspective camera"
           >
@@ -811,10 +816,10 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
           <button
             type="button"
             onClick={() => setShowSpeedHeatmap((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border shadow-lg transition-colors ${
+            className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
               showSpeedHeatmap
                 ? "bg-emerald-600 text-white border-emerald-500"
-                : "bg-gray-900/90 text-gray-300 border-white/15 hover:text-white"
+                : "bg-slate-800 text-gray-300 border-white/15 hover:text-white"
             }`}
             title="Color route by speed (Green <60, Amber 60-90, Red >90 km/h)"
           >
@@ -824,22 +829,22 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
           <button
             type="button"
             onClick={() => setShowStops((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border shadow-lg transition-colors ${
+            className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
               showStops
                 ? "bg-amber-600 text-white border-amber-500"
-                : "bg-gray-900/90 text-gray-300 border-white/15 hover:text-white"
+                : "bg-slate-800 text-gray-300 border-white/15 hover:text-white"
             }`}
             title="Show stops & idling markers (>= 3 min)"
           >
             Stops ({analytics.stops.length})
           </button>
 
-          <div className="inline-flex items-center rounded-lg overflow-hidden border shadow-lg border-red-500/70">
+          <div className="inline-flex items-center rounded-lg overflow-hidden border border-red-500/70">
             <button
               type="button"
               onClick={() => setShowOverspeeds((v) => !v)}
-              className={`px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
-                showOverspeeds ? "bg-red-600 text-white" : "bg-gray-900/90 text-gray-300 hover:text-white"
+              className={`px-2 py-1 text-[11px] font-semibold transition-colors ${
+                showOverspeeds ? "bg-red-600 text-white" : "bg-slate-800 text-gray-300 hover:text-white"
               }`}
               title={`Show overspeeding pointer pins & red zones (>${speedLimit} km/h)`}
             >
@@ -852,7 +857,7 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
                 setSpeedLimit(Number(e.target.value));
                 setActiveOverspeedIdx(null);
               }}
-              className="bg-gray-900 text-red-200 text-[10px] font-bold px-1.5 py-1.5 border-l border-white/15 outline-none cursor-pointer"
+              className="bg-slate-900 text-red-200 text-[10px] font-bold px-1.5 py-1 border-l border-white/15 outline-none cursor-pointer"
               title="Speed limit threshold"
             >
               <option value={80}>&gt;80</option>
@@ -865,10 +870,10 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
           <button
             type="button"
             onClick={() => setShowGeofences((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border shadow-lg transition-colors ${
+            className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
               showGeofences
                 ? "bg-blue-600 text-white border-blue-500"
-                : "bg-gray-900/90 text-gray-300 border-white/15 hover:text-white"
+                : "bg-slate-800 text-gray-300 border-white/15 hover:text-white"
             }`}
             title="Overlay active company geofences"
           >
@@ -878,10 +883,10 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
           <button
             type="button"
             onClick={() => setFollowCar((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border shadow-lg transition-colors ${
+            className={`px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
               followCar
                 ? "bg-orange-600 text-white border-orange-500"
-                : "bg-gray-900/90 text-gray-300 border-white/15 hover:text-white"
+                : "bg-slate-800 text-gray-300 border-white/15 hover:text-white"
             }`}
             title="Auto-pan camera to follow vehicle"
           >
@@ -891,7 +896,7 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
           <button
             type="button"
             onClick={fitRouteBounds}
-            className="px-2.5 py-1.5 bg-gray-900/90 hover:bg-gray-900 border border-white/15 text-gray-200 hover:text-white rounded-lg text-[11px] font-semibold shadow-lg"
+            className="px-2 py-1 bg-slate-800 hover:bg-slate-700 border border-white/15 text-gray-200 hover:text-white rounded-lg text-[11px] font-semibold"
             title="Fit entire trip route in view"
           >
             Fit Route
@@ -902,21 +907,30 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
             onClick={() => setIsFullscreen((prev) => !prev)}
             title={isFullscreen ? "Exit full screen (Esc)" : "Expand map to full screen"}
             aria-label={isFullscreen ? "Exit full screen" : "Expand map to full screen"}
-            className="bg-gray-900/90 hover:bg-gray-900 backdrop-blur-sm border border-white/20 text-white px-2.5 py-1.5 rounded-lg shadow-lg transition-colors cursor-pointer flex items-center gap-1.5 text-[11px] font-semibold"
+            className="bg-slate-800 hover:bg-slate-700 border border-white/20 text-white px-2 py-1 rounded-lg transition-colors cursor-pointer flex items-center gap-1 text-[11px] font-semibold"
           >
             <span>{isFullscreen ? "Exit" : "Enlarge"}</span>
           </button>
         </div>
+      </div>
 
+      {/* Map Content */}
+      <div className="relative flex-1 min-h-[360px] overflow-hidden">
         <div ref={mapContainerRef} className="w-full h-full" />
 
-        {/* Floating Trip Summary HUD (Left) */}
-        <div className="absolute top-3 left-3 z-20 space-y-2 pointer-events-none">
-          <div className="bg-white/95 backdrop-blur-md p-3 rounded-xl shadow-lg border border-gray-100 min-w-[165px]">
-            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1">Current Speed</p>
+        {/* Compact Floating Trip Summary HUD (Top-Left) */}
+        <div className="absolute top-3 left-3 z-20 space-y-1.5 pointer-events-none max-w-[175px]">
+          <div className="bg-white/95 backdrop-blur-md p-2.5 rounded-xl shadow-lg border border-gray-100">
+            <div className="flex items-center justify-between gap-2 mb-0.5">
+              <p className="text-[9.5px] font-black text-gray-400 uppercase tracking-wider">Speed</p>
+              <span className="flex items-center gap-1 text-[9.5px] font-bold text-gray-600 uppercase">
+                <span className={`w-1.5 h-1.5 rounded-full ${currentPoint?.ignition === "ON" ? "bg-green-500 animate-pulse" : "bg-red-500"}`} />
+                {currentPoint?.ignition || "OFF"}
+              </span>
+            </div>
             <div className="flex items-baseline gap-1">
               <span
-                className={`text-2xl font-black ${
+                className={`text-xl font-black leading-none ${
                   Number(currentPoint?.gpsSpeed || 0) > speedLimit
                     ? "text-red-600"
                     : Number(currentPoint?.gpsSpeed || 0) >= 60
@@ -926,43 +940,33 @@ export default function MapPlayback({ points, speedLimit: initialSpeedLimit = 90
               >
                 {Math.round(Number(currentPoint?.gpsSpeed || 0))}
               </span>
-              <span className="text-xs font-bold text-gray-500">KM/H</span>
+              <span className="text-[10px] font-bold text-gray-500">KM/H</span>
             </div>
-            <div className="flex items-center gap-1.5 mt-1.5 pt-1.5 border-t border-gray-100">
-              <div className={`w-2 h-2 rounded-full ${currentPoint?.ignition === "ON" ? "bg-green-500 animate-pulse" : "bg-red-500"}`} />
-              <span className="text-[10px] font-bold text-gray-700 uppercase">Ignition {currentPoint?.ignition || "OFF"}</span>
-            </div>
-          </div>
-
-          <div className="bg-white/95 backdrop-blur-md p-3 rounded-xl shadow-lg border border-gray-100 text-[11px] space-y-1 min-w-[165px]">
-            <div className="flex justify-between">
-              <span className="text-gray-500">Distance:</span>
-              <strong className="text-gray-900">
-                {distanceCovered.toFixed(1)} / {analytics.totalKm.toFixed(1)} km
-              </strong>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-500">Max / Avg:</span>
-              <strong className="text-gray-900">
-                {analytics.maxSpeed} / {analytics.avgSpeed} km/h
-              </strong>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-gray-500">Point:</span>
-              <strong className="text-gray-900">
-                {currentIndex + 1} / {validPoints.length}
-              </strong>
+            <div className="mt-2 pt-1.5 border-t border-gray-100 text-[10.5px] space-y-0.5">
+              <div className="flex justify-between gap-2">
+                <span className="text-gray-500">Dist:</span>
+                <strong className="text-gray-900">{distanceCovered.toFixed(1)}/{analytics.totalKm.toFixed(1)} km</strong>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-gray-500">Max/Avg:</span>
+                <strong className="text-gray-900">{analytics.maxSpeed}/{analytics.avgSpeed}</strong>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-gray-500">Point:</span>
+                <strong className="text-gray-900">{currentIndex + 1}/{validPoints.length}</strong>
+              </div>
             </div>
           </div>
-
-          {showSpeedHeatmap && (
-            <div className="bg-white/95 backdrop-blur-md px-3 py-2 rounded-xl shadow-lg border border-gray-100 flex items-center gap-2.5 text-[10px] font-bold text-gray-700">
-              <span className="flex items-center gap-1"><span className="w-2.5 h-1.5 rounded bg-emerald-500 inline-block" />&lt;60</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-1.5 rounded bg-amber-500 inline-block" />60–{speedLimit}</span>
-              <span className="flex items-center gap-1"><span className="w-2.5 h-1.5 rounded bg-red-500 inline-block" />&gt;{speedLimit}</span>
-            </div>
-          )}
         </div>
+
+        {/* Speed Heatmap Legend (Bottom-Left) */}
+        {showSpeedHeatmap && (
+          <div className="absolute bottom-3 left-3 z-20 pointer-events-none bg-white/95 backdrop-blur-md px-2.5 py-1.5 rounded-lg shadow border border-gray-100 flex items-center gap-2 text-[10px] font-bold text-gray-700">
+            <span className="flex items-center gap-1"><span className="w-2.5 h-1.5 rounded bg-emerald-500 inline-block" />&lt;60</span>
+            <span className="flex items-center gap-1"><span className="w-2.5 h-1.5 rounded bg-amber-500 inline-block" />60–{speedLimit}</span>
+            <span className="flex items-center gap-1"><span className="w-2.5 h-1.5 rounded bg-red-500 inline-block" />&gt;{speedLimit}</span>
+          </div>
+        )}
       </div>
 
       {/* Clickable Overspeeding Hotspots Quick-Jump Strip */}
