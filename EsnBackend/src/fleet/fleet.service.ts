@@ -1169,13 +1169,18 @@ export class FleetService implements OnModuleInit {
         }, {} as Record<string, number>);
 
         let usedTodayMap: Record<string, number> = {};
+        let todayFuelUsedMap: Record<string, number> = {};
         // Latest runningBalance per vehicle from transactions table (fallback when card.metadata.balance is null)
         let latestTxBalanceMap: Record<string, number> = {};
 
         if (vehicles.length > 0) {
             const vehicleIds = vehicles.map(v => v.id);
-            const todayStart = new Date();
-            todayStart.setHours(0, 0, 0, 0);
+            // Compute Nigeria (WAT, UTC+1) midnight so Today's Usage resets at 00:00 Lagos time
+            const watOffsetMs = 60 * 60 * 1000;
+            const nowWat = new Date(Date.now() + watOffsetMs);
+            const todayStart = new Date(
+                Date.UTC(nowWat.getUTCFullYear(), nowWat.getUTCMonth(), nowWat.getUTCDate()) - watOffsetMs,
+            );
 
             const todayTransactions = await this.transactionRepository
                 .createQueryBuilder('tx')
@@ -1231,7 +1236,6 @@ export class FleetService implements OnModuleInit {
             }
 
             // Compute fuel used today (litres) specifically for vehicles with IoT
-            const todayFuelUsedMap: Record<string, number> = {};
             for (const v of vehicles) {
                 const hasIot = Boolean(v.imei && v.imei.trim() !== '');
                 if (!hasIot) {
@@ -1239,18 +1243,31 @@ export class FleetService implements OnModuleInit {
                     continue;
                 }
 
-                // Determine vehicle consumption rate (L/100km)
+                // Determine vehicle consumption rate strictly in L/100km
+                // Priority: configured/learned fuelBaseline → live L/100KM telemetry → trackerOil average → tank-class fallback
                 let consumptionRate: number | null = null;
-                if (v.currentFuelConsumption && Number(v.currentFuelConsumption) > 0) {
-                    consumptionRate = Number(v.currentFuelConsumption);
-                } else if (v.fuelBaseline && Number(v.fuelBaseline) > 0) {
+                if (v.fuelBaseline && Number(v.fuelBaseline) > 0) {
                     consumptionRate = Number(v.fuelBaseline);
+                } else if (
+                    v.currentFuelConsumption &&
+                    Number(v.currentFuelConsumption) > 0 &&
+                    String(v.currentConsumptionMethod || '').toUpperCase() === 'L/100KM'
+                ) {
+                    consumptionRate = Number(v.currentFuelConsumption);
                 } else if (v.trackerOil && v.trackerOil > 0 && (v.currentMileage || 0) > 100) {
                     const derived = (v.trackerOil / (v.currentMileage || 1)) * 100;
                     if (derived >= 4 && derived <= 50) {
                         consumptionRate = derived;
                     }
                 }
+
+                const tankCap = Number(v.tankCapacity || 0);
+                const tankClassFallback =
+                    tankCap >= 200 ? 30.0 :
+                    tankCap >= 90 ? 20.0 :
+                    tankCap >= 70 ? 15.5 :
+                    tankCap >= 55 ? 12.0 :
+                    tankCap > 0 ? 10.0 : 12.0;
 
                 const tripData = todayTripsMap[v.id];
                 const earliestOdo = earliestTelemetryMap[v.imei];
@@ -1262,7 +1279,7 @@ export class FleetService implements OnModuleInit {
                 if (tripData && tripData.totalFuel > 0) {
                     todayFuelUsedMap[v.id] = Math.round(tripData.totalFuel * 10) / 10;
                 } else if (effectiveTodayDistance > 0) {
-                    const rate = consumptionRate || 12.0;
+                    const rate = consumptionRate || tankClassFallback;
                     todayFuelUsedMap[v.id] = Math.round(((effectiveTodayDistance * rate) / 100) * 10) / 10;
                 } else {
                     todayFuelUsedMap[v.id] = 0;
@@ -1284,11 +1301,7 @@ export class FleetService implements OnModuleInit {
                 acc[row.vehicleId] = parseFloat(row.runningBalance) || 0;
                 return acc;
             }, {});
-
-            (this as any)._cachedTodayFuelMap = todayFuelUsedMap;
         }
-
-        const todayFuelUsedMap: Record<string, number> = (this as any)._cachedTodayFuelMap || {};
 
         // Resolve reverse-geocoded street addresses for vehicles with GPS coordinates (cached in GeocodingService)
         const addressMap: Record<string, string | null> = {};
@@ -1345,9 +1358,7 @@ export class FleetService implements OnModuleInit {
                 runningBalance: card?.metadata?.balance != null
                     ? parseFloat(card.metadata.balance)
                     : (latestTxBalanceMap[vehicle.id] ?? null),
-                litres: fuelUsedToday > 0
-                    ? fuelUsedToday
-                    : (card?.metadata?.litres != null ? parseFloat(card.metadata.litres) : 0),
+                litres: fuelUsedToday,
                 fuelUsedToday,
                 usedToday: usedTodayMap[vehicle.id] || 0,
                 // OBD Diagnostics

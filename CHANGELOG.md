@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.17] — 2026-12-10 *(Production & Staging)*
+### Today's Usage Accuracy (WAT Midnight, L/100KM Unit Guard & Tank-Class Baseline)
+- **Backend (`fleet.service.ts`):**
+  - Anchored `todayStart` to Nigeria (`WAT`, `UTC+1`) midnight so Today's Usage resets at `00:00` Lagos time instead of `01:00 WAT`.
+  - Scoped `todayFuelUsedMap` locally per request (removing the shared `_cachedTodayFuelMap` instance field), prioritized `fuelBaseline` (`L/100km`) and guarded `currentFuelConsumption` strictly to `method === 'L/100KM'`, added tank-class fallback (`≥200 L` → `30`, `≥90 L` → `20`, `70–89 L` → `15.5`, `55–69 L` → `12`, `<55 L` → `10 L/100km`), and removed the stale `card.metadata.litres` fallback.
+
 ## [v1.21.16] — 2026-12-10 *(Production & Staging)*
 ### Auto-Learning Burn Rate (`fuelBaseline`), Fix Parked Fake `L/h`, & Realistic Tank-Class Est. Range
 - **Backend (`jimi-sync.service.ts`):**
