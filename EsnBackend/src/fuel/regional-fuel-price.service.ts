@@ -13,35 +13,68 @@ import { TelemetryLog } from '../fleet/entities/telemetry-log.entity';
 import { Vehicle } from '../fleet/entities/vehicle.entity';
 import { GeocodingService } from '../fleet/geocoding.service';
 
+// December 2026 Nigeria Regional Fuel Benchmarks (36 States + FCT Abuja + National Default)
+// Anchored to Dangote Refinery / coastal depot ex-gantry rates (PMS ~₦1,070–₦1,090/L, AGO ~₦1,500–₦1,570/L)
+// plus NBS zonal retail logistics differentials across Nigeria's 6 geopolitical zones.
 const DEFAULT_NIGERIA_BENCHMARKS: Array<{
     state: string;
     city: string | null;
     pms: number;
     ago: number;
 }> = [
-    { state: 'National Default', city: 'Nigeria Average', pms: 1350, ago: 1480 },
-    { state: 'Lagos', city: 'Ikeja / Lekki / VI', pms: 1350, ago: 1460 },
-    { state: 'Ogun', city: 'Abeokuta / Sagamu', pms: 1365, ago: 1475 },
-    { state: 'Oyo', city: 'Ibadan', pms: 1385, ago: 1495 },
-    { state: 'Osun', city: 'Osogbo', pms: 1390, ago: 1500 },
-    { state: 'Ondo', city: 'Akure', pms: 1395, ago: 1505 },
-    { state: 'Edo', city: 'Benin City', pms: 1390, ago: 1500 },
-    { state: 'Delta', city: 'Warri / Asaba', pms: 1380, ago: 1490 },
-    { state: 'Rivers', city: 'Port Harcourt', pms: 1375, ago: 1485 },
-    { state: 'Akwa Ibom', city: 'Uyo', pms: 1400, ago: 1510 },
-    { state: 'Cross River', city: 'Calabar', pms: 1405, ago: 1515 },
-    { state: 'Abia', city: 'Aba / Umuahia', pms: 1400, ago: 1510 },
-    { state: 'Anambra', city: 'Onitsha / Awka', pms: 1400, ago: 1510 },
-    { state: 'Enugu', city: 'Enugu', pms: 1405, ago: 1515 },
-    { state: 'Imo', city: 'Owerri', pms: 1405, ago: 1515 },
-    { state: 'FCT Abuja', city: 'Abuja', pms: 1410, ago: 1520 },
-    { state: 'Kwara', city: 'Ilorin', pms: 1395, ago: 1505 },
-    { state: 'Kaduna', city: 'Kaduna', pms: 1425, ago: 1535 },
-    { state: 'Kano', city: 'Kano', pms: 1435, ago: 1545 },
-    { state: 'Plateau', city: 'Jos', pms: 1430, ago: 1540 },
+    { state: 'National Default', city: 'Nigeria Average', pms: 1320, ago: 1820 },
+
+    // ── South-West (6 states) ──
+    { state: 'Lagos', city: 'Ikeja / Lekki / VI', pms: 1195, ago: 1660 },
+    { state: 'Ogun', city: 'Abeokuta / Sagamu', pms: 1220, ago: 1685 },
+    { state: 'Oyo', city: 'Ibadan', pms: 1245, ago: 1710 },
+    { state: 'Osun', city: 'Osogbo', pms: 1260, ago: 1725 },
+    { state: 'Ondo', city: 'Akure', pms: 1265, ago: 1730 },
+    { state: 'Ekiti', city: 'Ado-Ekiti', pms: 1275, ago: 1740 },
+
+    // ── South-South (6 states) ──
+    { state: 'Delta', city: 'Warri / Asaba', pms: 1270, ago: 1760 },
+    { state: 'Rivers', city: 'Port Harcourt', pms: 1290, ago: 1785 },
+    { state: 'Edo', city: 'Benin City', pms: 1295, ago: 1790 },
+    { state: 'Akwa Ibom', city: 'Uyo', pms: 1315, ago: 1810 },
+    { state: 'Cross River', city: 'Calabar', pms: 1325, ago: 1825 },
+    { state: 'Bayelsa', city: 'Yenagoa', pms: 1355, ago: 1860 },
+
+    // ── South-East (5 states) ──
+    { state: 'Abia', city: 'Aba / Umuahia', pms: 1295, ago: 1790 },
+    { state: 'Anambra', city: 'Onitsha / Awka', pms: 1300, ago: 1795 },
+    { state: 'Imo', city: 'Owerri', pms: 1310, ago: 1810 },
+    { state: 'Enugu', city: 'Enugu', pms: 1315, ago: 1815 },
+    { state: 'Ebonyi', city: 'Abakaliki', pms: 1330, ago: 1835 },
+
+    // ── North-Central & FCT (7) ──
+    { state: 'Kwara', city: 'Ilorin', pms: 1265, ago: 1745 },
+    { state: 'Kogi', city: 'Lokoja', pms: 1280, ago: 1765 },
+    { state: 'FCT Abuja', city: 'Abuja', pms: 1295, ago: 1800 },
+    { state: 'Niger', city: 'Minna / Suleja', pms: 1315, ago: 1815 },
+    { state: 'Nasarawa', city: 'Lafia / Karu', pms: 1330, ago: 1835 },
+    { state: 'Plateau', city: 'Jos', pms: 1345, ago: 1850 },
+    { state: 'Benue', city: 'Makurdi', pms: 1355, ago: 1860 },
+
+    // ── North-West (7 states) ──
+    { state: 'Kaduna', city: 'Kaduna / Zaria', pms: 1320, ago: 1830 },
+    { state: 'Kano', city: 'Kano', pms: 1335, ago: 1850 },
+    { state: 'Katsina', city: 'Katsina', pms: 1350, ago: 1870 },
+    { state: 'Jigawa', city: 'Dutse', pms: 1355, ago: 1875 },
+    { state: 'Zamfara', city: 'Gusau', pms: 1365, ago: 1890 },
+    { state: 'Kebbi', city: 'Birnin Kebbi', pms: 1370, ago: 1895 },
+    { state: 'Sokoto', city: 'Sokoto', pms: 1375, ago: 1905 },
+
+    // ── North-East (6 states) ──
+    { state: 'Bauchi', city: 'Bauchi', pms: 1360, ago: 1895 },
+    { state: 'Gombe', city: 'Gombe', pms: 1370, ago: 1910 },
+    { state: 'Adamawa', city: 'Yola', pms: 1385, ago: 1930 },
+    { state: 'Taraba', city: 'Jalingo', pms: 1390, ago: 1945 },
+    { state: 'Yobe', city: 'Damaturu', pms: 1400, ago: 1955 },
+    { state: 'Borno', city: 'Maiduguri', pms: 1410, ago: 1970 },
 ];
 
-// Common city -> state aliases so reverse-geocoded addresses match reliably
+// Common city -> state aliases across all 36 states + FCT so reverse-geocoded addresses match reliably
 const CITY_STATE_ALIASES: Record<string, string> = {
     ibadan: 'Oyo',
     ogbomoso: 'Oyo',
@@ -54,24 +87,44 @@ const CITY_STATE_ALIASES: Record<string, string> = {
     abeokuta: 'Ogun',
     sagamu: 'Ogun',
     ota: 'Ogun',
+    ijebu: 'Ogun',
+    ado_ekiti: 'Ekiti',
     abuja: 'FCT Abuja',
     garki: 'FCT Abuja',
     wuse: 'FCT Abuja',
     maitama: 'FCT Abuja',
     port_harcourt: 'Rivers',
+    woji: 'Rivers',
+    yenagoa: 'Bayelsa',
     benin: 'Edo',
     warri: 'Delta',
     asaba: 'Delta',
     onitsha: 'Anambra',
     awka: 'Anambra',
+    nnewi: 'Anambra',
     aba: 'Abia',
+    umuahia: 'Abia',
     owerri: 'Imo',
+    abakaliki: 'Ebonyi',
     uyo: 'Akwa Ibom',
     calabar: 'Cross River',
     ilorin: 'Kwara',
+    lokoja: 'Kogi',
+    minna: 'Niger',
+    suleja: 'Niger',
+    lafia: 'Nasarawa',
+    makurdi: 'Benue',
     akure: 'Ondo',
     osogbo: 'Osun',
     jos: 'Plateau',
+    zaria: 'Kaduna',
+    dutse: 'Jigawa',
+    gusau: 'Zamfara',
+    birnin_kebbi: 'Kebbi',
+    yola: 'Adamawa',
+    jalingo: 'Taraba',
+    damaturu: 'Yobe',
+    maiduguri: 'Borno',
 };
 
 @Injectable()
@@ -489,31 +542,47 @@ export class RegionalFuelPriceService implements OnModuleInit {
     }
 
     async seedDefaultsIfEmpty(): Promise<void> {
-        const count = await this.repo.count();
-        if (count > 0) return;
-
-        const rows: Partial<RegionalFuelPrice>[] = [];
-        for (const item of DEFAULT_NIGERIA_BENCHMARKS) {
-            rows.push({
-                state: item.state,
-                city: item.city,
-                fuelType: 'PMS',
-                pricePerLitre: item.pms,
-                source: 'System Default',
-                updatedBy: 'System',
-            });
-            rows.push({
-                state: item.state,
-                city: item.city,
-                fuelType: 'AGO',
-                pricePerLitre: item.ago,
-                source: 'System Default',
-                updatedBy: 'System',
-            });
+        const existing = await this.repo.find();
+        const existingMap = new Map<string, RegionalFuelPrice>();
+        for (const r of existing) {
+            existingMap.set(`${r.state.trim().toLowerCase()}|${String(r.fuelType).toUpperCase()}`, r);
         }
-        await this.repo.save(this.repo.create(rows));
-        this.priceCache = null;
-        this.logger.log(`Seeded ${rows.length} regional Nigerian fuel price benchmarks.`);
+
+        const toSave: RegionalFuelPrice[] = [];
+        for (const item of DEFAULT_NIGERIA_BENCHMARKS) {
+            for (const fuelType of ['PMS', 'AGO'] as const) {
+                const targetPrice = fuelType === 'PMS' ? item.pms : item.ago;
+                const key = `${item.state.trim().toLowerCase()}|${fuelType}`;
+                const found = existingMap.get(key);
+                if (!found) {
+                    toSave.push(
+                        this.repo.create({
+                            state: item.state,
+                            city: item.city,
+                            fuelType,
+                            pricePerLitre: targetPrice,
+                            source: 'System Default (Dec 2026)',
+                            updatedBy: 'System',
+                        }),
+                    );
+                } else if (
+                    /^System Default/i.test(found.source || '') &&
+                    (Number(found.pricePerLitre) !== targetPrice || found.source !== 'System Default (Dec 2026)')
+                ) {
+                    found.pricePerLitre = targetPrice;
+                    found.city = item.city;
+                    found.source = 'System Default (Dec 2026)';
+                    found.updatedBy = 'System';
+                    toSave.push(found);
+                }
+            }
+        }
+
+        if (toSave.length > 0) {
+            await this.repo.save(toSave);
+            this.priceCache = null;
+            this.logger.log(`Synced ${toSave.length} regional Nigerian fuel price benchmarks (36 states + FCT + National Default).`);
+        }
     }
 
     private async getCachedPrices(): Promise<RegionalFuelPrice[]> {

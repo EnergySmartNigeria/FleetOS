@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.19] — 2026-12-10 *(Production & Staging)*
+### Complete 36 States + FCT Regional PMS & AGO Fuel Price Benchmarks (Dec 2026)
+- **Backend (`regional-fuel-price.service.ts`):**
+  - Expanded `DEFAULT_NIGERIA_BENCHMARKS` from 19 states to **all 36 Nigerian states + FCT Abuja + National Default** (`76` PMS & AGO rows) with December 2026 market-aligned petrol (`₦1,195–₦1,410/L`) and diesel (`₦1,660–₦1,970/L`) benchmarks across all 6 geopolitical zones, plus full state-capital/city aliases.
+  - Upgraded `seedDefaultsIfEmpty()` to idempotently insert missing states and refresh `System Default` rows on boot while preserving any manually overridden Admin benchmarks.
+
 ## [v1.21.18] — 2026-12-10 *(Production & Staging)*
 ### Virtual Fuel Accuracy Upgrade (Breadcrumb GPS Distance, Verified Station Pump Pricing & Traffic-Aware Model)
 - **Backend (`jimi-sync.service.ts`, `onafriq.service.ts`):**
