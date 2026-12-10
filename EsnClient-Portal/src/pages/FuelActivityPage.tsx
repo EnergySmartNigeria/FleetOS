@@ -6,7 +6,7 @@ import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchFuelStatuses } from '@/store/slices/fuelStatusSlice';
 import { fetchFuelLogs, setParams, resetParams } from '@/store/slices/fuelLogsSlice';
 import { fetchFleetSummary } from '@/store/slices/vehiclesSlice';
-import { estimateFuelRangeKm, formatConsumption } from '@/utils/fuelConsumptionTracker';
+import { formatConsumption } from '@/utils/fuelConsumptionTracker';
 import { getFuelHistory, type FuelHistoryLog } from '@/services/fuelService';
 import {
   getSecurityOverview,
@@ -241,14 +241,20 @@ const FuelActivityPage: React.FC = () => {
       const lastFueled = vehicle.lastHeartbeat ? new Date(vehicle.lastHeartbeat).toLocaleString() : 'N/A';
       const cardBalance =
         vehicle.runningBalance != null ? `₦${Math.abs(Number(vehicle.runningBalance)).toLocaleString()}` : 'N/A';
-      const estRangeKm = estimateFuelRangeKm(
-        vehicle.remainingFuel,
-        vehicle.fuelBaseline,
-        vehicle.currentFuelConsumption,
-        vehicle.currentConsumptionMethod,
-        vehicle.tankCapacity,
-      );
-      const estRange = estRangeKm != null ? `${estRangeKm} km` : 'N/A';
+      const remL = vehicle.remainingFuel != null && !isNaN(Number(vehicle.remainingFuel)) ? Number(vehicle.remainingFuel) : null;
+      const capL = vehicle.tankCapacity != null && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : null;
+      const tankVolume =
+        remL != null
+          ? capL != null
+            ? `${remL.toFixed(1)} / ${Math.round(capL)} L`
+            : `${remL.toFixed(1)} L`
+          : '—';
+      const odometerKm =
+        vehicle.currentMileage != null && Number(vehicle.currentMileage) > 0
+          ? `${Math.round(Number(vehicle.currentMileage)).toLocaleString()} km`
+          : '—';
+      const usedTodayNgn = Number((vehicle as any).usedToday || 0);
+      const todaysSpend = usedTodayNgn > 0 ? `₦${Math.round(usedTodayNgn).toLocaleString()}` : '₦0';
       const todaysUsage = vehicle.litres != null ? `${vehicle.litres} L` : '0 L';
       const consumption = vehicle.currentFuelConsumption;
       const consumptionMethod = vehicle.currentConsumptionMethod || 'L/h';
@@ -261,7 +267,9 @@ const FuelActivityPage: React.FC = () => {
         fuelLevel,
         lastFueled,
         cardBalance,
-        estRange,
+        tankVolume,
+        odometerKm,
+        todaysSpend,
         isOnline: Boolean(vehicle.isOnline),
         todaysUsage,
         consumption,
@@ -604,13 +612,15 @@ const FuelActivityPage: React.FC = () => {
                     <table className="w-full text-left border-collapse text-sm">
                       <thead>
                         <tr className="bg-gray-50 border-b border-gray-200 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                          <th className="px-5 py-3.5">Vehicle</th>
-                          <th className="px-5 py-3.5">Fuel Level</th>
-                          <th className="px-5 py-3.5">Est. Range</th>
-                          <th className="px-5 py-3.5">Burn Rate</th>
-                          <th className="px-5 py-3.5">Today&apos;s Usage</th>
-                          <th className="px-5 py-3.5">Card Balance</th>
-                          <th className="px-5 py-3.5 text-right">Actions</th>
+                          <th className="px-4 py-3.5">Vehicle</th>
+                          <th className="px-4 py-3.5">Fuel Level</th>
+                          <th className="px-4 py-3.5 whitespace-nowrap">Tank Volume</th>
+                          <th className="px-4 py-3.5 whitespace-nowrap">Odometer</th>
+                          <th className="px-4 py-3.5 whitespace-nowrap">Burn Rate</th>
+                          <th className="px-4 py-3.5 whitespace-nowrap">Today&apos;s Usage</th>
+                          <th className="px-4 py-3.5 whitespace-nowrap">Today&apos;s Spend</th>
+                          <th className="px-4 py-3.5 whitespace-nowrap">Card Balance</th>
+                          <th className="px-4 py-3.5 text-right">Actions</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-gray-100">
@@ -619,18 +629,20 @@ const FuelActivityPage: React.FC = () => {
                             .fill(0)
                             .map((_, i) => (
                               <tr key={i} className="animate-pulse">
-                                <td className="px-5 py-4"><div className="h-4 bg-gray-100 rounded w-24" /></td>
-                                <td className="px-5 py-4"><div className="h-4 bg-gray-100 rounded w-32" /></td>
-                                <td className="px-5 py-4"><div className="h-4 bg-gray-100 rounded w-16" /></td>
-                                <td className="px-5 py-4"><div className="h-4 bg-gray-100 rounded w-16" /></td>
-                                <td className="px-5 py-4"><div className="h-4 bg-gray-100 rounded w-14" /></td>
-                                <td className="px-5 py-4"><div className="h-4 bg-gray-100 rounded w-20" /></td>
-                                <td className="px-5 py-4"><div className="h-6 bg-gray-100 rounded w-24 ml-auto" /></td>
+                                <td className="px-4 py-4"><div className="h-4 bg-gray-100 rounded w-24" /></td>
+                                <td className="px-4 py-4"><div className="h-4 bg-gray-100 rounded w-32" /></td>
+                                <td className="px-4 py-4"><div className="h-4 bg-gray-100 rounded w-20" /></td>
+                                <td className="px-4 py-4"><div className="h-4 bg-gray-100 rounded w-20" /></td>
+                                <td className="px-4 py-4"><div className="h-4 bg-gray-100 rounded w-16" /></td>
+                                <td className="px-4 py-4"><div className="h-4 bg-gray-100 rounded w-14" /></td>
+                                <td className="px-4 py-4"><div className="h-4 bg-gray-100 rounded w-16" /></td>
+                                <td className="px-4 py-4"><div className="h-4 bg-gray-100 rounded w-20" /></td>
+                                <td className="px-4 py-4"><div className="h-6 bg-gray-100 rounded w-24 ml-auto" /></td>
                               </tr>
                             ))
                         ) : filteredVehicleStatus.length === 0 ? (
                           <tr>
-                            <td colSpan={7} className="px-5 py-10 text-center text-sm text-gray-500">
+                            <td colSpan={9} className="px-5 py-10 text-center text-sm text-gray-500">
                               No vehicles match this filter.
                             </td>
                           </tr>
@@ -672,14 +684,16 @@ const FuelActivityPage: React.FC = () => {
                                     <div className={`${barColor} h-1.5 rounded-full`} style={{ width: `${v.fuelLevel ?? 0}%` }} />
                                   </div>
                                 </td>
-                                <td className="px-5 py-3.5 text-xs font-semibold text-gray-700">{v.estRange}</td>
-                                <td className="px-5 py-3.5 text-xs font-semibold text-gray-700">
+                                <td className="px-4 py-3.5 text-xs font-semibold text-gray-700 whitespace-nowrap">{v.tankVolume}</td>
+                                <td className="px-4 py-3.5 text-xs font-semibold text-gray-700 whitespace-nowrap">{v.odometerKm}</td>
+                                <td className="px-4 py-3.5 text-xs font-semibold text-gray-700 whitespace-nowrap">
                                   <span className={v.consumption != null && v.consumption > 0 ? 'text-orange-600' : 'text-gray-600'}>
                                     {v.consumptionLabel}
                                   </span>
                                 </td>
-                                <td className="px-5 py-3.5 text-xs font-semibold text-gray-700">{v.todaysUsage}</td>
-                                <td className="px-5 py-3.5 text-xs font-bold text-gray-900">{v.cardBalance}</td>
+                                <td className="px-4 py-3.5 text-xs font-semibold text-gray-700 whitespace-nowrap">{v.todaysUsage}</td>
+                                <td className="px-4 py-3.5 text-xs font-semibold text-gray-700 whitespace-nowrap">{v.todaysSpend}</td>
+                                <td className="px-4 py-3.5 text-xs font-bold text-gray-900 whitespace-nowrap">{v.cardBalance}</td>
                                 <td className="px-5 py-3.5 text-right whitespace-nowrap">
                                   <div className="inline-flex items-center gap-2">
                                     <button

@@ -4,6 +4,11 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.22] — 2026-12-10 *(Production & Staging)*
+### Replace Estimated Range with Tank Volume, Odometer & Today's Spend
+- **Client Portal (`FuelActivityPage.tsx`, `FuelStatusPage.tsx`):**
+  - Removed `Est. Range` from the live vehicle fuel table and fuel status cards, replacing it with 3 factual telemetry & card columns: **Tank Volume** (`remainingFuel / tankCapacity L`), **Odometer** (`currentMileage km`), and **Today's Spend** (`₦` card spend today).
+
 ## [v1.21.21] — 2026-12-10 *(Production & Staging)*
 ### Per-Vehicle Jimi Mileage Trip Fallback (Fix Missing `VL863` / `FKJ 244 CC` Trip Playbacks)
 - **Backend (`jimi-sync.service.ts`):**

@@ -3,7 +3,7 @@ import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchFuelStatuses } from '@/store/slices/fuelStatusSlice';
-import { estimateFuelRangeKm, formatConsumption } from '@/utils/fuelConsumptionTracker';
+import { formatConsumption } from '@/utils/fuelConsumptionTracker';
 
 const FuelStatusPage: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -46,14 +46,20 @@ const FuelStatusPage: React.FC = () => {
       
       const lastFueled = vehicle.lastHeartbeat ? new Date(vehicle.lastHeartbeat).toLocaleString() : 'N/A';
       const lastAmount = vehicle.cardStatus === 'ACTIVE' && vehicle.runningBalance != null ? `₦${vehicle.runningBalance.toLocaleString()}` : 'N/A';
-      const estRangeKm = estimateFuelRangeKm(
-        vehicle.remainingFuel,
-        vehicle.fuelBaseline,
-        vehicle.currentFuelConsumption,
-        vehicle.currentConsumptionMethod,
-        vehicle.tankCapacity,
-      );
-      const estRange = estRangeKm != null ? `${estRangeKm}km` : 'N/A';
+      const remL = vehicle.remainingFuel != null && !isNaN(Number(vehicle.remainingFuel)) ? Number(vehicle.remainingFuel) : null;
+      const capL = vehicle.tankCapacity != null && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : null;
+      const tankVolume =
+        remL != null
+          ? capL != null
+            ? `${remL.toFixed(1)} / ${Math.round(capL)} L`
+            : `${remL.toFixed(1)} L`
+          : '—';
+      const odometerKm =
+        vehicle.currentMileage != null && Number(vehicle.currentMileage) > 0
+          ? `${Math.round(Number(vehicle.currentMileage)).toLocaleString()} km`
+          : '—';
+      const usedTodayNgn = Number((vehicle as any).usedToday || 0);
+      const todaysSpend = usedTodayNgn > 0 ? `₦${Math.round(usedTodayNgn).toLocaleString()}` : '₦0';
       const location = vehicle.isOnline ? 'Online' : 'Offline';
       const todaysUsage = vehicle.litres != null ? `${vehicle.litres}L` : '0L';
       const consumption = vehicle.currentFuelConsumption;
@@ -66,7 +72,9 @@ const FuelStatusPage: React.FC = () => {
         fuelLevel,
         lastFueled,
         lastAmount,
-        estRange,
+        tankVolume,
+        odometerKm,
+        todaysSpend,
         location,
         todaysUsage,
         consumption,
@@ -286,12 +294,20 @@ const FuelStatusPage: React.FC = () => {
 
                     <div className="grid grid-cols-2 gap-4 mb-4">
                       <div>
-                        <p className="text-xs text-gray-500 font-medium mb-1">Last Amount</p>
+                        <p className="text-xs text-gray-500 font-medium mb-1">Card Balance</p>
                         <p className="text-sm font-bold text-gray-900">{vehicle.lastAmount}</p>
                       </div>
                       <div>
-                        <p className="text-xs text-gray-500 font-medium mb-1">Est. Range</p>
-                        <p className="text-sm font-bold text-gray-900">{vehicle.estRange}</p>
+                        <p className="text-xs text-gray-500 font-medium mb-1">Tank Volume</p>
+                        <p className="text-sm font-bold text-gray-900">{vehicle.tankVolume}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500 font-medium mb-1">Odometer</p>
+                        <p className="text-sm font-bold text-gray-900">{vehicle.odometerKm}</p>
+                      </div>
+                      <div>
+                        <p className="text-xs text-gray-500 font-medium mb-1">Today&apos;s Spend</p>
+                        <p className="text-sm font-bold text-gray-900">{vehicle.todaysSpend}</p>
                       </div>
                     </div>
 
