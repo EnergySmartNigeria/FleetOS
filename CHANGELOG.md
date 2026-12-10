@@ -4,6 +4,11 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.21] — 2026-12-10 *(Production & Staging)*
+### Per-Vehicle Jimi Mileage Trip Fallback (Fix Missing `VL863` / `FKJ 244 CC` Trip Playbacks)
+- **Backend (`jimi-sync.service.ts`):**
+  - Changed `syncTripReports` so Jimi's `getMileageReport` fallback runs **per missing vehicle** (in batches of 10 IMEIs, filtering sub-200 m yard shuffles) instead of only when the entire 25-vehicle account batch had zero standard ACC trips — fixing missing unscheduled trips for `VL863` trackers like `FKJ 244 CC` whenever other fleet vehicles moved in the same window.
+
 ## [v1.21.20] — 2026-12-10 *(Production & Staging)*
 ### Trip Management Playback Fixes (Timestamp Sync, Docked Controls & Responsive Layout)
 - **Client Portal (`MapPlayback.tsx`, `TripManagementPage.tsx`):**

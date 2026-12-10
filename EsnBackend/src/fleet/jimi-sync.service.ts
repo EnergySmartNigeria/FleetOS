@@ -220,37 +220,64 @@ export class JimiSyncService {
 
                 // inTotal contains period-level summary including totalFuel across all trips
                 const inTotal = tripsResult?.inTotal || {};
-                let tripData = tripsResult?.list ?? tripsResult;
+                let tripData: any[] = Array.isArray(tripsResult?.list)
+                    ? [...tripsResult.list]
+                    : Array.isArray(tripsResult)
+                        ? [...tripsResult]
+                        : [];
 
                 // Log period total fuel if available
                 if (inTotal.totalFuel != null) {
                     this.logger.log(`⛽ Period total fuel for account ${account}: ${inTotal.totalFuel}L`);
                 }
 
-                // Fallback: If no trips found, use the Mileage Report segments (Jimi's Odometer-based Engine)
-                // This is crucial if ACC/Ignition is not wired correctly on the vehicle
-                if (!tripData || !Array.isArray(tripData) || tripData.length === 0) {
-                    this.logger.log(`⚠️ No standard trip segments for ${account}. Falling back to mileage segments...`);
-                    const mileageSegments = await this.jimiClient.getMileageReport(imeisBatch, startTime, endTime);
+                // Per-vehicle fallback: Any vehicle in this account not returned by Jimi's standard ACC Trip Engine
+                // (e.g. VL863 trackers or vehicles with alternate ACC wiring) falls back to Jimi's Mileage Report
+                // chunked into batches of 10 IMEIs so other vehicles in the batch never mask missing trips.
+                const coveredImeis = new Set(
+                    tripData.map((t: any) => String(t?.imei || '').trim()).filter(Boolean),
+                );
+                const missingImeis = localImeis.filter((imei) => !coveredImeis.has(String(imei).trim()));
 
-                    if (mileageSegments && Array.isArray(mileageSegments)) {
-                        tripData = mileageSegments.map(m => ({
-                            imei: m.imei,
-                            beginTime: m.startTime || m.beginTime,
-                            endTime: m.endTime,
-                            startAddress: m.startAddress || `${m.startLat},${m.startLng}`,
-                            endAddress: m.endAddress || `${m.endLat},${m.endLng}`,
-                            distance: m.distance, // Meters in mileage report
-                            startMileage: m.startMileage, // Meters
-                            endMileage: m.endMileage, // Meters
-                            avgSpeed: m.avgSpeed,
-                            topSpeed: m.maxSpeed || m.topSpeed
-                        }));
-                        this.logger.log(`🔄 Found ${tripData.length} fallback mileage segments.`);
+                if (missingImeis.length > 0) {
+                    let fallbackCount = 0;
+                    for (let i = 0; i < missingImeis.length; i += 10) {
+                        const chunk = missingImeis.slice(i, i + 10);
+                        try {
+                            const mileageSegments = await this.jimiClient.getMileageReport(
+                                chunk.join(','),
+                                startTime,
+                                endTime,
+                            );
+                            if (Array.isArray(mileageSegments) && mileageSegments.length > 0) {
+                                for (const m of mileageSegments) {
+                                    const distMeters = parseFloat(m.distance || '0') || 0;
+                                    if (distMeters < 200) continue; // skip sub-200m yard shuffles
+                                    tripData.push({
+                                        imei: m.imei,
+                                        beginTime: m.startTime || m.beginTime,
+                                        endTime: m.endTime,
+                                        startAddress: m.startAddress || `${m.startLat},${m.startLng}`,
+                                        endAddress: m.endAddress || `${m.endLat},${m.endLng}`,
+                                        distance: m.distance, // Meters in mileage report
+                                        startMileage: m.startMileage, // Meters
+                                        endMileage: m.endMileage, // Meters
+                                        avgSpeed: m.avgSpeed,
+                                        topSpeed: m.maxSpeed || m.topSpeed,
+                                    });
+                                    fallbackCount++;
+                                }
+                            }
+                        } catch (mileErr: any) {
+                            this.logger.warn(`⚠️ Mileage fallback chunk failed (${chunk.length} IMEIs): ${mileErr?.message}`);
+                        }
+                    }
+                    if (fallbackCount > 0) {
+                        this.logger.log(`🔄 Merged ${fallbackCount} per-vehicle mileage fallback trip segments for ${account}.`);
                     }
                 }
 
-                if (!tripData || !Array.isArray(tripData) || tripData.length === 0) {
+                if (tripData.length === 0) {
                     this.logger.log(`ℹ️ No trip data found for account group: ${account}`);
                     continue;
                 }
