@@ -4,6 +4,11 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.23] — 2026-12-10 *(Production & Staging)*
+### Fix Newly Installed Device Odometer Leaking Into Weekly & Monthly Mileage
+- **Backend (`fleet.service.ts`):**
+  - Filtered `firstLogToday`, `firstLogWeek`, and `firstLogMonth` telemetry anchors to `mileage >= max(0.01, baseOdometer)` and capped telemetry deltas to `currentMileage - baseOdometer` when `baseOdometer > 0`, preventing a newly installed tracker's initial `0 → baseOdometer` jump from inflating Today's, Weekly, and Monthly Mileage cards on Vehicle Details.
+
 ## [v1.21.22] — 2026-12-10 *(Production & Staging)*
 ### Replace Estimated Range with Tank Volume, Odometer & Today's Spend
 - **Client Portal (`FuelActivityPage.tsx`, `FuelStatusPage.tsx`):**

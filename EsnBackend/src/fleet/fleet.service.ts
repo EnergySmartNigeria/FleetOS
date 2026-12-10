@@ -652,28 +652,50 @@ export class FleetService implements OnModuleInit {
         let monthlyMileage = monthTripStats.distance;
 
         if (vehicle.imei && vehicle.currentMileage > 0) {
+            const baseOdo = Number(vehicle.baseOdometer || 0);
+            const minValidMileage = baseOdo > 0 ? baseOdo : 0.01;
+            // Distance covered since installation cannot exceed (currentMileage - baseOdometer) when baseOdometer is set
+            const maxDrivenSinceInstall = baseOdo > 0
+                ? Math.max(0, Number(vehicle.currentMileage) - baseOdo)
+                : Number.POSITIVE_INFINITY;
+
             const [firstLogToday, firstLogWeek, firstLogMonth] = await Promise.all([
                 this.telemetryRepository.findOne({
-                    where: { imei: vehicle.imei, timestamp: MoreThanOrEqual(todayStart) },
+                    where: {
+                        imei: vehicle.imei,
+                        timestamp: MoreThanOrEqual(todayStart),
+                        mileage: MoreThanOrEqual(minValidMileage),
+                    },
                     order: { timestamp: 'ASC' },
                 }),
                 this.telemetryRepository.findOne({
-                    where: { imei: vehicle.imei, timestamp: MoreThanOrEqual(weekStart) },
+                    where: {
+                        imei: vehicle.imei,
+                        timestamp: MoreThanOrEqual(weekStart),
+                        mileage: MoreThanOrEqual(minValidMileage),
+                    },
                     order: { timestamp: 'ASC' },
                 }),
                 this.telemetryRepository.findOne({
-                    where: { imei: vehicle.imei, timestamp: MoreThanOrEqual(monthStart) },
+                    where: {
+                        imei: vehicle.imei,
+                        timestamp: MoreThanOrEqual(monthStart),
+                        mileage: MoreThanOrEqual(minValidMileage),
+                    },
                     order: { timestamp: 'ASC' },
                 }),
             ]);
-            if (firstLogToday && firstLogToday.mileage != null) {
-                todayMileage = Math.max(todayMileage, Math.max(0, vehicle.currentMileage - Number(firstLogToday.mileage)));
+            if (firstLogToday && firstLogToday.mileage != null && Number(firstLogToday.mileage) > 0) {
+                const delta = Math.min(maxDrivenSinceInstall, Math.max(0, vehicle.currentMileage - Number(firstLogToday.mileage)));
+                todayMileage = Math.max(todayMileage, delta);
             }
-            if (firstLogWeek && firstLogWeek.mileage != null) {
-                weeklyMileage = Math.max(weeklyMileage, Math.max(0, vehicle.currentMileage - Number(firstLogWeek.mileage)));
+            if (firstLogWeek && firstLogWeek.mileage != null && Number(firstLogWeek.mileage) > 0) {
+                const delta = Math.min(maxDrivenSinceInstall, Math.max(0, vehicle.currentMileage - Number(firstLogWeek.mileage)));
+                weeklyMileage = Math.max(weeklyMileage, delta);
             }
-            if (firstLogMonth && firstLogMonth.mileage != null) {
-                monthlyMileage = Math.max(monthlyMileage, Math.max(0, vehicle.currentMileage - Number(firstLogMonth.mileage)));
+            if (firstLogMonth && firstLogMonth.mileage != null && Number(firstLogMonth.mileage) > 0) {
+                const delta = Math.min(maxDrivenSinceInstall, Math.max(0, vehicle.currentMileage - Number(firstLogMonth.mileage)));
+                monthlyMileage = Math.max(monthlyMileage, delta);
             }
         }
 
