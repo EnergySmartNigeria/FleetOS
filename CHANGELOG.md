@@ -4,6 +4,14 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.16] — 2026-12-10 *(Production & Staging)*
+### Auto-Learning Burn Rate (`fuelBaseline`), Fix Parked Fake `L/h`, & Realistic Tank-Class Est. Range
+- **Backend (`jimi-sync.service.ts`):**
+  - Added automatic `fuelBaseline` (`L/100km`) learning from two sources: gentle long-term EMA (`0.15/0.85`) on valid moving `L/100KM` hardware tank-sensor telemetry, plus a nightly refuel-to-refuel learning job (`learnFuelBaselinesFromPurchases`) that derives real-world `L/100km` from fuel card purchases divided by actual odometer distance covered between fill-ups.
+- **Client Portal (`fuelStatusSlice.ts`, `fuelConsumptionTracker.ts`, `FuelActivityPage.tsx`, `FuelStatusPage.tsx`):**
+  - Removed the fabricated static `L/h` burn-rate fallback when ignition is OFF — parked vehicles now accurately display **`Engine Off`**.
+  - Added tank-class fallback baselines (`≥90 L` → `20 L/100km`, `70–89 L` → `15.5 L/100km`, `55–69 L` → `12 L/100km`, `<55 L` → `10 L/100km`) in `estimateFuelRangeKm()` so unconfigured SUVs/trucks never report unrealistic sedan ranges.
+
 ## [v1.21.15] — 2026-12-10 *(Production & Staging)*
 ### Smoothed Burn Rate with Minimum-Distance & Rolling-Window Filtering
 - **Backend (`fuel-consumption.service.ts`, `jimi-sync.service.ts`):**

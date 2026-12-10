@@ -1141,6 +1141,23 @@ export class JimiSyncService {
                     } else if (consumptionResult) {
                         vehicle.currentFuelConsumption = consumptionResult.consumption;
                         vehicle.currentConsumptionMethod = consumptionResult.method;
+
+                        // Auto-learn long-term fuelBaseline (L/100km) from real hardware tank sensors (never circularly from virtual tracking)
+                        if (
+                            !vehicle.useVirtualFuelTracking &&
+                            consumptionResult.method === 'L/100KM' &&
+                            !consumptionResult.isAnomaly &&
+                            consumptionResult.consumption != null &&
+                            consumptionResult.consumption >= 5 &&
+                            consumptionResult.consumption <= 45
+                        ) {
+                            const prevBase = Number(vehicle.fuelBaseline || 0);
+                            const learned =
+                                prevBase > 0
+                                    ? 0.15 * consumptionResult.consumption + 0.85 * prevBase
+                                    : consumptionResult.consumption;
+                            vehicle.fuelBaseline = Math.round(learned * 10) / 10;
+                        }
                     }
 
                     const savedVehicle = await this.vehicleRepository.save(vehicle);
@@ -1573,6 +1590,103 @@ export class JimiSyncService {
             this.logger.log(`🛡️  Safety Incident Generated: ${type} for Driver ID ${driverId} (Vehicle: ${vehicle.plateNumber})`);
         } catch (err) {
             this.logger.error(`❌ Failed to promote alarm to incident: ${err.message}`);
+        }
+    }
+
+    /**
+     * Nightly auto-calibration of each vehicle's real-world fuelBaseline (L/100km)
+     * from actual refuel-to-refuel fuel card purchases divided by odometer distance
+     * covered between the first and last fill-up in the last 90 days.
+     */
+    @Cron('0 30 2 * * *')
+    async learnFuelBaselinesFromPurchases(): Promise<void> {
+        try {
+            const manager = this.vehicleRepository.manager;
+            const priceRows = await manager
+                .query(
+                    `SELECT "pricePerLitre" FROM regional_fuel_prices WHERE "fuelType" = 'PMS' ORDER BY "updatedAt" DESC LIMIT 1`,
+                )
+                .catch(() => []);
+            const nationalPmsPrice = Number(priceRows?.[0]?.pricePerLitre) > 200 ? Number(priceRows[0].pricePerLitre) : 1350;
+
+            const candidates: Array<{
+                vehicleId: string;
+                plateNumber: string;
+                fuelBaseline: number | null;
+                txCount: number;
+                firstTxAt: Date;
+                lastTxAt: Date;
+                spendAfterFirst: number;
+            }> = await manager.query(`
+                WITH ranked AS (
+                    SELECT
+                        t."vehicleId",
+                        ABS(t.amount)::float AS amt,
+                        t."createdAt",
+                        ROW_NUMBER() OVER (PARTITION BY t."vehicleId" ORDER BY t."createdAt" ASC) AS rn,
+                        COUNT(*) OVER (PARTITION BY t."vehicleId") AS cnt
+                    FROM transactions t
+                    WHERE t."vehicleId" IS NOT NULL
+                      AND t.type = 'card_spend'
+                      AND t.status = 'completed'
+                      AND ABS(t.amount) >= 3000
+                      AND t."createdAt" >= NOW() - INTERVAL '90 days'
+                )
+                SELECT
+                    r."vehicleId",
+                    v."plateNumber",
+                    v."fuelBaseline",
+                    MAX(r.cnt)::int AS "txCount",
+                    MIN(r."createdAt") AS "firstTxAt",
+                    MAX(r."createdAt") AS "lastTxAt",
+                    SUM(CASE WHEN r.rn > 1 THEN r.amt ELSE 0 END)::float AS "spendAfterFirst"
+                FROM ranked r
+                JOIN vehicles v ON v.id = r."vehicleId"
+                WHERE r.cnt >= 2 AND v.imei IS NOT NULL AND v.imei != ''
+                GROUP BY r."vehicleId", v."plateNumber", v."fuelBaseline"
+            `);
+
+            let updatedCount = 0;
+            for (const row of candidates) {
+                if (!row.spendAfterFirst || row.spendAfterFirst <= 0) continue;
+                const odoRows = await manager.query(
+                    `
+                    SELECT
+                        (SELECT mileage::float FROM telemetry_logs
+                         WHERE "vehicleId" = $1 AND mileage > 0 AND timestamp <= $2 + INTERVAL '6 hours'
+                         ORDER BY ABS(EXTRACT(EPOCH FROM (timestamp - $2))) ASC LIMIT 1) AS "firstOdo",
+                        (SELECT mileage::float FROM telemetry_logs
+                         WHERE "vehicleId" = $1 AND mileage > 0 AND timestamp <= $3 + INTERVAL '6 hours'
+                         ORDER BY ABS(EXTRACT(EPOCH FROM (timestamp - $3))) ASC LIMIT 1) AS "lastOdo"
+                    `,
+                    [row.vehicleId, row.firstTxAt, row.lastTxAt],
+                );
+                const firstOdo = Number(odoRows?.[0]?.firstOdo || 0);
+                const lastOdo = Number(odoRows?.[0]?.lastOdo || 0);
+                const deltaKm = lastOdo - firstOdo;
+                if (deltaKm < 40 || deltaKm > 5000) continue;
+
+                const estLitres = row.spendAfterFirst / nationalPmsPrice;
+                if (estLitres < 8) continue;
+
+                const observedLPer100 = (estLitres / deltaKm) * 100;
+                if (observedLPer100 < 6 || observedLPer100 > 45) continue;
+
+                const prevBase = Number(row.fuelBaseline || 0);
+                const learned = prevBase > 0 ? 0.35 * observedLPer100 + 0.65 * prevBase : observedLPer100;
+                const rounded = Math.round(learned * 10) / 10;
+
+                await this.vehicleRepository.update({ id: row.vehicleId }, { fuelBaseline: rounded });
+                updatedCount++;
+                this.logger.log(
+                    `🧠 Learned fuelBaseline for ${row.plateNumber}: ${rounded} L/100km (observed ${observedLPer100.toFixed(1)} from ${estLitres.toFixed(1)}L / ${deltaKm.toFixed(1)}km)`,
+                );
+            }
+            if (updatedCount > 0) {
+                this.logger.log(`🧠 Auto-learned fuelBaseline for ${updatedCount} vehicle(s) from refuel history.`);
+            }
+        } catch (err: any) {
+            this.logger.warn(`Failed nightly fuelBaseline auto-learning: ${err?.message}`);
         }
     }
 

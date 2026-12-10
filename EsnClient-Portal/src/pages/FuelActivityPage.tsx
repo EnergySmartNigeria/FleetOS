@@ -246,6 +246,7 @@ const FuelActivityPage: React.FC = () => {
         vehicle.fuelBaseline,
         vehicle.currentFuelConsumption,
         vehicle.currentConsumptionMethod,
+        vehicle.tankCapacity,
       );
       const estRange = estRangeKm != null ? `${estRangeKm} km` : 'N/A';
       const todaysUsage = vehicle.litres != null ? `${vehicle.litres} L` : '0 L';

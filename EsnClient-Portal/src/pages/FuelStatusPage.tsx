@@ -51,6 +51,7 @@ const FuelStatusPage: React.FC = () => {
         vehicle.fuelBaseline,
         vehicle.currentFuelConsumption,
         vehicle.currentConsumptionMethod,
+        vehicle.tankCapacity,
       );
       const estRange = estRangeKm != null ? `${estRangeKm}km` : 'N/A';
       const location = vehicle.isOnline ? 'Online' : 'Offline';

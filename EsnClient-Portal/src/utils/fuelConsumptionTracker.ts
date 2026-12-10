@@ -172,12 +172,27 @@ export function resolveFuelConsumption(
   return live;
 }
 
-/** Default fleet fuel baseline (L/100km) used when a vehicle has no configured fuelBaseline. */
+/** Default fleet fuel baseline (L/100km) used when both fuelBaseline and tankCapacity are missing. */
 export const DEFAULT_FUEL_BASELINE_L_PER_100KM = 12.0;
 
 /**
+ * Tank-class fallback baseline (L/100km) for Nigerian city driving when a vehicle
+ * has no configured or learned fuelBaseline yet.
+ */
+export function fallbackBaselineLPer100Km(tankCapacity?: number | null): number {
+  if (tankCapacity == null || !isFinite(tankCapacity) || tankCapacity <= 0) {
+    return DEFAULT_FUEL_BASELINE_L_PER_100KM;
+  }
+  if (tankCapacity >= 90) return 20.0; // Full-size V8 SUV / heavy truck (e.g. LX 570, Range Rover)
+  if (tankCapacity >= 70) return 15.5; // Mid-size SUV / pickup (e.g. Highlander, Hilux)
+  if (tankCapacity >= 55) return 12.0; // Mid-size sedan / van (e.g. Camry)
+  return 10.0; // Compact sedan (e.g. Corolla)
+}
+
+/**
  * Estimates remaining driving range in kilometres using the vehicle's actual
- * fuelBaseline (L/100km), falling back to live L/100KM telemetry or 12 L/100km.
+ * (or auto-learned) fuelBaseline (L/100km), falling back to live L/100KM telemetry
+ * or a realistic tank-class baseline.
  *
  * Formula: (remainingFuelLitres / baselineLPer100Km) * 100
  */
@@ -186,11 +201,12 @@ export function estimateFuelRangeKm(
   fuelBaselineLPer100Km?: number | null,
   currentFuelConsumption?: number | null,
   currentConsumptionMethod?: string | null,
+  tankCapacity?: number | null,
 ): number | null {
   if (remainingFuelLitres == null || !isFinite(remainingFuelLitres) || remainingFuelLitres < 0) {
     return null;
   }
-  let rateLPer100Km = DEFAULT_FUEL_BASELINE_L_PER_100KM;
+  let rateLPer100Km = fallbackBaselineLPer100Km(tankCapacity);
   if (fuelBaselineLPer100Km != null && isFinite(fuelBaselineLPer100Km) && fuelBaselineLPer100Km > 0) {
     rateLPer100Km = fuelBaselineLPer100Km;
   } else if (

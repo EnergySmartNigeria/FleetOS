@@ -4,7 +4,6 @@ import { getTransactions } from '@/services/transactionService';
 import { getFleetSummary, type FleetVehicle } from '@/services/vehicleService';
 import { startOfDay, startOfWeek } from 'date-fns';
 import { sanitizeConcatenatedNumber } from '@/utils/numberUtils';
-import { resolveFuelConsumption } from '@/utils/fuelConsumptionTracker';
 
 interface FuelStatusState {
   data: FuelStatusResponse | null;
@@ -92,18 +91,29 @@ export const fetchFuelStatuses = createAsyncThunk(
         },
       };
 
-      return { updatedData, vehicles: vehicles.map((fv) => ({
-        ...fv,
-        currentFuelConsumption: resolveFuelConsumption(
-          fv.vehicleId,
-          fv.fuelLevel ?? fv.remainingFuelPercentage ?? 0,
-          fv.remainingFuel,
-          (fv as any).tankCapacity,
-          fv.currentFuelConsumption,
-          fv.fuelBaseline,
-        ),
-        currentConsumptionMethod: fv.currentConsumptionMethod ?? 'L/h',
-      })) };
+      return {
+        updatedData,
+        vehicles: vehicles.map((fv) => {
+          // Never fabricate a fake hourly burn rate when the engine is OFF.
+          if (!fv.ignitionStatus) {
+            return {
+              ...fv,
+              currentFuelConsumption: null,
+              currentConsumptionMethod: null,
+            };
+          }
+          const backendConsumption =
+            fv.currentFuelConsumption != null && !isNaN(Number(fv.currentFuelConsumption))
+              ? Number(fv.currentFuelConsumption)
+              : null;
+          return {
+            ...fv,
+            currentFuelConsumption: backendConsumption,
+            currentConsumptionMethod:
+              backendConsumption != null ? fv.currentConsumptionMethod || 'L/100KM' : null,
+          };
+        }),
+      };
     } catch (error) {
       return rejectWithValue(error instanceof Error ? error.message : 'Failed to fetch fuel status');
     }
