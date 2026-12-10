@@ -1072,39 +1072,75 @@ export class JimiSyncService {
                 }
 
                 if (updated) {
-                    // Fetch the latest telemetry log to form Snapshot A for fuel consumption calculation
-                    const latestLog = await this.telemetryRepository.findOne({
+                    // Fetch up to 6 recent telemetry logs (~60 min) to pick a clean >= 1 km moving anchor (or >= 5 min idling anchor)
+                    const recentLogs = await this.telemetryRepository.find({
                         where: { vehicleId: vehicle.id },
                         order: { timestamp: 'DESC' },
+                        take: 6,
                     });
 
                     let consumptionResult = null;
-                    if (latestLog && latestLog.remainingFuel != null && vehicle.remainingFuel != null) {
-                        const snapshotA = {
-                            odometerReading: Number(latestLog.mileage || 0),
-                            remainingFuel: Number(latestLog.remainingFuel),
-                            currentSpeed: Number(latestLog.speed || 0),
-                            currentRPM: Number(latestLog.rpm || 0),
-                            dataReportTime: latestLog.timestamp ? latestLog.timestamp.toISOString() : new Date(Date.now() - 30 * 1000).toISOString(),
-                        };
-                        const snapshotB = {
-                            odometerReading: Number(vehicle.currentMileage || 0),
-                            remainingFuel: Number(vehicle.remainingFuel),
-                            currentSpeed: loc?.speed ? parseFloat(loc.speed) : 0,
-                            currentRPM: Number(vehicle.currentRPM || 0),
-                            dataReportTime: vehicle.lastLocationUpdate ? vehicle.lastLocationUpdate.toISOString() : new Date().toISOString(),
-                        };
-                        consumptionResult = this.fuelConsumptionService.calculate(snapshotA, snapshotB);
+                    if (recentLogs.length > 0 && vehicle.remainingFuel != null) {
+                        const currentMileageNum = Number(vehicle.currentMileage || 0);
+                        const currentSpeedNum = loc?.speed ? parseFloat(loc.speed) : 0;
+                        const nowIso = vehicle.lastLocationUpdate
+                            ? vehicle.lastLocationUpdate.toISOString()
+                            : new Date().toISOString();
+                        const nowMs = new Date(nowIso).getTime();
+
+                        let anchorLog = recentLogs.find((l) => l.remainingFuel != null) || null;
+                        if (anchorLog && currentSpeedNum > 2) {
+                            // Walk back through recent logs (stopping before any refuel jump) to find a >= 1.0 km baseline
+                            for (const candidate of recentLogs) {
+                                if (candidate.remainingFuel == null) continue;
+                                const dist = currentMileageNum - Number(candidate.mileage || 0);
+                                const fuelJump = Number(vehicle.remainingFuel) - Number(candidate.remainingFuel);
+                                if (fuelJump >= 5) break; // do not span across a refuel event
+                                anchorLog = candidate;
+                                if (dist >= 1.0) break;
+                            }
+                        } else if (anchorLog && currentSpeedNum <= 2 && Number(vehicle.currentRPM || 0) > 0) {
+                            // Walk back to find a >= 5 minute idling window without crossing a refuel
+                            for (const candidate of recentLogs) {
+                                if (candidate.remainingFuel == null) continue;
+                                const fuelJump = Number(vehicle.remainingFuel) - Number(candidate.remainingFuel);
+                                if (fuelJump >= 5) break;
+                                anchorLog = candidate;
+                                const elapsedMin = candidate.timestamp ? (nowMs - candidate.timestamp.getTime()) / 60000 : 0;
+                                if (elapsedMin >= 5) break;
+                            }
+                        }
+
+                        if (anchorLog && anchorLog.remainingFuel != null) {
+                            const snapshotA = {
+                                odometerReading: Number(anchorLog.mileage || 0),
+                                remainingFuel: Number(anchorLog.remainingFuel),
+                                currentSpeed: Number(anchorLog.speed || 0),
+                                currentRPM: Number(anchorLog.rpm || 0),
+                                dataReportTime: anchorLog.timestamp ? anchorLog.timestamp.toISOString() : new Date(Date.now() - 30 * 1000).toISOString(),
+                            };
+                            const snapshotB = {
+                                odometerReading: currentMileageNum,
+                                remainingFuel: Number(vehicle.remainingFuel),
+                                currentSpeed: currentSpeedNum,
+                                currentRPM: Number(vehicle.currentRPM || 0),
+                                dataReportTime: nowIso,
+                            };
+                            consumptionResult = this.fuelConsumptionService.calculate(snapshotA, snapshotB, {
+                                consumption: vehicle.currentFuelConsumption,
+                                method: vehicle.currentConsumptionMethod,
+                            });
+                        }
                     }
 
-                    // Save the current calculation on the vehicle entity itself for instantaneous real-time gauges
-                    if (consumptionResult) {
-                        vehicle.currentFuelConsumption = consumptionResult.consumption;
-                        vehicle.currentConsumptionMethod = consumptionResult.method;
-                    } else if (vehicle.ignitionStatus === false) {
+                    // Save the smoothed calculation on the vehicle entity itself for instantaneous real-time gauges
+                    if (vehicle.ignitionStatus === false) {
                         // Clear real-time consumption if vehicle is off
                         vehicle.currentFuelConsumption = null;
                         vehicle.currentConsumptionMethod = null;
+                    } else if (consumptionResult) {
+                        vehicle.currentFuelConsumption = consumptionResult.consumption;
+                        vehicle.currentConsumptionMethod = consumptionResult.method;
                     }
 
                     const savedVehicle = await this.vehicleRepository.save(vehicle);

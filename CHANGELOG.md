@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.15] — 2026-12-10 *(Production & Staging)*
+### Smoothed Burn Rate with Minimum-Distance & Rolling-Window Filtering
+- **Backend (`fuel-consumption.service.ts`, `jimi-sync.service.ts`):**
+  - Added a `1.0 km` minimum-distance filter for moving `L/100KM` burn rate and a `5-minute` minimum-duration filter for idling `L/Hour` burn rate, holding the prior steady value on short traffic intervals instead of spiking.
+  - Added Exponential Moving Average smoothing (`alpha = 0.35`) and realistic physical clamping (`[3, 50] L/100KM` moving, `[0.3, 6] L/Hour` idling) for normal readings while preserving raw unsmoothed fuel-theft anomaly detection.
+  - Updated `JimiSyncService` to look back up to 6 recent telemetry logs (~60 min, stopping before any refuel jump) to find a clean `>= 1.0 km` moving anchor or `>= 5 min` idling anchor.
+
 ## [v1.21.14] — 2026-12-10 *(Production & Staging)*
 ### Vehicle-Specific Est. Range Using Fuel Baseline (`L/100km`)
 - **Client Portal (`fuelConsumptionTracker.ts`, `FuelActivityPage.tsx`, `FuelStatusPage.tsx`):**
