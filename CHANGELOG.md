@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.18] — 2026-12-10 *(Production & Staging)*
+### Virtual Fuel Accuracy Upgrade (Breadcrumb GPS Distance, Verified Station Pump Pricing & Traffic-Aware Model)
+- **Backend (`jimi-sync.service.ts`, `onafriq.service.ts`):**
+  - Replaced straight-line GPS distance fallback with segment-by-segment summation along Jimi's 10-minute `trackPoints` breadcrumb polyline (filtering `<5 m` jitter and `>5 km` glitches) so odometer-less vehicles stay accurate on curved city roads and unaffected by 10-second `live-positions` updates.
+  - Credited virtual fuel card top-ups using the nearest approved filling station's verified pump price (`fuel_stations` within `250 m` of the transaction GPS location) before falling back to the regional PMS price.
+  - Replaced the flat `1.5 L/h` idling burn with tank-class idling rates (`0.8–3.0 L/h`), added a `+15%` stop-and-go congestion factor when crawling below `20 km/h`, and persisted `trackerOil` delta comparison against the DB value instead of in-memory state.
+
 ## [v1.21.17] — 2026-12-10 *(Production & Staging)*
 ### Today's Usage Accuracy (WAT Midnight, L/100KM Unit Guard & Tank-Class Baseline)
 - **Backend (`fleet.service.ts`):**

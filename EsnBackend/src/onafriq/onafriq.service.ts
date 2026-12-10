@@ -2423,29 +2423,16 @@ export class OnafriqService implements OnModuleInit {
     if (!isNewTx || !vehicle.useVirtualFuelTracking) return;
 
     const capacity = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
-    const unitPrice = await this.resolveFuelUnitPrice(vehicle.region);
-    const litresPurchased = Math.round((Math.abs(spendAmountNgn) / unitPrice) * 1000) / 1000;
-    if (litresPurchased <= 0) return;
-
     const nowMs = Date.now();
     const logTs =
       eventTimestamp && !isNaN(eventTimestamp.getTime()) && eventTimestamp.getTime() <= nowMs + 60_000
         ? eventTimestamp
         : new Date(nowMs);
 
-    const currentFuel = vehicle.remainingFuel != null ? Number(vehicle.remainingFuel) : (capacity * 0.2);
-    vehicle.remainingFuel = Math.min(capacity, Math.round((currentFuel + litresPurchased) * 1000) / 1000);
-    vehicle.fuelLevel = Math.round(((vehicle.remainingFuel / capacity) * 100) * 10) / 10;
-    vehicle.remainingFuelPercentage = vehicle.fuelLevel;
-    this.logger.log(`⛽ ${sourceLabel}: Credited ${litresPurchased}L (@ ₦${unitPrice}/L) to virtual tank for ${vehicle.plateNumber}. New Level: ${vehicle.fuelLevel}% (${vehicle.remainingFuel}L) at ${logTs.toISOString()}`);
-
-    // Anchor the top-up log at its real transaction time; if delayed sync ran after later driving telemetry,
-    // use the tank/mileage at logTs and shift subsequent non-calibration/non-refuel rows so consumption shows after top-up.
-    let topUpFuel = vehicle.remainingFuel;
-    let topUpPct = vehicle.fuelLevel;
+    // Resolve the vehicle's actual GPS location at the transaction time first so we can match an approved filling station's verified pump price
     let topUpMileage = vehicle.currentMileage ?? null;
-    let topUpLat = vehicle.lastLatitude ?? null;
-    let topUpLng = vehicle.lastLongitude ?? null;
+    let topUpLat = vehicle.lastLatitude != null ? Number(vehicle.lastLatitude) : null;
+    let topUpLng = vehicle.lastLongitude != null ? Number(vehicle.lastLongitude) : null;
 
     if (vehicle.imei && nowMs - logTs.getTime() > 5 * 60_000) {
       try {
@@ -2471,6 +2458,63 @@ export class OnafriqService implements OnModuleInit {
         // Fallback to prior/vehicle coords below
       }
     }
+
+    // Prefer verified pump price from an approved filling station within 250 m of the refuel GPS point
+    let unitPrice: number | null = null;
+    let matchedStationName: string | null = null;
+    if (topUpLat != null && topUpLng != null && (topUpLat !== 0 || topUpLng !== 0)) {
+      try {
+        const nearbyStations: Array<{ name: string; latitude: number; longitude: number; pmsPrice: number }> =
+          await this.vehicleRepository.manager.query(
+            `SELECT name, latitude::float AS latitude, longitude::float AS longitude, "pmsPrice"::float AS "pmsPrice"
+             FROM fuel_stations
+             WHERE "isApproved" = true
+               AND "pmsPrice" IS NOT NULL AND "pmsPrice" > 200
+               AND latitude IS NOT NULL AND longitude IS NOT NULL
+               AND latitude BETWEEN $1 - 0.0025 AND $1 + 0.0025
+               AND longitude BETWEEN $2 - 0.0025 AND $2 + 0.0025`,
+            [topUpLat, topUpLng],
+          );
+        let bestDistKm = 0.25;
+        for (const st of nearbyStations) {
+          const dLat = ((st.latitude - topUpLat) * Math.PI) / 180;
+          const dLng = ((st.longitude - topUpLng) * Math.PI) / 180;
+          const a =
+            Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos((topUpLat * Math.PI) / 180) *
+              Math.cos((st.latitude * Math.PI) / 180) *
+              Math.sin(dLng / 2) *
+              Math.sin(dLng / 2);
+          const distKm = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+          if (distKm <= bestDistKm) {
+            bestDistKm = distKm;
+            unitPrice = st.pmsPrice;
+            matchedStationName = st.name;
+          }
+        }
+      } catch {
+        // Fall back to regional PMS price below
+      }
+    }
+    if (unitPrice == null) {
+      unitPrice = await this.resolveFuelUnitPrice(vehicle.region);
+    }
+
+    const litresPurchased = Math.round((Math.abs(spendAmountNgn) / unitPrice) * 1000) / 1000;
+    if (litresPurchased <= 0) return;
+
+    const currentFuel = vehicle.remainingFuel != null ? Number(vehicle.remainingFuel) : (capacity * 0.2);
+    vehicle.remainingFuel = Math.min(capacity, Math.round((currentFuel + litresPurchased) * 1000) / 1000);
+    vehicle.fuelLevel = Math.round(((vehicle.remainingFuel / capacity) * 100) * 10) / 10;
+    vehicle.remainingFuelPercentage = vehicle.fuelLevel;
+    this.logger.log(
+      `⛽ ${sourceLabel}: Credited ${litresPurchased}L (@ ₦${unitPrice}/L${matchedStationName ? ` via ${matchedStationName}` : ''}) to virtual tank for ${vehicle.plateNumber}. New Level: ${vehicle.fuelLevel}% (${vehicle.remainingFuel}L) at ${logTs.toISOString()}`,
+    );
+
+    // Anchor the top-up log at its real transaction time; if delayed sync ran after later driving telemetry,
+    // use the tank/mileage at logTs and shift subsequent non-calibration/non-refuel rows so consumption shows after top-up.
+    let topUpFuel = vehicle.remainingFuel;
+    let topUpPct = vehicle.fuelLevel;
 
     try {
       const priorLog = await this.telemetryRepository

@@ -590,6 +590,7 @@ export class JimiSyncService {
                 let updated = false;
                 let hasHardwareFuelReading = false;
                 const previousMileage = vehicle.currentMileage; // Change detection anchor
+                const prevStoredTrackerOil = vehicle.trackerOil != null ? Number(vehicle.trackerOil) : null;
                 const prevLocationUpdate = vehicle.lastLocationUpdate;
                 const prevLat = vehicle.lastLatitude != null ? Number(vehicle.lastLatitude) : null;
                 const prevLng = vehicle.lastLongitude != null ? Number(vehicle.lastLongitude) : null;
@@ -917,23 +918,53 @@ export class JimiSyncService {
                     newMileage = Math.max(Number(vehicle.currentMileage || 0), (vehicle.baseOdometer || 0) + mileageOffset);
                 }
 
-                // Compute GPS distance fallback when device odometer is absent
+                // Compute GPS breadcrumb road distance fallback when device odometer is absent.
+                // Prefer summing the 10-minute Jimi trackPoints polyline (accurate on curved roads & immune
+                // to 10-second live-positions updates) before falling back to straight-line prevLat -> curLat.
                 let gpsDistanceKm = 0;
-                if (
-                    rawDeviceMileage === null &&
-                    loc &&
-                    prevLat != null &&
-                    prevLng != null &&
-                    prevLat !== 0 &&
-                    prevLng !== 0 &&
-                    vehicle.lastLatitude != null &&
-                    vehicle.lastLongitude != null &&
-                    vehicle.lastLatitude !== 0 &&
-                    vehicle.lastLongitude !== 0
-                ) {
-                    const dist = this.haversineKm(prevLat, prevLng, Number(vehicle.lastLatitude), Number(vehicle.lastLongitude));
-                    if (dist >= 0.03 && dist <= 200) {
-                        gpsDistanceKm = dist;
+                if (rawDeviceMileage === null) {
+                    if (Array.isArray(trackPoints) && trackPoints.length >= 2) {
+                        const sortedPts = trackPoints
+                            .filter((p: any) => p?.lat != null && p?.lng != null && (Number(p.lat) !== 0 || Number(p.lng) !== 0))
+                            .sort((a: any, b: any) => {
+                                const ta = a.gpsTime ? new Date(String(a.gpsTime).replace(' ', 'T') + 'Z').getTime() : 0;
+                                const tb = b.gpsTime ? new Date(String(b.gpsTime).replace(' ', 'T') + 'Z').getTime() : 0;
+                                return ta - tb;
+                            });
+                        let sumKm = 0;
+                        for (let i = 1; i < sortedPts.length; i++) {
+                            const seg = this.haversineKm(
+                                Number(sortedPts[i - 1].lat),
+                                Number(sortedPts[i - 1].lng),
+                                Number(sortedPts[i].lat),
+                                Number(sortedPts[i].lng),
+                            );
+                            // Filter out sub-5m GPS drift jitter and >5km single-point teleport glitches
+                            if (seg >= 0.005 && seg <= 5.0) {
+                                sumKm += seg;
+                            }
+                        }
+                        if (sumKm >= 0.03 && sumKm <= 200) {
+                            gpsDistanceKm = Math.round(sumKm * 1000) / 1000;
+                        }
+                    }
+
+                    if (
+                        gpsDistanceKm === 0 &&
+                        loc &&
+                        prevLat != null &&
+                        prevLng != null &&
+                        prevLat !== 0 &&
+                        prevLng !== 0 &&
+                        vehicle.lastLatitude != null &&
+                        vehicle.lastLongitude != null &&
+                        vehicle.lastLatitude !== 0 &&
+                        vehicle.lastLongitude !== 0
+                    ) {
+                        const dist = this.haversineKm(prevLat, prevLng, Number(vehicle.lastLatitude), Number(vehicle.lastLongitude));
+                        if (dist >= 0.03 && dist <= 200) {
+                            gpsDistanceKm = dist;
+                        }
                     }
                 }
 
@@ -946,20 +977,33 @@ export class JimiSyncService {
 
                     if (shouldTrackVirtually) {
                         const capacity = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
-                        const baseline = vehicle.fuelBaseline && Number(vehicle.fuelBaseline) > 0 ? Number(vehicle.fuelBaseline) : 12.0;
+                        const tankClassBaseline =
+                            capacity >= 200 ? 30.0 :
+                            capacity >= 90 ? 20.0 :
+                            capacity >= 70 ? 15.5 :
+                            capacity >= 55 ? 12.0 : 10.0;
+                        const baseline =
+                            vehicle.fuelBaseline && Number(vehicle.fuelBaseline) > 0
+                                ? Number(vehicle.fuelBaseline)
+                                : tankClassBaseline;
+                        const tankClassIdlingLPerHour =
+                            capacity >= 200 ? 3.0 :
+                            capacity >= 90 ? 2.2 :
+                            capacity >= 70 ? 1.5 :
+                            capacity >= 55 ? 1.1 : 0.8;
                         let consumedFuel = 0;
 
-                        // Method 1: Hardware Cumulative Fuel Delta (trackerOil)
-                        const prevOil = (this as any)[`_last_oil_${vehicle.id}`] ?? vehicle.trackerOil;
-                        if (vehicle.trackerOil != null && prevOil != null && vehicle.trackerOil > prevOil) {
-                            const deltaTracker = vehicle.trackerOil - prevOil;
+                        // Method 1: Hardware Cumulative Fuel Delta (persisted DB trackerOil -> survives restarts)
+                        if (
+                            vehicle.trackerOil != null &&
+                            prevStoredTrackerOil != null &&
+                            Number(vehicle.trackerOil) > prevStoredTrackerOil
+                        ) {
+                            const deltaTracker = Number(vehicle.trackerOil) - prevStoredTrackerOil;
                             if (deltaTracker > 0 && deltaTracker < 50) {
                                 consumedFuel = deltaTracker;
                                 this.logger.debug(`⛽ Virtual Fuel (trackerOil delta) for ${vehicle.plateNumber}: Deducted ${consumedFuel.toFixed(3)}L`);
                             }
-                        }
-                        if (vehicle.trackerOil != null) {
-                            (this as any)[`_last_oil_${vehicle.id}`] = vehicle.trackerOil;
                         }
 
                         // Method 2: Mass Air Flow (MAF) Physics Integration (MAF g/s / 14.7 AFR / 740 g/L)
@@ -982,7 +1026,7 @@ export class JimiSyncService {
                             }
                         }
 
-                        // Method 3: Distance Traveled (Odometer or GPS fallback) + Idling Burn Rate
+                        // Method 3: Distance Traveled (Odometer or Breadcrumb GPS) + Congestion Factor + Tank-Class Idling
                         if (consumedFuel === 0) {
                             const distanceTraveled =
                                 newMileage !== null && vehicle.currentMileage != null && newMileage > Number(vehicle.currentMileage)
@@ -990,7 +1034,10 @@ export class JimiSyncService {
                                     : gpsDistanceKm;
 
                             if (distanceTraveled > 0) {
-                                consumedFuel += (distanceTraveled * baseline) / 100;
+                                const spd = Number(vehicle.currentSpeed || 0);
+                                // Mild stop-and-go congestion factor (+15%) for heavy city crawl (< 20 km/h)
+                                const congestionMultiplier = spd > 2 && spd < 20 ? 1.15 : 1.0;
+                                consumedFuel += ((distanceTraveled * baseline) / 100) * congestionMultiplier;
                             }
                             const engineRunning =
                                 vehicle.currentRPM != null && vehicle.currentRPM > 0
@@ -1004,10 +1051,10 @@ export class JimiSyncService {
                                 const nowMs = Date.now();
                                 const lastMs = new Date(prevLocationUpdate).getTime();
                                 const elapsedHours = Math.min(0.5, Math.max(0.002, (nowMs - lastMs) / (1000 * 60 * 60)));
-                                consumedFuel += elapsedHours * 1.5;
+                                consumedFuel += elapsedHours * tankClassIdlingLPerHour;
                             }
                             if (consumedFuel > 0) {
-                                this.logger.debug(`📉 Virtual Fuel (Distance & Idling) for ${vehicle.plateNumber}: Deducted ${consumedFuel.toFixed(3)}L`);
+                                this.logger.debug(`📉 Virtual Fuel (Distance & Idling) for ${vehicle.plateNumber}: Deducted ${consumedFuel.toFixed(3)}L (dist=${distanceTraveled.toFixed(2)}km, base=${baseline}, idleRate=${tankClassIdlingLPerHour})`);
                             }
                         }
 
