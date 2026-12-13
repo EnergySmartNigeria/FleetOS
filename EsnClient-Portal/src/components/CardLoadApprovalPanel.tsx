@@ -1,4 +1,27 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  CreditCard,
+  Download,
+  ExternalLink,
+  Eye,
+  FileSpreadsheet,
+  RefreshCw,
+  Search,
+  Users,
+  XCircle,
+} from 'lucide-react';
+import { Button } from '@/components/ui/shadcn-button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import type { FuelCard } from '@/store/slices/cardsSlice';
 import {
   getCardLoadOverview,
@@ -411,11 +434,13 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
         </div>
 
         {isHqAdmin && (
-          <button
+          <Button
             type="button"
+            variant="dark"
             onClick={() => setShowTeamPanel((prev) => !prev)}
-            className="px-3.5 py-2 bg-gray-900 hover:bg-gray-800 text-white rounded-xl text-xs font-semibold shrink-0 flex items-center gap-2"
+            className="shrink-0 rounded-xl"
           >
+            <Users className="h-3.5 w-3.5" />
             <span>{showTeamPanel ? 'Hide Approval Logins' : 'Manage 3-Level Logins'}</span>
             {overview?.teamSummary && (
               <span className="px-1.5 py-0.5 rounded bg-white/15 text-[10px]">
@@ -424,7 +449,7 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                   overview.teamSummary.approverCount}
               </span>
             )}
-          </button>
+          </Button>
         )}
       </div>
 
@@ -561,26 +586,18 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
       {/* Submission Tabs: Batch CSV vs One Card (Initiator & HQ Admin only) */}
       {canInitiate && (
       <div className="space-y-4">
-        <div className="inline-flex bg-gray-100 rounded-lg p-1 text-xs font-semibold">
-          <button
-            type="button"
-            onClick={() => setSubmitTab('batch')}
-            className={`px-3.5 py-1.5 rounded-md transition-colors ${
-              submitTab === 'batch' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'
-            }`}
-          >
-            Batch file (.csv)
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubmitTab('one')}
-            className={`px-3.5 py-1.5 rounded-md transition-colors ${
-              submitTab === 'one' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'
-            }`}
-          >
-            One card
-          </button>
-        </div>
+        <Tabs value={submitTab} onValueChange={(v) => setSubmitTab(v as 'batch' | 'one')}>
+          <TabsList>
+            <TabsTrigger value="batch" className="gap-1.5">
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              Batch file (.csv)
+            </TabsTrigger>
+            <TabsTrigger value="one" className="gap-1.5">
+              <CreditCard className="h-3.5 w-3.5" />
+              One card
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         {submitTab === 'batch' ? (
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -709,14 +726,16 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
           </div>
 
           {isHqAdmin && (
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={reconciling}
               onClick={handleReconcile}
-              className="px-3.5 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg text-xs font-semibold text-gray-700 disabled:opacity-50"
             >
+              <RefreshCw className={`h-3.5 w-3.5 ${reconciling ? 'animate-spin' : ''}`} />
               {reconciling ? 'Reconciling...' : 'Run reconciliation'}
-            </button>
+            </Button>
           )}
         </div>
 
@@ -797,27 +816,32 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <button
+                      <Button
                         type="button"
+                        variant="soft"
+                        size="sm"
                         onClick={() => setModalBatch(b)}
-                        className="text-xs font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 px-2.5 py-1 border border-orange-200 rounded-lg"
                       >
+                        <Eye className="h-3.5 w-3.5" />
                         View Full Schedule ({b.items.length})
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => setExpandedBatchId(isExpanded ? null : b.id)}
-                        className="text-xs font-semibold text-gray-700 hover:text-gray-900 px-2.5 py-1 border border-gray-200 rounded-lg"
                       >
                         {isExpanded ? 'Hide Table' : 'Preview Inline'}
-                      </button>
-                      <button
+                      </Button>
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => downloadBatchCsv(b)}
-                        className="text-xs font-semibold text-gray-600 hover:text-gray-900 bg-white px-2.5 py-1 border border-gray-300 rounded-lg hover:bg-gray-50"
                       >
-                        Download CSV
-                      </button>
+                        <Download className="h-3.5 w-3.5" />
+                        CSV
+                      </Button>
                     </div>
                   </div>
 
@@ -848,22 +872,26 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                           className="flex-1 px-3 py-1.5 bg-white border border-amber-200 rounded-lg text-xs"
                         />
                         <div className="flex items-center gap-2 shrink-0">
-                          <button
+                          <Button
                             type="button"
+                            variant="dark"
+                            size="sm"
                             disabled={busyBatchId === b.id}
                             onClick={() => handleReview(b.id, 'APPROVE')}
-                            className="px-3 py-1.5 bg-gray-900 hover:bg-gray-800 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
                           >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
                             {busyBatchId === b.id ? 'Processing...' : 'Approve & Notify Approver'}
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
+                            variant="destructiveOutline"
+                            size="sm"
                             disabled={busyBatchId === b.id}
                             onClick={() => handleReview(b.id, 'REJECT')}
-                            className="px-3 py-1.5 bg-white border border-red-200 text-red-700 hover:bg-red-50 rounded-lg text-xs font-semibold disabled:opacity-50"
                           >
+                            <XCircle className="h-3.5 w-3.5" />
                             Reject
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     </div>
@@ -898,22 +926,25 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                           className="flex-1 px-3 py-1.5 bg-white border border-blue-300 rounded-lg text-xs"
                         />
                         <div className="flex items-center gap-2 shrink-0">
-                          <button
+                          <Button
                             type="button"
+                            size="sm"
                             disabled={busyBatchId === b.id}
                             onClick={() => handleApprove(b.id, 'APPROVE')}
-                            className="px-3.5 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
                           >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
                             {busyBatchId === b.id ? 'Approving...' : 'Final Approve & Notify Initiator'}
-                          </button>
-                          <button
+                          </Button>
+                          <Button
                             type="button"
+                            variant="destructiveOutline"
+                            size="sm"
                             disabled={busyBatchId === b.id}
                             onClick={() => handleApprove(b.id, 'REJECT')}
-                            className="px-3 py-1.5 bg-white border border-red-200 text-red-700 hover:bg-red-50 rounded-lg text-xs font-semibold disabled:opacity-50"
                           >
+                            <XCircle className="h-3.5 w-3.5" />
                             Reject
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     </div>
@@ -927,21 +958,26 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                         {b.approvedAt ? ` (${new Date(b.approvedAt).toLocaleString()})` : ''}. Download the approved CSV and proceed to the Card Load Portal to execute.
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <button
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="sm"
                           onClick={() => downloadBatchCsv(b, 'approved')}
-                          className="px-3 py-1.5 bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 rounded-lg text-xs font-semibold"
+                          className="border-emerald-300 text-emerald-800 hover:bg-emerald-100"
                         >
+                          <Download className="h-3.5 w-3.5" />
                           Download Approved CSV
-                        </button>
-                        <a
-                          href="https://cards.onafriqpartners.com/Visa/MerchantLite/UserLogin.aspx?ReturnUrl=%2fVisa%2fMerchantLite%2fLoadAuthApprove.aspx"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-xs font-semibold"
-                        >
-                          Open Card Load Portal ↗
-                        </a>
+                        </Button>
+                        <Button asChild size="sm">
+                          <a
+                            href="https://cards.onafriqpartners.com/Visa/MerchantLite/UserLogin.aspx?ReturnUrl=%2fVisa%2fMerchantLite%2fLoadAuthApprove.aspx"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Open Card Load Portal
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        </Button>
                       </div>
                     </div>
                   )}
@@ -954,15 +990,18 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                           On-Site Schedule Preview ({filteredItems.length} of {b.items.length} row{b.items.length === 1 ? '' : 's'})
                         </span>
                         {b.items.length > 5 && (
-                          <input
-                            type="text"
-                            placeholder="Filter by plate, CID, or last 4..."
-                            value={rowSearchMap[b.id] || ''}
-                            onChange={(e) =>
-                              setRowSearchMap((prev) => ({ ...prev, [b.id]: e.target.value }))
-                            }
-                            className="px-2.5 py-1 border border-gray-200 rounded-lg text-xs w-56"
-                          />
+                          <div className="relative w-60">
+                            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <Input
+                              type="text"
+                              placeholder="Filter by plate, CID, or last 4..."
+                              value={rowSearchMap[b.id] || ''}
+                              onChange={(e) =>
+                                setRowSearchMap((prev) => ({ ...prev, [b.id]: e.target.value }))
+                              }
+                              className="h-8 pl-8 text-xs"
+                            />
+                          </div>
                         )}
                       </div>
                       <div className="overflow-x-auto max-h-80 overflow-y-auto border border-gray-100 rounded-lg">
@@ -1025,98 +1064,93 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
         )}
       </div>
 
-      {/* Full-Screen On-Site Schedule Viewer Modal */}
-      {modalBatch && (
-        <div
-          className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-          onClick={() => setModalBatch(null)}
-        >
-          <div
-            className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full max-h-[85vh] flex flex-col overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-gray-900">
-                  Schedule Preview — {modalBatch.batchReference}
-                </h3>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  {modalBatch.totalCards} card(s) • Total{' '}
-                  <strong>₦{Number(modalBatch.totalAmount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong>
-                  {modalBatch.fileName ? ` • ${modalBatch.fileName}` : ''}
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => downloadBatchCsv(modalBatch)}
-                  className="px-3 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg text-xs font-semibold text-gray-700"
-                >
-                  Download CSV
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setModalBatch(null)}
-                  className="px-3 py-1.5 bg-gray-900 hover:bg-gray-800 text-white rounded-lg text-xs font-semibold"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-            <div className="p-5 overflow-y-auto flex-1">
-              <table className="w-full text-xs text-left border border-gray-200 rounded-lg overflow-hidden">
-                <thead className="text-[10px] uppercase text-gray-500 bg-gray-50 border-b border-gray-200">
-                  <tr>
-                    <th className="py-2.5 px-3">#</th>
-                    <th className="py-2.5 px-3">Vehicle Plate</th>
-                    <th className="py-2.5 px-3">Card Reference (CID)</th>
-                    <th className="py-2.5 px-3">Last 4</th>
-                    <th className="py-2.5 px-3 text-right">Amount (₦)</th>
-                    <th className="py-2.5 px-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {modalBatch.items.map((item, idx) => (
-                    <tr key={idx} className="hover:bg-gray-50">
-                      <td className="py-2 px-3 text-gray-400">{item.rowNumber || idx + 1}</td>
-                      <td className="py-2 px-3 font-semibold text-gray-900">{item.plateNumber}</td>
-                      <td className="py-2 px-3 text-gray-700">{item.cardReference}</td>
-                      <td className="py-2 px-3 text-gray-600">••{item.lastFour}</td>
-                      <td className="py-2 px-3 text-right font-bold text-gray-900">
-                        ₦{Number(item.amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </td>
-                      <td className="py-2 px-3">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            item.status === 'LOADED'
-                              ? 'bg-emerald-50 text-emerald-700'
-                              : item.status === 'FAILED'
-                                ? 'bg-red-50 text-red-700'
-                                : 'bg-gray-100 text-gray-600'
-                          }`}
-                        >
-                          {item.status === 'LOADED' ? 'APPROVED' : item.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot className="bg-gray-50 border-t border-gray-200 font-bold text-gray-900">
-                  <tr>
-                    <td colSpan={4} className="py-2.5 px-3 text-right uppercase text-[11px] text-gray-500">
-                      Grand Total ({modalBatch.totalCards} cards)
-                    </td>
-                    <td className="py-2.5 px-3 text-right text-sm text-emerald-700">
+      {/* Full-Screen On-Site Schedule Viewer Modal (shadcn/ui Dialog) */}
+      <Dialog open={Boolean(modalBatch)} onOpenChange={(open) => { if (!open) setModalBatch(null); }}>
+        <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col p-0 overflow-hidden">
+          {modalBatch && (
+            <>
+              <div className="px-6 py-4 pr-12 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2">
+                    <span>Schedule Preview — {modalBatch.batchReference}</span>
+                    <Badge variant="secondary">{modalBatch.totalCards} cards</Badge>
+                  </DialogTitle>
+                  <DialogDescription>
+                    Total{' '}
+                    <strong className="text-slate-900">
                       ₦{Number(modalBatch.totalAmount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                    </td>
-                    <td />
-                  </tr>
-                </tfoot>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
+                    </strong>
+                    {modalBatch.fileName ? ` • ${modalBatch.fileName}` : ''}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => downloadBatchCsv(modalBatch)}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download CSV
+                  </Button>
+                </div>
+              </div>
+              <div className="p-5 overflow-y-auto flex-1">
+                <table className="w-full text-xs text-left border border-slate-200 rounded-lg overflow-hidden">
+                  <thead className="text-[10px] uppercase text-slate-500 bg-slate-50 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2.5 px-3">#</th>
+                      <th className="py-2.5 px-3">Vehicle Plate</th>
+                      <th className="py-2.5 px-3">Card Reference (CID)</th>
+                      <th className="py-2.5 px-3">Last 4</th>
+                      <th className="py-2.5 px-3 text-right">Amount (₦)</th>
+                      <th className="py-2.5 px-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {modalBatch.items.map((item, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50">
+                        <td className="py-2 px-3 text-slate-400">{item.rowNumber || idx + 1}</td>
+                        <td className="py-2 px-3 font-semibold text-slate-900">{item.plateNumber}</td>
+                        <td className="py-2 px-3 text-slate-700">{item.cardReference}</td>
+                        <td className="py-2 px-3 text-slate-600">••{item.lastFour}</td>
+                        <td className="py-2 px-3 text-right font-bold text-slate-900">
+                          ₦{Number(item.amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-2 px-3">
+                          <Badge
+                            variant={
+                              item.status === 'LOADED'
+                                ? 'success'
+                                : item.status === 'FAILED'
+                                  ? 'destructive'
+                                  : 'secondary'
+                            }
+                            className="text-[10px]"
+                          >
+                            {item.status === 'LOADED' ? 'APPROVED' : item.status}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="bg-slate-50 border-t border-slate-200 font-bold text-slate-900">
+                    <tr>
+                      <td colSpan={4} className="py-2.5 px-3 text-right uppercase text-[11px] text-slate-500">
+                        Grand Total ({modalBatch.totalCards} cards)
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-sm text-emerald-700">
+                        ₦{Number(modalBatch.totalAmount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
