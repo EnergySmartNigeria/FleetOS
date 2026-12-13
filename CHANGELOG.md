@@ -4,6 +4,15 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.24] — 2026-12-13 *(Production)*
+### Restore "What's New" Update Popup, Personalized User Greeting & Automated Production SSL Renewal
+- **Client Portal (`releaseNotes.ts`, `PageHeader.tsx`, `authSlice.ts`):**
+  - Bumped `LATEST_RELEASE_NOTES.version` from `v1.18.3` to `v1.21.24` with current FleetOS highlights so the **"What's new on FleetOS"** popup displays once per user after release updates.
+  - Updated `PageHeader` greeting from generic `Welcome back, Company Admin` to **`Welcome, [Signed-in User's Name]`** (falling back cleanly to formatted email name when no personal name is set).
+  - Preserved `accessRole`, `firstName`, `lastName`, and `region` on Redux `auth.user` mapping in `authSlice.ts`.
+- **Infrastructure (VPS SSL):**
+  - Renewed Production Let's Encrypt certificate (`client.energysmartng.com`, `admin.energysmartng.com`, `api.energysmartng.com`) through March 13, 2027, updated `/opt/apps/certbot/renew-and-reload.sh` to run one-shot Docker `certbot/certbot`, and installed a daily `03:15 UTC` root cron job for automatic renewal and `nginx` reload.
+
 ## [v1.21.23] — 2026-12-10 *(Production & Staging)*
 ### Fix Newly Installed Device Odometer Leaking Into Weekly & Monthly Mileage
 - **Backend (`fleet.service.ts`):**

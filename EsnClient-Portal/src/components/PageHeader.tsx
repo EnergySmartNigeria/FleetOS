@@ -24,12 +24,30 @@ const PageHeader: React.FC = () => {
     }
   };
 
+  const displayName = (() => {
+    const raw = (user?.fullName || '').trim();
+    if (raw && raw.toLowerCase() !== 'company admin' && raw.toLowerCase() !== 'user') {
+      return raw;
+    }
+    const email = (user?.email || '').trim();
+    if (email && email.includes('@')) {
+      const local = email.split('@')[0].replace(/[._-]+/g, ' ').trim();
+      if (local) {
+        return local
+          .split(/\s+/)
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(' ');
+      }
+    }
+    return user?.companyName || 'User';
+  })();
+
   return (
     <header className='bg-white border-b border-gray-200 px-6 py-4'>
       <div className='flex items-center justify-between'>
         <div>
           <h1 className='text-xl font-semibold text-gray-900'>
-            Welcome back, {user?.fullName}
+            Welcome, {displayName}
           </h1>
           <p className='text-sm text-gray-500 mt-1'>
             Here's what's happening with your fuel card operations today

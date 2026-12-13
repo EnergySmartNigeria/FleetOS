@@ -10,8 +10,12 @@ const toUser = (u: any): User => {
   const result = {
     id: u.id || '',
     fullName: u.fullName || `${u.firstName || ''} ${u.lastName || ''}`.trim() || 'User',
+    firstName: u.firstName || undefined,
+    lastName: u.lastName || undefined,
     email: u.email || '',
     role: u.role || 'user',
+    accessRole: u.accessRole || null,
+    region: u.region || null,
     status: u.status || 'active',
     phoneNumber: u.phoneNumber || u.phone_number || 'N/A',
     companyName: u.company?.legalName || u.companyName || u.company_name || 'N/A',

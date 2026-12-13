@@ -11,28 +11,28 @@ export interface ReleaseNotesConfig {
 }
 
 export const LATEST_RELEASE_NOTES: ReleaseNotesConfig = {
-  version: 'v1.18.3',
+  version: 'v1.21.24',
   title: "What's new on FleetOS",
   highlights: [
     {
-      id: 'reports-export',
-      icon: 'compliance',
-      text: 'Upgraded Reports Center: preview any team report and download directly in PDF, Excel (.xls), or CSV format with 1 click.',
-    },
-    {
-      id: 'live-fuel-pricing',
-      icon: 'fuel',
-      text: 'Dynamic Regional Fuel Pricing: wallet available litres, trip cost estimates, and fuel forecasts now use live ESN state & station pump benchmarks.',
-    },
-    {
-      id: 'fraud-center',
-      icon: 'compliance',
-      text: 'Streamlined Fraud Center with receipt photo/PDF upload, station watchlists, and verified fuel vs. spend mismatch alerts.',
-    },
-    {
-      id: 'trip-logs',
+      id: 'mapbox-live-tracking',
       icon: 'speed',
-      text: 'Trip Logs in Trip Management: filter every journey by date range, status, vehicle, or driver with Table/Cards views, Playback, and CSV export.',
+      text: 'Upgraded Command Center & Trip Playback: smooth Mapbox live vehicle tracking with hardware heading, docked controls, and complete unscheduled trip history.',
+    },
+    {
+      id: 'fuel-activity-upgrades',
+      icon: 'fuel',
+      text: 'Smarter Fuel Monitoring: Tank Volume, Odometer, Today’s Spend, auto-learning burn rates, and verified filling station + 36-state regional pricing benchmarks.',
+    },
+    {
+      id: 'odometer-accuracy',
+      icon: 'maintenance',
+      text: 'Improved Odometer & Mileage Accuracy: newly installed tracker baselines no longer skew Weekly or Monthly Mileage cards on Vehicle Details.',
+    },
+    {
+      id: 'personalized-portal',
+      icon: 'compliance',
+      text: 'Personalized Portal Experience: signed-in user greetings, role-aware profile sessions, and automatic release update notifications.',
     },
   ],
 };
