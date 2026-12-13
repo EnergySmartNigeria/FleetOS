@@ -32,7 +32,18 @@ const ProfilePage: React.FC = () => {
                   <h2 className='text-lg font-semibold text-gray-900'>{user?.fullName || 'User'}</h2>
                   <p className='text-sm text-gray-600'>{user?.email || 'admin@energysmart.ng'}</p>
                   <span className='inline-flex items-center px-2 py-1 bg-blue-100 text-blue-700 text-xs font-medium rounded mt-1'>
-                    👤 Initiator
+                    {(() => {
+                      const ar = (user as any)?.accessRole;
+                      if (ar === 'CARD_LOAD_INITIATOR') return 'Level 1 — Card Load Initiator';
+                      if (ar === 'CARD_LOAD_REVIEWER') return 'Level 2 — Card Load Reviewer';
+                      if (ar === 'CARD_LOAD_APPROVER') return 'Level 3 — Card Load Approver';
+                      if (ar === 'REGIONAL_MANAGER') return 'Regional Manager';
+                      if (ar === 'FINANCE') return 'Finance';
+                      if (ar === 'COMPLIANCE_SAFETY') return 'Compliance & Safety';
+                      if (ar === 'OPERATIONS') return 'Operations';
+                      if (ar === 'EXECUTIVE_VIEWER') return 'Executive Viewer';
+                      return 'HQ Admin';
+                    })()}
                   </span>
                 </div>
               </div>

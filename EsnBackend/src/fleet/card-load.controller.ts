@@ -1,4 +1,4 @@
-import { Controller, Get, Put, Post, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Put, Post, Delete, Body, Param, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -17,9 +17,36 @@ export class CardLoadController {
     constructor(private readonly cardLoadService: CardLoadService) { }
 
     @Get()
-    @ApiOperation({ summary: 'Get company card load mode, approval batches queue, and reconciliation summary' })
+    @ApiOperation({ summary: 'Get company card load mode, role-scoped approval queue, and reconciliation summary' })
     getOverview(@CurrentUser() user: any) {
-        return this.cardLoadService.getOverview(user.companyId);
+        return this.cardLoadService.getOverview(user.companyId, user);
+    }
+
+    @Get('team')
+    @ApiOperation({ summary: 'List distinct Initiator, Reviewer, and Approver logins for this company' })
+    getApprovalTeam(@CurrentUser() user: any) {
+        return this.cardLoadService.getApprovalTeam(user.companyId, user);
+    }
+
+    @Post('team')
+    @ApiOperation({ summary: 'Create a distinct Initiator, Reviewer, or Approver login for 3-level card load approval' })
+    createApprovalTeamMember(
+        @CurrentUser() user: any,
+        @Body()
+        body: {
+            fullName: string;
+            email: string;
+            password: string;
+            accessRole: 'CARD_LOAD_INITIATOR' | 'CARD_LOAD_REVIEWER' | 'CARD_LOAD_APPROVER';
+        },
+    ) {
+        return this.cardLoadService.createApprovalTeamMember(user.companyId, user, body);
+    }
+
+    @Delete('team/:userId')
+    @ApiOperation({ summary: 'Deactivate a card load approval team login' })
+    removeApprovalTeamMember(@CurrentUser() user: any, @Param('userId') userId: string) {
+        return this.cardLoadService.removeApprovalTeamMember(user.companyId, user, userId);
     }
 
     @Put('mode')

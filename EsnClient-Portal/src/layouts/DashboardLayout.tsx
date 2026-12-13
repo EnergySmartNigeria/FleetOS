@@ -205,11 +205,24 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
     COMPLIANCE_SAFETY: ['overview', 'compliance-documents', 'driver-profiles', 'driver-intelligence', 'vehicle-maintenance', 'geofences-security', 'fraud-center', 'driver-camera', 'reports', 'profile'],
     OPERATIONS: ['overview', 'command-center', 'ai-agents', 'vehicles', 'trip-mgt', 'fuel-activity', 'driver-profiles', 'compliance-documents', 'vehicle-maintenance', 'reports', 'profile'],
     EXECUTIVE_VIEWER: ['overview', 'ai-agents', 'vehicles', 'compliance-documents', 'driver-profiles', 'fraud-center', 'reports', 'profile'],
+    CARD_LOAD_INITIATOR: ['cards', 'profile'],
+    CARD_LOAD_REVIEWER: ['cards', 'profile'],
+    CARD_LOAD_APPROVER: ['cards', 'profile'],
   };
   const visibleSidebarItems =
     accessRole && ROLE_ALLOWED_IDS[accessRole]
       ? sidebarItems.filter((item) => ROLE_ALLOWED_IDS[accessRole]!.includes(item.id))
       : sidebarItems;
+
+  React.useEffect(() => {
+    const isCardLoadScoped =
+      accessRole === 'CARD_LOAD_INITIATOR' ||
+      accessRole === 'CARD_LOAD_REVIEWER' ||
+      accessRole === 'CARD_LOAD_APPROVER';
+    if (isCardLoadScoped && location.pathname !== '/cards' && location.pathname !== '/profile') {
+      navigate(`/cards${location.search || ''}`, { replace: true });
+    }
+  }, [accessRole, location.pathname, location.search, navigate]);
 
   const isActive = (path: string) => location.pathname === path;
 

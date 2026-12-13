@@ -1,6 +1,18 @@
 import api from './api';
 
 export type CardLoadMode = 'DIRECT' | 'THREE_LEVEL';
+export type CardLoadViewerRole = 'INITIATOR' | 'REVIEWER' | 'APPROVER' | 'HQ_ADMIN';
+export type CardLoadAccessRole = 'CARD_LOAD_INITIATOR' | 'CARD_LOAD_REVIEWER' | 'CARD_LOAD_APPROVER';
+
+export interface ApprovalTeamMember {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  accessRole: CardLoadAccessRole;
+  status: string;
+  createdAt?: string;
+}
 
 export interface CardLoadBatchItem {
   rowNumber: number;
@@ -50,8 +62,15 @@ export interface CardLoadBatch {
 
 export interface CardLoadOverviewResponse {
   mode: CardLoadMode;
+  viewerRole: CardLoadViewerRole;
   batches: CardLoadBatch[];
   lastReconciledAt: string | null;
+  teamSummary?: {
+    initiatorCount: number;
+    reviewerCount: number;
+    approverCount: number;
+  };
+  team?: ApprovalTeamMember[];
   summary: {
     pendingReview: number;
     pendingApproval: number;
@@ -119,5 +138,25 @@ export const runCardLoadReconciliation = async (): Promise<{
   message: string;
 }> => {
   const res = await api.post('/client/card-loads/reconcile');
+  return res.data;
+};
+
+export const getApprovalTeam = async (): Promise<{ members: ApprovalTeamMember[] }> => {
+  const res = await api.get<{ members: ApprovalTeamMember[] }>('/client/card-loads/team');
+  return res.data;
+};
+
+export const createApprovalTeamMember = async (payload: {
+  fullName: string;
+  email: string;
+  password: string;
+  accessRole: CardLoadAccessRole;
+}): Promise<{ member: ApprovalTeamMember; message: string }> => {
+  const res = await api.post('/client/card-loads/team', payload);
+  return res.data;
+};
+
+export const removeApprovalTeamMember = async (userId: string): Promise<{ message: string }> => {
+  const res = await api.delete(`/client/card-loads/team/${userId}`);
   return res.data;
 };
