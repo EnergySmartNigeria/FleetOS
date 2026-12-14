@@ -33,27 +33,29 @@
     @apply h-full;
   }
   body {
-    /* Soft warm background similar to the mockups */
-    @apply bg-brand-50 text-gray-900 antialiased;
-    background-image: linear-gradient(to bottom right, theme('colors.brand.50'), theme('colors.brand.100'));
+    @apply bg-zinc-50 text-zinc-950 antialiased;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
   a {
     @apply text-brand-600 hover:text-brand-700;
   }
+  * {
+    @apply border-zinc-200;
+  }
 }
 
-/* Reusable card and input styles for consistency */
+/* Reusable shadcn/ui-aligned card and input styles */
 @layer components {
   .card {
-    @apply bg-white rounded-lg shadow-card;
+    @apply bg-white rounded-xl border border-zinc-200/80 shadow-[0_1px_2px_rgba(0,0,0,0.04)];
   }
   .input {
-    @apply w-full px-3 py-2.5 border border-gray-300 rounded-md focus:ring-1 focus:ring-brand-500 focus:border-brand-500 outline-none transition-colors text-sm bg-gray-50;
+    @apply w-full h-10 px-3 py-2 border border-zinc-200 rounded-lg focus:ring-2 focus:ring-orange-500/25 focus:border-orange-500 outline-none transition-all text-sm bg-white text-zinc-900 placeholder:text-zinc-400;
   }
   .tab-button-active {
-    @apply text-brand-500 border-b-2 border-brand-500;
+    @apply text-brand-600 border-b-2 border-brand-500 font-semibold;
   }
   .tab-button {
-    @apply text-gray-400 border-b-2 border-transparent hover:text-gray-600;
+    @apply text-zinc-500 border-b-2 border-transparent hover:text-zinc-800;
   }
 }
