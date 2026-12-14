@@ -4,6 +4,10 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.42] — 2026-12-14 *(Production & Staging)*
+### Remove Fuel Activity from FleetOS Lite
+- **Client Portal (`DashboardLayout.tsx`, `FleetOsLiteOverview.tsx`):** Removed **Fuel Activity** from the **FleetOS Lite** sidebar and redirected Overview low-fuel drilldowns to `/vehicles`.
+
 ## [v1.21.41] — 2026-12-14 *(Production & Staging)*
 ### FleetOS Lite `/vehicles` Table Columns (Tracker IMEI & Tank/Rate)
 - **Client Portal (`EsnClient-Portal/src/pages/VehiclesPage.tsx`):** Replaced `CARD REF / ID`, `BALANCE`, and `(CARD)` status pills on `/vehicles` with **`TRACKER IMEI`** and **`TANK / RATE`** (and telemetry-only Online/ACC status) when in **FleetOS Lite** mode, plus updated CSV export headers.

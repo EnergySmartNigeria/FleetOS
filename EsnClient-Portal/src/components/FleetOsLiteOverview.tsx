@@ -196,7 +196,7 @@ const FleetOsLiteOverview: React.FC<FleetOsLiteOverviewProps> = ({
       icon: Fuel,
       iconBg: lowFuelVehicles.length > 0 ? 'bg-amber-50' : 'bg-teal-50',
       iconText: lowFuelVehicles.length > 0 ? 'text-amber-700' : 'text-teal-700',
-      onClick: () => navigate('/fuel-activity'),
+      onClick: () => navigate('/vehicles'),
     },
     {
       label: 'Avg Driver Safety Score',
@@ -379,7 +379,7 @@ const FleetOsLiteOverview: React.FC<FleetOsLiteOverviewProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => navigate('/fuel-activity')}
+                  onClick={() => navigate('/vehicles')}
                   className="text-xs font-semibold text-teal-700 hover:text-teal-800 cursor-pointer"
                 >
                   View all →

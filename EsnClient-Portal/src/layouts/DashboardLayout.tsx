@@ -94,8 +94,8 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   const accessRole: string | null = (user as any)?.accessRole || null;
   const isFleetOsLite = isFleetOsLiteMode(user);
 
-  // FleetOS Lite = FleetOS without Onafriq (hide Cards, Card Transactions, and Filling Stations)
-  const LITE_EXCLUDED_IDS = new Set(['cards', 'transactions', 'fuel-stations']);
+  // FleetOS Lite = FleetOS without Onafriq (hide Cards, Card Transactions, Filling Stations, and Fuel Activity)
+  const LITE_EXCLUDED_IDS = new Set(['cards', 'transactions', 'fuel-stations', 'fuel-activity']);
   const roleScopedItems =
     accessRole && ROLE_ALLOWED_IDS[accessRole]
       ? SIDEBAR_ITEMS.filter((item) => ROLE_ALLOWED_IDS[accessRole]!.includes(item.id))
