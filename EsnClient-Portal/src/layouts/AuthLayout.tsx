@@ -29,6 +29,12 @@ import esnLogo from '@/assets/esn.jpeg';
 export type FleetPlatformMode = 'fleetos' | 'fleetos_lite';
 export const PLATFORM_STORAGE_KEY = 'fleetos_selected_platform';
 
+const isStagingHost = (): boolean => {
+  if (typeof window === 'undefined') return false;
+  const h = window.location.hostname.toLowerCase();
+  return h.startsWith('staging-') || h === 'localhost' || h === '127.0.0.1';
+};
+
 const PLATFORMS: Record<
   FleetPlatformMode,
   {
@@ -111,7 +117,9 @@ const PLATFORMS: Record<
 
 const AuthLayout: React.FC = () => {
   const { isAuthenticated } = useAppSelector((state) => state.auth);
+  const liteEnabled = isStagingHost();
   const [selectedPlatform, setSelectedPlatform] = useState<FleetPlatformMode>(() => {
+    if (!liteEnabled) return 'fleetos';
     try {
       const saved = localStorage.getItem(PLATFORM_STORAGE_KEY);
       if (saved === 'fleetos' || saved === 'fleetos_lite') return saved;
@@ -126,10 +134,12 @@ const AuthLayout: React.FC = () => {
     return null;
   }
 
-  const platform = PLATFORMS[selectedPlatform];
+  const effectivePlatform: FleetPlatformMode = liteEnabled ? selectedPlatform : 'fleetos';
+  const platform = PLATFORMS[effectivePlatform];
   const isTeal = platform.accent === 'teal';
 
   const handleSelectPlatform = (mode: FleetPlatformMode) => {
+    if (mode === 'fleetos_lite' && !liteEnabled) return;
     setSelectedPlatform(mode);
     try {
       localStorage.setItem(PLATFORM_STORAGE_KEY, mode);
@@ -219,43 +229,52 @@ const AuthLayout: React.FC = () => {
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               {(['fleetos', 'fleetos_lite'] as FleetPlatformMode[]).map((mode) => {
-                const active = selectedPlatform === mode;
+                const locked = mode === 'fleetos_lite' && !liteEnabled;
+                const active = effectivePlatform === mode;
                 const p = PLATFORMS[mode];
                 const tealMode = p.accent === 'teal';
                 return (
                   <button
                     key={mode}
                     type="button"
+                    disabled={locked}
                     onClick={() => handleSelectPlatform(mode)}
-                    className={`rounded-xl px-4 py-3.5 text-left transition-all cursor-pointer border-2 ${
-                      active
-                        ? tealMode
-                          ? 'border-teal-600 bg-teal-50/70 shadow-sm ring-2 ring-teal-500/15'
-                          : 'border-orange-500 bg-orange-50/70 shadow-sm ring-2 ring-orange-500/15'
-                        : 'border-zinc-200 bg-zinc-50/60 hover:border-zinc-300 hover:bg-zinc-100/60'
+                    title={locked ? 'Fleet Intelligence OS Lite is currently available on Staging only' : undefined}
+                    className={`rounded-xl px-4 py-3.5 text-left transition-all border-2 ${
+                      locked
+                        ? 'border-zinc-200 bg-zinc-100/70 opacity-55 cursor-not-allowed'
+                        : active
+                          ? tealMode
+                            ? 'border-teal-600 bg-teal-50/70 shadow-sm ring-2 ring-teal-500/15 cursor-pointer'
+                            : 'border-orange-500 bg-orange-50/70 shadow-sm ring-2 ring-orange-500/15 cursor-pointer'
+                          : 'border-zinc-200 bg-zinc-50/60 hover:border-zinc-300 hover:bg-zinc-100/60 cursor-pointer'
                     }`}
                   >
                     <div
                       className={`text-sm font-bold tracking-tight leading-snug ${
-                        active
-                          ? tealMode
-                            ? 'text-teal-950'
-                            : 'text-orange-950'
-                          : 'text-zinc-700'
+                        locked
+                          ? 'text-zinc-500'
+                          : active
+                            ? tealMode
+                              ? 'text-teal-950'
+                              : 'text-orange-950'
+                            : 'text-zinc-700'
                       }`}
                     >
                       {p.name}
                     </div>
                     <div
                       className={`text-[11px] mt-1 truncate ${
-                        active
-                          ? tealMode
-                            ? 'text-teal-700 font-medium'
-                            : 'text-orange-700 font-medium'
-                          : 'text-zinc-500'
+                        locked
+                          ? 'text-zinc-400 font-medium'
+                          : active
+                            ? tealMode
+                              ? 'text-teal-700 font-medium'
+                              : 'text-orange-700 font-medium'
+                            : 'text-zinc-500'
                       }`}
                     >
-                      {tealMode ? 'Fleet & Telemetry' : 'Cards & Full Suite'}
+                      {locked ? 'Coming Soon' : tealMode ? 'Fleet & Telemetry' : 'Cards & Full Suite'}
                     </div>
                   </button>
                 );

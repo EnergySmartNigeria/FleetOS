@@ -93,7 +93,9 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   const accessRole: string | null = (user as any)?.accessRole || null;
   const isFleetOsLite = (() => {
     try {
-      return localStorage.getItem('fleetos_selected_platform') === 'fleetos_lite';
+      const h = typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
+      const isStaging = h.startsWith('staging-') || h === 'localhost' || h === '127.0.0.1';
+      return isStaging && localStorage.getItem('fleetos_selected_platform') === 'fleetos_lite';
     } catch {
       return false;
     }
