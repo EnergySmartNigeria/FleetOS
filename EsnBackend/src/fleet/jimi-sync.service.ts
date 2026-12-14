@@ -1033,82 +1033,25 @@ export class JimiSyncService {
                             vehicle.fuelBaseline && Number(vehicle.fuelBaseline) > 0
                                 ? Number(vehicle.fuelBaseline)
                                 : tankClassBaseline;
-                        const tankClassIdlingLPerHour =
-                            capacity >= 200 ? 3.0 :
-                            capacity >= 90 ? 2.2 :
-                            capacity >= 70 ? 1.5 :
-                            capacity >= 55 ? 1.1 : 0.8;
                         let consumedFuel = 0;
 
-                        // Method 1: Hardware Cumulative Fuel Delta (persisted DB trackerOil -> survives restarts)
-                        if (
-                            vehicle.trackerOil != null &&
-                            prevStoredTrackerOil != null &&
-                            Number(vehicle.trackerOil) > prevStoredTrackerOil
-                        ) {
-                            const deltaTracker = Number(vehicle.trackerOil) - prevStoredTrackerOil;
-                            if (deltaTracker > 0 && deltaTracker < 50) {
-                                consumedFuel = deltaTracker;
-                                this.logger.debug(`⛽ Virtual Fuel (trackerOil delta) for ${vehicle.plateNumber}: Deducted ${consumedFuel.toFixed(3)}L`);
-                            }
-                        }
+                        // Pure Odometer-Based Virtual Fuel Tracking:
+                        // Fuel reduces strictly and deterministically from actual distance moved
+                        // (odometer delta, falling back to GPS distance only if odometer is unavailable).
+                        // Zero stationary/MAF/idling phantom deductions; tank only increases on ESN card
+                        // refuels, uploaded receipts, or manual re-calibration.
+                        const rawDistanceKm =
+                            newMileage !== null && vehicle.currentMileage != null && newMileage > Number(vehicle.currentMileage)
+                                ? newMileage - Number(vehicle.currentMileage)
+                                : gpsDistanceKm;
+                        // Guard against corrupted GPS/odometer jumps (> 80 km in a single 10-min poll)
+                        const distanceTraveled = rawDistanceKm > 0 && rawDistanceKm < 80 ? rawDistanceKm : 0;
 
-                        // Method 2: Mass Air Flow (MAF) Physics Integration (MAF g/s / 14.7 AFR / 740 g/L)
-                        // Cap elapsedHours to the 10-minute sync window (0.18h) so waking from an overnight park
-                        // never charges an hour of phantom fuel burn in a single poll.
-                        if (
-                            consumedFuel === 0 &&
-                            vehicle.ignitionStatus !== false &&
-                            vehicle.isOnline !== false &&
-                            vehicle.airFlow != null &&
-                            vehicle.airFlow > 0 &&
-                            prevLocationUpdate
-                        ) {
-                            const nowMs = Date.now();
-                            const lastMs = new Date(prevLocationUpdate).getTime();
-                            const elapsedHours = Math.min(0.18, Math.max(0.002, (nowMs - lastMs) / (1000 * 60 * 60)));
-                            const rawMafRateLPerHour = (vehicle.airFlow * 3600) / (14.7 * 740);
-                            const isStationary = vehicle.currentSpeed == null || vehicle.currentSpeed <= 2;
-                            const mafRateLPerHour = isStationary
-                                ? Math.min(rawMafRateLPerHour, tankClassIdlingLPerHour * 1.5)
-                                : Math.min(rawMafRateLPerHour, 25);
-                            const mafConsumed = mafRateLPerHour * elapsedHours;
-                            if (mafConsumed > 0 && mafConsumed < 5) {
-                                consumedFuel = mafConsumed;
-                                this.logger.debug(`🔬 Virtual Fuel (MAF Integration) for ${vehicle.plateNumber}: Rate=${mafRateLPerHour.toFixed(2)} L/h, Deducted ${consumedFuel.toFixed(3)}L`);
-                            }
-                        }
-
-                        // Method 3: Distance Traveled (Odometer or Breadcrumb GPS) + Congestion Factor + Tank-Class Idling
-                        if (consumedFuel === 0) {
-                            const distanceTraveled =
-                                newMileage !== null && vehicle.currentMileage != null && newMileage > Number(vehicle.currentMileage)
-                                    ? newMileage - Number(vehicle.currentMileage)
-                                    : gpsDistanceKm;
-
-                            if (distanceTraveled > 0) {
-                                const spd = Number(vehicle.currentSpeed || 0);
-                                // Mild stop-and-go congestion factor (+15%) for heavy city crawl (< 20 km/h)
-                                const congestionMultiplier = spd > 2 && spd < 20 ? 1.15 : 1.0;
-                                consumedFuel += ((distanceTraveled * baseline) / 100) * congestionMultiplier;
-                            }
-                            const engineRunning =
-                                vehicle.currentRPM != null && vehicle.currentRPM > 0
-                                    ? vehicle.currentRPM > 400
-                                    : vehicle.ignitionStatus === true;
-                            const isIdling =
-                                vehicle.isOnline !== false &&
-                                engineRunning &&
-                                (vehicle.currentSpeed == null || vehicle.currentSpeed <= 2);
-                            if (isIdling && prevLocationUpdate) {
-                                const nowMs = Date.now();
-                                const lastMs = new Date(prevLocationUpdate).getTime();
-                                const elapsedHours = Math.min(0.18, Math.max(0.002, (nowMs - lastMs) / (1000 * 60 * 60)));
-                                consumedFuel += elapsedHours * tankClassIdlingLPerHour;
-                            }
-                            if (consumedFuel > 0) {
-                                this.logger.debug(`📉 Virtual Fuel (Distance & Idling) for ${vehicle.plateNumber}: Deducted ${consumedFuel.toFixed(3)}L (dist=${distanceTraveled.toFixed(2)}km, base=${baseline}, idleRate=${tankClassIdlingLPerHour})`);
-                            }
+                        if (distanceTraveled > 0) {
+                            consumedFuel = (distanceTraveled * baseline) / 100;
+                            this.logger.debug(
+                                `📉 Virtual Fuel (Pure Odometer) for ${vehicle.plateNumber}: Deducted ${consumedFuel.toFixed(3)}L (dist=${distanceTraveled.toFixed(2)}km, rate=${baseline} L/100km)`,
+                            );
                         }
 
                         if (vehicle.remainingFuel == null) {

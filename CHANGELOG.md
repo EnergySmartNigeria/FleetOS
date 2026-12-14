@@ -4,6 +4,10 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.35] — 2026-12-14 *(Production & Staging)*
+### Pure Odometer-Based Virtual Fuel Tracking
+- **Backend (`jimi-sync.service.ts`):** Replaced multi-method virtual fuel deductions (MAF `airFlow`, stationary idling, congestion multiplier, and `trackerOil` delta) with deterministic **pure odometer-based deduction**: `consumedFuel = (distanceTraveledKm × baselineLPer100km) / 100` with an 80 km single-poll spike guard. Virtual fuel now reduces strictly when the vehicle moves, with zero stationary drift.
+
 ## [v1.21.34] — 2026-12-14 *(Production & Staging)*
 ### Prevent Virtual Fuel Over-Deduction on Wake-Up Polls
 - **Backend (`jimi-sync.service.ts`):** Capped virtual fuel MAF and idling integration `elapsedHours` to the 10-minute sync window (`0.18h`) and bounded stationary MAF burn rates so vehicles waking from overnight parking never get charged phantom fuel burn.
