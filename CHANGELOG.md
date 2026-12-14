@@ -4,6 +4,15 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.43] — 2026-12-14 *(Production & Staging)*
+### FleetOS Lite Telemetry Modules: Fuel Sensor Monitor, Utilization & Idling, and Live Alerts
+- **Client Portal (`FuelSensorMonitorPage.tsx`, `UtilizationIdlingPage.tsx`, `LiveAlertsFeedPage.tsx`):**
+  - Removed **Fuel Forecast** (card-spend ML) alongside **Fuel Activity** from **FleetOS Lite** and relabeled the Lite sidebar section to **Fleet & Telemetry**.
+  - Added **Fuel Sensor Monitor** (`/fuel-sensor-monitor`) for live wired JimiIoT tank levels (Litres & `%`), sensor-detected refuels, parked siphoning / drain alerts, and CSV export.
+  - Added **Utilization & Idling** (`/utilization-idling`) for engine-on idling waste (hours & estimated litres burned), configurable after-hours / weekend movement detection, and fleet utilization rate.
+  - Added **Live Alerts & Telemetry Feed** (`/live-alerts`) unifying 6 JimiIoT hardware channels (Fuel Drain, Tamper/Power-Cut, Overspeeding, Geofence Breach, SOS, Harsh Driving).
+  - Updated **PageHeader** subtitle in Lite mode and pointed **FleetOsLiteOverview** low-fuel links to `/fuel-sensor-monitor`. Full Suite sidebar & pages remain unchanged.
+
 ## [v1.21.42] — 2026-12-14 *(Production & Staging)*
 ### Remove Fuel Activity from FleetOS Lite
 - **Client Portal (`DashboardLayout.tsx`, `FleetOsLiteOverview.tsx`):** Removed **Fuel Activity** from the **FleetOS Lite** sidebar and redirected Overview low-fuel drilldowns to `/vehicles`.

@@ -192,11 +192,11 @@ const FleetOsLiteOverview: React.FC<FleetOsLiteOverviewProps> = ({
     {
       label: 'Low Fuel Alerts (<20%)',
       value: isVehiclesLoading ? null : lowFuelVehicles.length,
-      sub: calibratedVehicles.length > 0 ? `${calibratedVehicles.length} calibrated tank(s)` : 'Awaiting calibration',
+      sub: calibratedVehicles.length > 0 ? `${calibratedVehicles.length} active fuel sensor(s)` : 'Awaiting fuel sensor',
       icon: Fuel,
       iconBg: lowFuelVehicles.length > 0 ? 'bg-amber-50' : 'bg-teal-50',
       iconText: lowFuelVehicles.length > 0 ? 'text-amber-700' : 'text-teal-700',
-      onClick: () => navigate('/vehicles'),
+      onClick: () => navigate('/fuel-sensor-monitor'),
     },
     {
       label: 'Avg Driver Safety Score',
@@ -379,7 +379,7 @@ const FleetOsLiteOverview: React.FC<FleetOsLiteOverviewProps> = ({
                 </div>
                 <button
                   type="button"
-                  onClick={() => navigate('/vehicles')}
+                  onClick={() => navigate('/fuel-sensor-monitor')}
                   className="text-xs font-semibold text-teal-700 hover:text-teal-800 cursor-pointer"
                 >
                   View all →

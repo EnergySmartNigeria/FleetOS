@@ -15,6 +15,9 @@ import LowBalanceCardsPage from '@/pages/LowBalanceCardsPage';
 import TransactionsPage from '@/pages/TransactionsPage';
 import FuelActivityPage from '@/pages/FuelActivityPage';
 import FuelForecastPage from '@/pages/FuelForecastPage';
+import FuelSensorMonitorPage from '@/pages/FuelSensorMonitorPage';
+import UtilizationIdlingPage from '@/pages/UtilizationIdlingPage';
+import LiveAlertsFeedPage from '@/pages/LiveAlertsFeedPage';
 import FuelStationsPage from '@/pages/FuelStationsPage';
 import TripManagementPage from '@/pages/TripManagementPage';
 import VehicleMaintenancePage from '@/pages/VehicleMaintenancePage';
@@ -197,6 +200,32 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <FuelForecastPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* FleetOS Lite Telemetry Routes */}
+      <Route
+        path="/fuel-sensor-monitor"
+        element={
+          <ProtectedRoute>
+            <FuelSensorMonitorPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/utilization-idling"
+        element={
+          <ProtectedRoute>
+            <UtilizationIdlingPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/live-alerts"
+        element={
+          <ProtectedRoute>
+            <LiveAlertsFeedPage />
           </ProtectedRoute>
         }
       />

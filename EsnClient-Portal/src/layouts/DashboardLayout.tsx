@@ -1,9 +1,12 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
+  Activity,
   BarChart3,
+  BellRing,
   Car,
   CreditCard,
+  Droplets,
   ExternalLink,
   FileCheck2,
   Fuel,
@@ -40,6 +43,7 @@ interface SidebarItem {
   path: string;
   section: string;
   icon: LucideIcon;
+  liteOnly?: boolean;
 }
 
 const SIDEBAR_ITEMS: SidebarItem[] = [
@@ -48,6 +52,9 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { id: 'ai-agents', label: 'AI Agents', path: '/ai-agents', section: 'Core', icon: Sparkles },
 
   { id: 'vehicles', label: 'Vehicles', path: '/vehicles', section: 'Fleet & Fuel', icon: Car },
+  { id: 'fuel-sensor-monitor', label: 'Fuel Sensor Monitor', path: '/fuel-sensor-monitor', section: 'Fleet & Fuel', icon: Droplets, liteOnly: true },
+  { id: 'utilization-idling', label: 'Utilization & Idling', path: '/utilization-idling', section: 'Fleet & Fuel', icon: Activity, liteOnly: true },
+  { id: 'live-alerts', label: 'Live Alerts', path: '/live-alerts', section: 'Fleet & Fuel', icon: BellRing, liteOnly: true },
   { id: 'fuel-activity', label: 'Fuel Activity', path: '/fuel-activity', section: 'Fleet & Fuel', icon: Fuel },
   { id: 'fuel-forecast-ml', label: 'Fuel Forecast', path: '/fuel-forecast-ml', section: 'Fleet & Fuel', icon: TrendingUp },
   { id: 'fuel-stations', label: 'Filling Stations', path: '/fuel-stations', section: 'Fleet & Fuel', icon: MapPin },
@@ -71,10 +78,10 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
 ];
 
 const ROLE_ALLOWED_IDS: Record<string, string[]> = {
-  FINANCE: ['overview', 'cards', 'transactions', 'fuel-activity', 'fuel-forecast-ml', 'reports', 'profile'],
-  COMPLIANCE_SAFETY: ['overview', 'compliance-documents', 'driver-profiles', 'driver-intelligence', 'vehicle-maintenance', 'geofences-security', 'fraud-center', 'driver-camera', 'reports', 'profile'],
-  OPERATIONS: ['overview', 'command-center', 'ai-agents', 'vehicles', 'trip-mgt', 'fuel-activity', 'driver-profiles', 'compliance-documents', 'vehicle-maintenance', 'reports', 'profile'],
-  EXECUTIVE_VIEWER: ['overview', 'ai-agents', 'vehicles', 'compliance-documents', 'driver-profiles', 'fraud-center', 'reports', 'profile'],
+  FINANCE: ['overview', 'cards', 'transactions', 'fuel-activity', 'fuel-forecast-ml', 'fuel-sensor-monitor', 'utilization-idling', 'reports', 'profile'],
+  COMPLIANCE_SAFETY: ['overview', 'compliance-documents', 'driver-profiles', 'driver-intelligence', 'vehicle-maintenance', 'geofences-security', 'fraud-center', 'live-alerts', 'driver-camera', 'reports', 'profile'],
+  OPERATIONS: ['overview', 'command-center', 'ai-agents', 'vehicles', 'fuel-sensor-monitor', 'utilization-idling', 'live-alerts', 'trip-mgt', 'fuel-activity', 'driver-profiles', 'compliance-documents', 'vehicle-maintenance', 'reports', 'profile'],
+  EXECUTIVE_VIEWER: ['overview', 'ai-agents', 'vehicles', 'fuel-sensor-monitor', 'utilization-idling', 'live-alerts', 'compliance-documents', 'driver-profiles', 'fraud-center', 'reports', 'profile'],
   CARD_LOAD_INITIATOR: ['cards', 'profile'],
   CARD_LOAD_REVIEWER: ['cards', 'profile'],
   CARD_LOAD_APPROVER: ['cards', 'profile'],
@@ -94,8 +101,14 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   const accessRole: string | null = (user as any)?.accessRole || null;
   const isFleetOsLite = isFleetOsLiteMode(user);
 
-  // FleetOS Lite = FleetOS without Onafriq (hide Cards, Card Transactions, Filling Stations, and Fuel Activity)
-  const LITE_EXCLUDED_IDS = new Set(['cards', 'transactions', 'fuel-stations', 'fuel-activity']);
+  // FleetOS Lite = FleetOS without Onafriq (hide Cards, Transactions, Filling Stations, Fuel Activity, Fuel Forecast)
+  const LITE_EXCLUDED_IDS = new Set([
+    'cards',
+    'transactions',
+    'fuel-stations',
+    'fuel-activity',
+    'fuel-forecast-ml',
+  ]);
   const roleScopedItems =
     accessRole && ROLE_ALLOWED_IDS[accessRole]
       ? SIDEBAR_ITEMS.filter((item) => ROLE_ALLOWED_IDS[accessRole]!.includes(item.id))
@@ -103,12 +116,16 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   const visibleSidebarItems = isFleetOsLite
     ? roleScopedItems
         .filter((item) => !LITE_EXCLUDED_IDS.has(item.id))
-        .map((item) =>
-          item.section === 'Cards & Finance'
-            ? { ...item, section: 'Analytics & Oversight' }
-            : item
-        )
-    : roleScopedItems;
+        .map((item) => {
+          if (item.section === 'Cards & Finance') {
+            return { ...item, section: 'Analytics & Oversight' };
+          }
+          if (item.section === 'Fleet & Fuel') {
+            return { ...item, section: 'Fleet & Telemetry' };
+          }
+          return item;
+        })
+    : roleScopedItems.filter((item) => !item.liteOnly);
 
   React.useEffect(() => {
     const isCardLoadScoped =

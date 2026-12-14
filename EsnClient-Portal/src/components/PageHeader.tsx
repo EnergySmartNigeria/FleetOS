@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Building2, Clock, LogOut } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { logoutUser } from '@/store/slices/authSlice';
+import { isFleetOsLiteMode } from '@/utils/platformMode';
 import { Button } from '@/components/ui/shadcn-button';
 import { Badge } from '@/components/ui/badge';
 
@@ -58,7 +59,9 @@ const PageHeader: React.FC = () => {
             Welcome, {displayName}
           </h1>
           <p className="text-xs text-zinc-500 mt-0.5">
-            Real-time fleet telemetry, fuel governance &amp; card operations
+            {isFleetOsLiteMode(user)
+              ? 'Real-time fleet telemetry, hardware fuel sensing & safety operations'
+              : 'Real-time fleet telemetry, fuel governance & card operations'}
           </p>
         </div>
 
