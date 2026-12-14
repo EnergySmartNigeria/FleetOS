@@ -34,7 +34,6 @@ const PLATFORMS: Record<
   {
     id: FleetPlatformMode;
     name: string;
-    badge: string;
     subtitle: string;
     headline: string;
     description: string;
@@ -48,8 +47,7 @@ const PLATFORMS: Record<
 > = {
   fleetos: {
     id: 'fleetos',
-    name: 'FleetOS',
-    badge: 'Full Suite',
+    name: 'Fleet Intelligence OS',
     subtitle: 'Fuel Card & Fleet Management',
     headline: 'Corporate fuel and fleet operations in one place.',
     description:
@@ -80,8 +78,7 @@ const PLATFORMS: Record<
   },
   fleetos_lite: {
     id: 'fleetos_lite',
-    name: 'FleetOS Lite',
-    badge: 'Lite',
+    name: 'Fleet Intelligence OS Lite',
     subtitle: 'Fleet Management Platform',
     headline: 'Simple, focused fleet management without the clutter.',
     description:
@@ -105,7 +102,7 @@ const PLATFORMS: Record<
       },
       {
         title: 'API Marketplace',
-        detail: 'Connect FleetOS Lite data directly into your ERP or accounting stack.',
+        detail: 'Connect Fleet Intelligence OS Lite data directly into your ERP or accounting stack.',
         icon: Zap,
       },
     ],
@@ -163,15 +160,13 @@ const AuthLayout: React.FC = () => {
         {/* Center Editorial Copy & Plain Feature List */}
         <div className="my-10 lg:my-0 space-y-8 max-w-md">
           <div className="space-y-3">
-            <span
-              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold border ${
-                isTeal
-                  ? 'bg-teal-50 text-teal-800 border-teal-200'
-                  : 'bg-orange-50 text-orange-800 border-orange-200'
+            <div
+              className={`text-xs font-semibold uppercase tracking-wider ${
+                isTeal ? 'text-teal-700' : 'text-orange-600'
               }`}
             >
-              {platform.name} &mdash; {platform.badge}
-            </span>
+              {platform.name}
+            </div>
             <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight text-zinc-950 leading-snug">
               {platform.headline}
             </h1>
@@ -217,7 +212,7 @@ const AuthLayout: React.FC = () => {
       {/* RIGHT PANEL — Crisp White Sign-In Workspace */}
       <div className="lg:col-span-7 xl:col-span-7 flex flex-col justify-center items-center p-6 sm:p-10 lg:p-12 bg-white">
         <div className="w-full max-w-[400px] space-y-7">
-          {/* Prominent Platform Switcher Tabs */}
+          {/* Prominent Platform Switcher Tabs (No Pills) */}
           <div className="space-y-2">
             <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
               Choose Platform
@@ -240,29 +235,16 @@ const AuthLayout: React.FC = () => {
                         : 'border-zinc-200 bg-zinc-50/60 hover:border-zinc-300 hover:bg-zinc-100/60'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-1.5">
-                      <span
-                        className={`text-sm font-bold tracking-tight ${
-                          active
-                            ? tealMode
-                              ? 'text-teal-950'
-                              : 'text-orange-950'
-                            : 'text-zinc-700'
-                        }`}
-                      >
-                        {p.name}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          active
-                            ? tealMode
-                              ? 'bg-teal-600 text-white'
-                              : 'bg-orange-500 text-white'
-                            : 'bg-zinc-200 text-zinc-600'
-                        }`}
-                      >
-                        {p.badge}
-                      </span>
+                    <div
+                      className={`text-sm font-bold tracking-tight leading-snug ${
+                        active
+                          ? tealMode
+                            ? 'text-teal-950'
+                            : 'text-orange-950'
+                          : 'text-zinc-700'
+                      }`}
+                    >
+                      {p.name}
                     </div>
                     <div
                       className={`text-[11px] mt-1 truncate ${
