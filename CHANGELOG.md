@@ -4,6 +4,10 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.41] — 2026-12-14 *(Production & Staging)*
+### FleetOS Lite `/vehicles` Table Columns (Tracker IMEI & Tank/Rate)
+- **Client Portal (`EsnClient-Portal/src/pages/VehiclesPage.tsx`):** Replaced `CARD REF / ID`, `BALANCE`, and `(CARD)` status pills on `/vehicles` with **`TRACKER IMEI`** and **`TANK / RATE`** (and telemetry-only Online/ACC status) when in **FleetOS Lite** mode, plus updated CSV export headers.
+
 ## [v1.21.40] — 2026-12-14 *(Production & Staging)*
 ### Strict FleetOS Lite Data Isolation (Zero Full-Suite Vehicle Bleed)
 - **Client Portal (`api.ts`, `authSlice.ts`):** Isolated **FleetOS Lite** so vehicles, command center markers, trips, fuel activity, and driver telemetry from `FLEETOS` Full Suite companies never bleed into **FleetOS Lite**. FleetOS Lite stays cleanly empty (`0` vehicles across Overview, Command Center, Vehicles, etc.) until a company/vehicle is explicitly onboarded under the `FLEETOS_LITE` tier in Admin Portal.

@@ -6,6 +6,7 @@ import { fetchFleetSummary, adminCreateVehicle, updateVehicle, swapVehicleCard, 
 import { fetchUnassignedCards, unassignCardFromVehicle } from '@/store/slices/cardsSlice';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CarManufacturers } from '@/constants/carManufacturers';
+import { isFleetOsLiteMode } from '@/utils/platformMode';
 import { useNavigate } from 'react-router-dom';
 
 const VehiclesPage: React.FC = () => {
@@ -14,6 +15,7 @@ const VehiclesPage: React.FC = () => {
   const { fleetSummary, isLoading, adminIsLoading, error } = useAppSelector((state) => state.vehicles);
   const { unassignedCards } = useAppSelector((state) => state.cards);
   const { user } = useAppSelector((state) => state.auth);
+  const isFleetOsLite = isFleetOsLiteMode(user);
   const [searchQuery, setSearchQuery] = React.useState('');
   const [showAddModal, setShowAddModal] = React.useState(false);
   const [showEditModal, setShowEditModal] = React.useState(false);
@@ -45,14 +47,16 @@ const VehiclesPage: React.FC = () => {
 
   useEffect(() => {
     dispatch(fetchFleetSummary());
-    dispatch(fetchUnassignedCards());
+    if (!isFleetOsLite) {
+      dispatch(fetchUnassignedCards());
+    }
 
     const interval = setInterval(() => {
       dispatch(fetchFleetSummary());
     }, 30000);
 
     return () => clearInterval(interval);
-  }, [dispatch]);
+  }, [dispatch, isFleetOsLite]);
 
   const getRemainingLitres = (v: any): number => {
     if (!v.imei || String(v.imei).trim() === '') return 0;
@@ -216,8 +220,18 @@ const VehiclesPage: React.FC = () => {
   };
 
   const handleExportCSV = () => {
-    const headers = ['Vehicle/Driver', 'Plate Number', 'Card Ref', 'Balance', 'Fuel %', 'Odometer', 'Status'];
-    const rows = filteredVehicles.map(v => [
+    const headers = isFleetOsLite
+      ? ['Vehicle/Driver', 'Plate Number', 'Tracker IMEI', 'Tank Capacity (L)', 'Fuel %', 'Odometer', 'Status']
+      : ['Vehicle/Driver', 'Plate Number', 'Card Ref', 'Balance', 'Fuel %', 'Odometer', 'Status'];
+    const rows = filteredVehicles.map(v => isFleetOsLite ? [
+      `"${v.make} ${v.model} - ${v.assignedDriver}"`,
+      `"${v.plateNumber}"`,
+      `"${v.imei || 'Unlinked'}"`,
+      v.tankCapacity || 0,
+      v.fuelLevel,
+      v.currentMileage ?? v.deviceAccumulatedMileage ?? 0,
+      `"${v.isOnline ? 'Online' : 'Offline'}"`
+    ] : [
       `"${v.make} ${v.model} - ${v.assignedDriver}"`,
       `"${v.plateNumber}"`,
       `"${v.cardReference}"`,
@@ -254,7 +268,9 @@ const VehiclesPage: React.FC = () => {
           <div className='flex items-center justify-between'>
             <div>
               <h2 className='text-2xl font-semibold text-gray-900'>Vehicle Management</h2>
-              <p className='text-sm text-gray-500 mt-1'>Manage all your fleet vehicles and fuel cards</p>
+              <p className='text-sm text-gray-500 mt-1'>
+                {isFleetOsLite ? 'Manage all your fleet vehicles and live telemetry' : 'Manage all your fleet vehicles and fuel cards'}
+              </p>
             </div>
           </div>
 
@@ -467,10 +483,10 @@ const VehiclesPage: React.FC = () => {
                         PLATE NUMBER
                       </th>
                       <th className='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>
-                        CARD REF / ID
+                        {isFleetOsLite ? 'TRACKER IMEI' : 'CARD REF / ID'}
                       </th>
                       <th className='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>
-                        BALANCE
+                        {isFleetOsLite ? 'TANK / RATE' : 'BALANCE'}
                       </th>
                       <th className='px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider'>
                         FUEL LEVEL & CONSUMPTION
@@ -510,19 +526,46 @@ const VehiclesPage: React.FC = () => {
                         <td className='px-6 py-4 whitespace-nowrap text-sm text-gray-900'>
                           {vehicle.plateNumber}
                         </td>
-                        <td className='px-6 py-4 whitespace-nowrap'>
-                          <div className='flex flex-col'>
-                            <div className='text-sm font-medium text-gray-900'>
-                              {vehicle.cardReference || <span className='text-gray-300 italic text-xs'>No card ref</span>}
-                            </div>
-                            <div className='text-xs text-gray-500 truncate max-w-[120px]' title={vehicle.cardId}>
-                              {vehicle.cardId || <span className='text-gray-300 italic text-xs'>No card ID</span>}
-                            </div>
-                          </div>
-                        </td>
-                        <td className='px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900'>
-                          {fmt(vehicle.runningBalance)}
-                        </td>
+                        {isFleetOsLite ? (
+                          <>
+                            <td className='px-6 py-4 whitespace-nowrap'>
+                              <div className='flex flex-col'>
+                                <div className='text-sm font-mono font-medium text-gray-900'>
+                                  {vehicle.imei || <span className='text-gray-300 italic text-xs font-sans'>No tracker</span>}
+                                </div>
+                                <div className='text-xs text-gray-500'>
+                                  {vehicle.imei ? 'JimiIoT Telemetry' : 'Unlinked'}
+                                </div>
+                              </div>
+                            </td>
+                            <td className='px-6 py-4 whitespace-nowrap'>
+                              <div className='flex flex-col'>
+                                <div className='text-sm font-medium text-gray-900'>
+                                  {vehicle.tankCapacity ? `${vehicle.tankCapacity} L` : '—'}
+                                </div>
+                                <div className='text-xs text-gray-500'>
+                                  {(vehicle as any).fuelBaseline ? `${Number((vehicle as any).fuelBaseline).toFixed(1)} L/100km` : 'Sensor / Auto'}
+                                </div>
+                              </div>
+                            </td>
+                          </>
+                        ) : (
+                          <>
+                            <td className='px-6 py-4 whitespace-nowrap'>
+                              <div className='flex flex-col'>
+                                <div className='text-sm font-medium text-gray-900'>
+                                  {vehicle.cardReference || <span className='text-gray-300 italic text-xs'>No card ref</span>}
+                                </div>
+                                <div className='text-xs text-gray-500 truncate max-w-[120px]' title={vehicle.cardId}>
+                                  {vehicle.cardId || <span className='text-gray-300 italic text-xs'>No card ID</span>}
+                                </div>
+                              </div>
+                            </td>
+                            <td className='px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900'>
+                              {fmt(vehicle.runningBalance)}
+                            </td>
+                          </>
+                        )}
                         <td className='px-6 py-4 whitespace-nowrap'>
                           {(() => {
                             const hasFuel =
@@ -594,16 +637,18 @@ const VehiclesPage: React.FC = () => {
                         </td>
                         <td className='px-6 py-4 whitespace-nowrap'>
                           <div className='flex flex-col gap-1.5'>
-                            <span
-                              className={`inline-flex px-3 py-1 text-[10px] font-black rounded-full uppercase tracking-wider w-fit ${((vehicle.cardStatus || '').toUpperCase() === 'ACTIVE' || !!vehicle.activatedAt)
-                                ? 'bg-green-50 text-green-700 border border-green-100'
-                                : (vehicle.cardStatus || '').toUpperCase() === 'PENDING'
-                                  ? 'bg-yellow-50 text-yellow-700 border border-yellow-100'
-                                  : 'bg-red-50 text-red-700 border border-red-100'
-                                }`}
-                            >
-                              {((vehicle.cardStatus || '').toUpperCase() === 'PENDING' && !!vehicle.activatedAt) ? 'ACTIVE (CARD)' : `${vehicle.cardStatus || 'N/A'} (CARD)`}
-                            </span>
+                            {!isFleetOsLite && (
+                              <span
+                                className={`inline-flex px-3 py-1 text-[10px] font-black rounded-full uppercase tracking-wider w-fit ${((vehicle.cardStatus || '').toUpperCase() === 'ACTIVE' || !!vehicle.activatedAt)
+                                  ? 'bg-green-50 text-green-700 border border-green-100'
+                                  : (vehicle.cardStatus || '').toUpperCase() === 'PENDING'
+                                    ? 'bg-yellow-50 text-yellow-700 border border-yellow-100'
+                                    : 'bg-red-50 text-red-700 border border-red-100'
+                                  }`}
+                              >
+                                {((vehicle.cardStatus || '').toUpperCase() === 'PENDING' && !!vehicle.activatedAt) ? 'ACTIVE (CARD)' : `${vehicle.cardStatus || 'N/A'} (CARD)`}
+                              </span>
+                            )}
                             
                             <div className='flex items-center gap-2'>
                                <div className={`w-2 h-2 rounded-full ${vehicle.isOnline ? 'bg-green-500 animate-pulse' : 'bg-gray-300'}`} />
