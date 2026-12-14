@@ -149,6 +149,33 @@ export class CardLoadService implements OnModuleInit {
         return raw.replace(/\/+$/, '');
     }
 
+    private getApiPublicBaseUrl(): string {
+        const raw = this.configService.get<string>('API_PUBLIC_URL') || 'https://api.energysmartng.com';
+        return raw.replace(/\/+$/, '');
+    }
+
+    private resolvePublicLogoUrl(logoUrl?: string | null): string | null {
+        const raw = String(logoUrl || '').trim();
+        if (!raw) return null;
+        if (/^https?:\/\//i.test(raw)) return raw;
+        return `${this.getApiPublicBaseUrl()}${raw.startsWith('/') ? '' : '/'}${raw}`;
+    }
+
+    private async getCompanyBranding(companyId: string): Promise<{ name: string; logoUrl: string | null }> {
+        try {
+            const company = await this.companyRepo.findOne({
+                where: { id: companyId },
+                select: ['id', 'legalName', 'logoUrl'],
+            });
+            return {
+                name: company?.legalName || 'FleetOS Client',
+                logoUrl: this.resolvePublicLogoUrl(company?.logoUrl),
+            };
+        } catch {
+            return { name: 'FleetOS Client', logoUrl: null };
+        }
+    }
+
     private async getStageRecipients(
         companyId: string,
         targetRole: CardLoadAccessRole,
@@ -186,7 +213,7 @@ export class CardLoadService implements OnModuleInit {
         return Array.from(set);
     }
 
-    private sendStageEmailAsync(
+    private async sendStageEmailAsync(
         recipients: string[],
         subject: string,
         opts: {
@@ -204,7 +231,15 @@ export class CardLoadService implements OnModuleInit {
         },
     ) {
         if (!recipients.length) return;
+        const branding = await this.getCompanyBranding(opts.batch.companyId);
         const amountStr = `₦${Number(opts.batch.totalAmount || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const safeCompanyName = branding.name.replace(/</g, '&lt;');
+        const logoHeaderHtml = branding.logoUrl
+            ? `<div style="display:flex;align-items:center;gap:12px;margin-bottom:14px;">
+                    <img src="${branding.logoUrl}" alt="${safeCompanyName}" style="max-height:42px;max-width:150px;object-fit:contain;background:#ffffff;padding:5px 10px;border-radius:8px;display:block;" />
+                    <span style="font-size:13px;font-weight:700;color:#e2e8f0;">${safeCompanyName}</span>
+               </div>`
+            : `<div style="font-size:13px;font-weight:700;color:#cbd5e1;margin-bottom:10px;">${safeCompanyName}</div>`;
         const notesBlock = opts.notes
             ? `<div style="background:#f8fafc;border-left:4px solid ${opts.badgeColor};padding:12px 16px;margin:16px 0;border-radius:4px;font-size:13px;color:#334155;"><strong>Notes:</strong> ${opts.notes.replace(/</g, '&lt;')}</div>`
             : '';
@@ -216,12 +251,14 @@ export class CardLoadService implements OnModuleInit {
         const html = `
             <div style="font-family:sans-serif;max-width:620px;margin:0 auto;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
                 <div style="background-color:#0f172a;padding:22px 24px;color:#ffffff;">
+                    ${logoHeaderHtml}
                     <span style="display:inline-block;background:${opts.badgeColor};color:#ffffff;font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;text-transform:uppercase;letter-spacing:0.6px;">${opts.badge}</span>
                     <h2 style="margin:10px 0 0 0;font-size:20px;color:#ffffff;">${opts.headline}</h2>
                 </div>
                 <div style="padding:24px;line-height:1.6;color:#334155;font-size:14px;">
                     <p style="margin-top:0;">${opts.intro}</p>
                     <table style="width:100%;border-collapse:collapse;margin:18px 0;font-size:13px;background:#f8fafc;border-radius:6px;overflow:hidden;">
+                        <tr><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;">Company</td><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;font-weight:700;color:#0f172a;">${safeCompanyName}</td></tr>
                         <tr><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;">Batch Reference</td><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;font-weight:700;color:#0f172a;">${opts.batch.batchReference}</td></tr>
                         <tr><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;">Schedule Type</td><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;font-weight:600;color:#0f172a;">${opts.batch.source === 'BATCH_CSV' ? `Batch CSV (${opts.batch.fileName || 'schedule.csv'})` : 'Single Card Load'}</td></tr>
                         <tr><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;">Total Cards</td><td style="padding:10px 14px;border-bottom:1px solid #e2e8f0;font-weight:600;color:#0f172a;">${opts.batch.totalCards} card(s)</td></tr>
@@ -233,10 +270,10 @@ export class CardLoadService implements OnModuleInit {
                         <a href="${opts.primaryCtaUrl}" style="background-color:${opts.badgeColor};color:#ffffff;padding:12px 22px;text-decoration:none;border-radius:6px;font-weight:600;display:inline-block;font-size:14px;">${opts.primaryCtaLabel}</a>
                         ${secondaryBtn}
                     </div>
-                    <p style="font-size:12px;color:#64748b;margin-top:20px;">You can inspect the full card schedule directly on FleetOS without downloading any files.</p>
+                    <p style="font-size:12px;color:#64748b;margin-top:20px;">You can inspect the full card schedule and download a copy of this correspondence directly on FleetOS.</p>
                 </div>
                 <div style="background:#f8fafc;padding:14px 24px;text-align:center;font-size:12px;color:#94a3b8;border-top:1px solid #e2e8f0;">
-                    &copy; ${new Date().getFullYear()} Energy Smart Nigeria &bull; FleetOS 3-Level Card Load Governance
+                    &copy; ${new Date().getFullYear()} ${safeCompanyName} &bull; Powered by Energy Smart Nigeria FleetOS
                 </div>
             </div>
         `;
@@ -294,6 +331,22 @@ export class CardLoadService implements OnModuleInit {
             throw new BadRequestException('accessRole must be CARD_LOAD_INITIATOR, CARD_LOAD_REVIEWER, or CARD_LOAD_APPROVER.');
         }
 
+        // Enforce 2 seats per level (Primary + Backup / Alternate)
+        const existingInRole = await this.userRepo.count({
+            where: {
+                companyId,
+                accessRole,
+                status: UserStatus.ACTIVE,
+            },
+        });
+        if (existingInRole >= 2) {
+            const roleLabel = accessRole.replace('CARD_LOAD_', '');
+            throw new BadRequestException(
+                `Maximum of 2 ${roleLabel} logins (Primary & Backup) already configured. Deactivate one before adding another.`,
+            );
+        }
+        const slotLabel = existingInRole === 0 ? 'Primary' : 'Backup';
+
         const parts = fullName.split(/\s+/);
         const firstName = parts[0] || 'Team';
         const lastName = parts.slice(1).join(' ') || 'Member';
@@ -327,7 +380,7 @@ export class CardLoadService implements OnModuleInit {
                 accessRole,
                 status: UserStatus.ACTIVE,
             },
-            message: `Created ${accessRole.replace('CARD_LOAD_', '')} login for ${email}. Login credentials have been emailed.`,
+            message: `Created ${slotLabel} ${accessRole.replace('CARD_LOAD_', '')} login for ${email}. Login credentials have been emailed.`,
         };
     }
 
@@ -348,7 +401,7 @@ export class CardLoadService implements OnModuleInit {
 
     async getOverview(companyId: string, user?: any) {
         const viewerRole = this.resolveCardLoadRole(user);
-        const [mode, batches, teamUsers] = await Promise.all([
+        const [mode, batches, teamUsers, branding] = await Promise.all([
             this.getCompanyMode(companyId),
             this.batchRepo.find({
                 where: { companyId },
@@ -364,9 +417,11 @@ export class CardLoadService implements OnModuleInit {
                 select: ['id', 'firstName', 'lastName', 'email', 'accessRole', 'status', 'createdAt'],
                 order: { createdAt: 'ASC' },
             }),
+            this.getCompanyBranding(companyId),
         ]);
 
-        // Strict stage isolation: each role only sees what belongs to their stage
+        // Strict stage isolation: each role sees what belongs to their stage.
+        // Both Primary & Backup Initiators share visibility of company batches so the backup can step in seamlessly.
         let visibleBatches: any[] = [];
         if (viewerRole === 'REVIEWER') {
             visibleBatches = batches
@@ -377,33 +432,21 @@ export class CardLoadService implements OnModuleInit {
                 .filter((b) => b.status === 'PENDING_APPROVAL' || b.status === 'COMPLETED' || b.status === 'PARTIAL')
                 .map((b) => this.sanitizeBatch(b));
         } else if (viewerRole === 'INITIATOR') {
-            const userId = user?.id;
-            const userEmail = String(user?.email || '').trim().toLowerCase();
-            visibleBatches = batches
-                .filter((b) => {
-                    if (!userId && !userEmail) return true;
-                    const matchId = b.initiatedByUserId && userId && b.initiatedByUserId === userId;
-                    const matchEmail =
-                        b.initiatedByEmail &&
-                        userEmail &&
-                        b.initiatedByEmail.trim().toLowerCase() === userEmail;
-                    return matchId || matchEmail || !b.initiatedByUserId;
-                })
-                .map((b) => {
-                    const safe = this.sanitizeBatch(b);
-                    // Initiator doesn't see internal reviewer/approver activity while in-flight
-                    if (b.status === 'PENDING_REVIEW' || b.status === 'PENDING_APPROVAL') {
-                        return {
-                            ...safe,
-                            reviewedByEmail: null,
-                            reviewedAt: null,
-                            reviewNotes: null,
-                            approvedByEmail: null,
-                            approvedAt: null,
-                        };
-                    }
-                    return safe;
-                });
+            visibleBatches = batches.map((b) => {
+                const safe = this.sanitizeBatch(b);
+                // Initiator doesn't see internal reviewer/approver activity while in-flight
+                if (b.status === 'PENDING_REVIEW' || b.status === 'PENDING_APPROVAL') {
+                    return {
+                        ...safe,
+                        reviewedByEmail: null,
+                        reviewedAt: null,
+                        reviewNotes: null,
+                        approvedByEmail: null,
+                        approvedAt: null,
+                    };
+                }
+                return safe;
+            });
         } else {
             visibleBatches = batches.map((b) => this.sanitizeBatch(b));
         }
@@ -419,6 +462,7 @@ export class CardLoadService implements OnModuleInit {
         return {
             mode,
             viewerRole,
+            company: branding,
             batches: visibleBatches,
             lastReconciledAt,
             teamSummary: {
@@ -941,46 +985,46 @@ export class CardLoadService implements OnModuleInit {
 
         const executed = await this.executeBatchItems(user, batch);
 
-        // 1. Email the Final Approver with the Onafriq Card Load Portal link (ONLY Approver needs it)
-        const approverRecipients = await this.getStageRecipients(companyId, 'CARD_LOAD_APPROVER', [
-            user?.email,
+        // 1. Circle back to ALL Initiators (Primary & Backup) with the MerchantLite Card Load Portal link
+        const initiatorRecipients = await this.getStageRecipients(companyId, 'CARD_LOAD_INITIATOR', [
+            executed.initiatedByEmail,
         ]);
         this.sendStageEmailAsync(
-            approverRecipients,
-            `[Approved — Ready to Load] Card Load Schedule ${executed.batchReference} (₦${Number(executed.totalAmount || 0).toLocaleString()})`,
+            initiatorRecipients,
+            `[Approved — Ready to Load on MerchantLite] Card Load Schedule ${executed.batchReference} (₦${Number(executed.totalAmount || 0).toLocaleString()})`,
             {
-                badge: 'Final Approved — Card Load Portal Ready',
+                badge: 'Final Approved — Action Required by Initiator',
                 badgeColor: '#059669',
-                headline: `Schedule Approved! Proceed to Card Load Portal`,
-                intro: `You have recorded Level 3 Final Approval for batch <strong>${executed.batchReference}</strong>. You can now download the approved CSV on FleetOS and proceed directly to the Onafriq Card Load Portal to execute.`,
+                headline: `Schedule Approved! Proceed to MerchantLite to Load Cards`,
+                intro: `Batch <strong>${executed.batchReference}</strong> has passed Level 2 Review and Level 3 Final Approval. Please download the approved CSV on FleetOS and proceed directly to the MerchantLite Card Load Portal to execute the card load.`,
                 batch: executed,
                 actorLabel: user?.email || 'Level 3 Approver',
                 notes: body?.notes?.trim() || null,
-                primaryCtaLabel: 'Open Card Load Portal (Onafriq) ↗',
+                primaryCtaLabel: 'Open MerchantLite Card Load Portal ↗',
                 primaryCtaUrl: ONAFRIQ_PORTAL_URL,
                 secondaryCtaLabel: 'View Approved Schedule on FleetOS →',
                 secondaryCtaUrl: `${baseUrl}/cards?batch=${executed.id}`,
             },
         );
 
-        // 2. Send a clean status confirmation to the Initiator (no Onafriq portal link)
-        const initiatorEmails = await this.getStageRecipients(companyId, 'CARD_LOAD_INITIATOR', [
-            executed.initiatedByEmail,
+        // 2. Send a clean confirmation receipt to ALL Approvers (Primary & Backup) — NO MerchantLite link
+        const approverRecipients = await this.getStageRecipients(companyId, 'CARD_LOAD_APPROVER', [
+            user?.email,
         ]);
-        const initiatorOnly = initiatorEmails.filter((e) => !approverRecipients.includes(e));
-        if (initiatorOnly.length > 0) {
+        const approverOnly = approverRecipients.filter((e) => !initiatorRecipients.includes(e));
+        if (approverOnly.length > 0) {
             this.sendStageEmailAsync(
-                initiatorOnly,
-                `[Final Approved] Card Load Schedule ${executed.batchReference} (₦${Number(executed.totalAmount || 0).toLocaleString()})`,
+                approverOnly,
+                `[Final Approval Recorded] Card Load Schedule ${executed.batchReference} (₦${Number(executed.totalAmount || 0).toLocaleString()})`,
                 {
-                    badge: 'Final Approved',
-                    badgeColor: '#059669',
-                    headline: `Your Card Load Schedule Has Been Approved`,
-                    intro: `Batch <strong>${executed.batchReference}</strong> has passed Level 2 Review and Level 3 Final Approval. The Final Approver will proceed with loading on the card platform.`,
+                    badge: 'Final Approval Recorded',
+                    badgeColor: '#2563eb',
+                    headline: `Final Approval Recorded & Routed to Initiator`,
+                    intro: `Level 3 Final Approval has been recorded for batch <strong>${executed.batchReference}</strong>. The approved schedule has circled back to the Initiator team to execute on MerchantLite.`,
                     batch: executed,
                     actorLabel: user?.email || 'Level 3 Approver',
                     notes: body?.notes?.trim() || null,
-                    primaryCtaLabel: 'View Schedule Status on FleetOS →',
+                    primaryCtaLabel: 'View Approval Record on FleetOS →',
                     primaryCtaUrl: `${baseUrl}/cards?batch=${executed.id}`,
                 },
             );
@@ -988,7 +1032,130 @@ export class CardLoadService implements OnModuleInit {
 
         return {
             batch: this.sanitizeBatch(executed),
-            message: `Final approval recorded for ${executed.batchReference}. Proceed to the Card Load Portal to execute.`,
+            message: `Final approval recorded for ${executed.batchReference}. Routed back to the Initiator team to load cards on MerchantLite.`,
+        };
+    }
+
+    async generateBatchCorrespondenceHtml(companyId: string, batchId: string): Promise<{ filename: string; html: string }> {
+        const batch = await this.batchRepo.findOne({ where: { id: batchId, companyId } });
+        if (!batch) throw new NotFoundException('Card load batch not found');
+
+        const branding = await this.getCompanyBranding(companyId);
+        const esc = (v: any) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const fmtDate = (d?: Date | string | null) =>
+            d ? new Date(d).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' }) + ' WAT' : '—';
+        const amountStr = `₦${Number(batch.totalAmount || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        const statusLabel =
+            batch.status === 'COMPLETED'
+                ? 'FINAL APPROVED — READY FOR INITIATOR EXECUTION'
+                : batch.status === 'PENDING_APPROVAL'
+                  ? 'LEVEL 2 REVIEWED — PENDING LEVEL 3 FINAL APPROVAL'
+                  : batch.status === 'PENDING_REVIEW'
+                    ? 'INITIATED — PENDING LEVEL 2 REVIEW'
+                    : batch.status === 'REJECTED'
+                      ? 'REJECTED'
+                      : batch.status;
+        const badgeColor =
+            batch.status === 'COMPLETED'
+                ? '#059669'
+                : batch.status === 'REJECTED'
+                  ? '#dc2626'
+                  : batch.status === 'PENDING_APPROVAL'
+                    ? '#2563eb'
+                    : '#d97706';
+
+        const logoHtml = branding.logoUrl
+            ? `<img src="${esc(branding.logoUrl)}" alt="${esc(branding.name)}" style="max-height:48px;max-width:165px;object-fit:contain;background:#ffffff;padding:6px 12px;border-radius:8px;display:block;" />`
+            : '';
+
+        const itemRows = (batch.items || [])
+            .map(
+                (it, idx) => `
+                <tr>
+                    <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#64748b;">${it.rowNumber || idx + 1}</td>
+                    <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;font-weight:600;color:#0f172a;">${esc(it.plateNumber)}</td>
+                    <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;font-family:monospace;color:#334155;">${esc(it.cardReference)} •••• ${esc(it.lastFour)}</td>
+                    <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;text-align:right;font-weight:700;color:#0f172a;">₦${Number(it.amount || 0).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+                    <td style="padding:8px 12px;border-bottom:1px solid #e2e8f0;color:#334155;">${esc(it.status)}</td>
+                </tr>`,
+            )
+            .join('');
+
+        const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Card Load Authorization Correspondence — ${esc(batch.batchReference)}</title>
+<style>
+  @media print { .no-print { display: none !important; } body { background: #fff !important; padding: 0 !important; } }
+</style>
+</head>
+<body style="margin:0;padding:24px;background:#f1f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
+  <div style="max-width:780px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;box-shadow:0 4px 16px rgba(15,23,42,0.06);">
+    <div style="background:#0f172a;padding:24px 28px;color:#ffffff;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:14px;">
+        ${logoHtml}
+        <div>
+          <div style="font-size:15px;font-weight:700;color:#ffffff;">${esc(branding.name)}</div>
+          <div style="font-size:12px;color:#94a3b8;margin-top:2px;">3-Level Card Load Authorization Correspondence</div>
+        </div>
+      </div>
+      <button class="no-print" onclick="window.print()" style="background:#f97316;color:#ffffff;border:none;padding:9px 16px;border-radius:8px;font-size:12px;font-weight:700;cursor:pointer;">Print / Save as PDF</button>
+    </div>
+
+    <div style="padding:24px 28px;">
+      <div style="margin-bottom:18px;">
+        <span style="display:inline-block;background:${badgeColor};color:#ffffff;font-size:11px;font-weight:700;padding:4px 12px;border-radius:999px;letter-spacing:0.5px;">${esc(statusLabel)}</span>
+        <h1 style="margin:10px 0 4px 0;font-size:20px;color:#0f172a;">Batch ${esc(batch.batchReference)}</h1>
+        <p style="margin:0;font-size:12px;color:#64748b;">Official email correspondence copy generated on ${esc(fmtDate(new Date()))}</p>
+      </div>
+
+      <table style="width:100%;border-collapse:collapse;margin-bottom:20px;font-size:13px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
+        <tr><td style="padding:9px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;width:34%;">Company</td><td style="padding:9px 14px;border-bottom:1px solid #e2e8f0;font-weight:700;">${esc(branding.name)}</td></tr>
+        <tr><td style="padding:9px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;">Batch Reference</td><td style="padding:9px 14px;border-bottom:1px solid #e2e8f0;font-weight:700;font-family:monospace;">${esc(batch.batchReference)}</td></tr>
+        <tr><td style="padding:9px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;">Schedule Source</td><td style="padding:9px 14px;border-bottom:1px solid #e2e8f0;font-weight:600;">${batch.source === 'BATCH_CSV' ? `Batch CSV (${esc(batch.fileName || 'schedule.csv')})` : 'Single Card Load'}</td></tr>
+        <tr><td style="padding:9px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;">Total Cards / Amount</td><td style="padding:9px 14px;border-bottom:1px solid #e2e8f0;font-weight:700;color:#059669;">${batch.totalCards} card(s) &bull; ${amountStr}</td></tr>
+        <tr><td style="padding:9px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;">Level 1 — Initiated By</td><td style="padding:9px 14px;border-bottom:1px solid #e2e8f0;"><strong>${esc(batch.initiatedByEmail || '—')}</strong> (${esc(fmtDate(batch.initiatedAt || batch.createdAt))})</td></tr>
+        <tr><td style="padding:9px 14px;border-bottom:1px solid #e2e8f0;color:#64748b;">Level 2 — Reviewed By</td><td style="padding:9px 14px;border-bottom:1px solid #e2e8f0;"><strong>${esc(batch.reviewedByEmail || 'Pending')}</strong>${batch.reviewedAt ? ` (${esc(fmtDate(batch.reviewedAt))})` : ''}</td></tr>
+        <tr><td style="padding:9px 14px;color:#64748b;">Level 3 — Final Approved By</td><td style="padding:9px 14px;"><strong>${esc(batch.approvedByEmail || (batch.status === 'REJECTED' ? `Rejected by ${batch.rejectedByEmail || 'Approver'}` : 'Pending'))}</strong>${batch.approvedAt ? ` (${esc(fmtDate(batch.approvedAt))})` : ''}</td></tr>
+      </table>
+
+      ${batch.reviewNotes ? `<div style="background:#f8fafc;border-left:4px solid #334155;padding:12px 16px;margin-bottom:18px;border-radius:4px;font-size:13px;white-space:pre-line;"><strong>Audit Notes:</strong>\n${esc(batch.reviewNotes)}</div>` : ''}
+      ${batch.rejectionReason ? `<div style="background:#fef2f2;border-left:4px solid #dc2626;padding:12px 16px;margin-bottom:18px;border-radius:4px;font-size:13px;color:#991b1b;"><strong>Rejection Reason:</strong> ${esc(batch.rejectionReason)}</div>` : ''}
+
+      <h2 style="font-size:14px;margin:20px 0 10px 0;color:#0f172a;">Card Load Schedule (${batch.items?.length || 0} row(s))</h2>
+      <table style="width:100%;border-collapse:collapse;font-size:12px;border:1px solid #e2e8f0;">
+        <thead>
+          <tr style="background:#f8fafc;text-align:left;color:#64748b;text-transform:uppercase;font-size:10px;letter-spacing:0.5px;">
+            <th style="padding:9px 12px;border-bottom:1px solid #e2e8f0;">#</th>
+            <th style="padding:9px 12px;border-bottom:1px solid #e2e8f0;">Vehicle</th>
+            <th style="padding:9px 12px;border-bottom:1px solid #e2e8f0;">Card Ref / Last 4</th>
+            <th style="padding:9px 12px;border-bottom:1px solid #e2e8f0;text-align:right;">Amount (₦)</th>
+            <th style="padding:9px 12px;border-bottom:1px solid #e2e8f0;">Status</th>
+          </tr>
+        </thead>
+        <tbody>${itemRows}</tbody>
+        <tfoot>
+          <tr style="background:#f8fafc;">
+            <td colspan="3" style="padding:10px 12px;font-weight:700;text-align:right;">Total</td>
+            <td style="padding:10px 12px;font-weight:800;text-align:right;color:#059669;">${amountStr}</td>
+            <td style="padding:10px 12px;"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <div style="background:#f8fafc;padding:14px 28px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+      <span>&copy; ${new Date().getFullYear()} ${esc(branding.name)}</span>
+      <span>Verified via Energy Smart Nigeria &bull; FleetOS 3-Level Card Load Governance</span>
+    </div>
+  </div>
+</body>
+</html>`;
+
+        return {
+            filename: `${batch.batchReference}-correspondence.html`,
+            html,
         };
     }
 

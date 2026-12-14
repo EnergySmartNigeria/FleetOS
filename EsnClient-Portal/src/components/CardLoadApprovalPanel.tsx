@@ -6,11 +6,13 @@ import {
   ExternalLink,
   Eye,
   FileSpreadsheet,
+  Mail,
   RefreshCw,
   Search,
   Users,
   XCircle,
 } from 'lucide-react';
+import { useAppSelector } from '@/store';
 import { Button } from '@/components/ui/shadcn-button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -33,6 +35,7 @@ import {
   runCardLoadReconciliation,
   createApprovalTeamMember,
   removeApprovalTeamMember,
+  downloadBatchCorrespondence,
   type ApprovalTeamMember,
   type CardLoadAccessRole,
   type CardLoadBatch,
@@ -48,8 +51,8 @@ const ROLE_META: Record<
     badge: 'Level 1 — Initiator',
     badgeCls: 'bg-indigo-50 text-indigo-700 border-indigo-200',
     subtitle:
-      'Submit card load schedules for Level 2 Review and track approval status. Only the Final Approver executes approved schedules on the Card Load Portal.',
-    queueTitle: 'My Submitted Schedules',
+      'Submit card load schedules for Level 2 Review. Once Level 3 Approved, schedules circle back here so you can load the cards on MerchantLite.',
+    queueTitle: 'Submitted & Approved Schedules',
     emptyText: 'No schedules submitted yet. Upload a CSV schedule or submit a single card above.',
   },
   REVIEWER: {
@@ -64,15 +67,15 @@ const ROLE_META: Record<
     badge: 'Level 3 — Final Approver',
     badgeCls: 'bg-blue-50 text-blue-800 border-blue-200',
     subtitle:
-      'Inspect Reviewer-verified schedules on-site, give final sign-off, and execute approved schedules directly on the Card Load Portal.',
-    queueTitle: 'Level 3 Approval & Approved Schedules',
+      'Inspect Reviewer-verified schedules on-site and give final sign-off. Approved schedules circle back to the Initiator to load on MerchantLite.',
+    queueTitle: 'Level 3 Approval Queue & History',
     emptyText: 'No reviewed schedules are awaiting your Level 3 final approval right now.',
   },
   HQ_ADMIN: {
     badge: 'HQ Admin — 3-Level Governance',
     badgeCls: 'bg-orange-50 text-orange-700 border-orange-200',
     subtitle:
-      'Manage distinct Initiator, Reviewer, and Approver logins and oversee the full 3-level card load approval pipeline.',
+      'Configure 2 Initiators, 2 Reviewers, and 2 Approvers (Primary & Backup) and oversee the full 3-level card load approval pipeline.',
     queueTitle: 'All Card Load Batches',
     emptyText: 'No card load batches yet. Upload a CSV schedule or submit a single card above to start.',
   },
@@ -117,7 +120,9 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
   cards,
   onBatchExecuted,
 }) => {
+  const authUser = useAppSelector((state) => state.auth.user);
   const [overview, setOverview] = useState<CardLoadOverviewResponse | null>(null);
+  const [downloadingEmailId, setDownloadingEmailId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitTab, setSubmitTab] = useState<'batch' | 'one'>('batch');
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -411,26 +416,68 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
     }
   };
 
+  const handleDownloadEmailCopy = async (b: CardLoadBatch) => {
+    try {
+      setDownloadingEmailId(b.id);
+      await downloadBatchCorrespondence(b.id, b.batchReference);
+      notify('success', `Downloaded correspondence copy for ${b.batchReference}.`);
+    } catch (err: any) {
+      notify('error', err?.response?.data?.message || 'Failed to download correspondence copy');
+    } finally {
+      setDownloadingEmailId(null);
+    }
+  };
+
   const viewerRole: CardLoadViewerRole = overview?.viewerRole || 'HQ_ADMIN';
   const roleMeta = ROLE_META[viewerRole];
   const canInitiate = viewerRole === 'INITIATOR' || viewerRole === 'HQ_ADMIN';
   const canReview = viewerRole === 'REVIEWER' || viewerRole === 'HQ_ADMIN';
   const canApprove = viewerRole === 'APPROVER' || viewerRole === 'HQ_ADMIN';
-  const canSeeApprovedExecutionLink = viewerRole === 'APPROVER' || viewerRole === 'HQ_ADMIN';
+  // Approved schedules circle back to the Initiator (and HQ Admin) to execute on MerchantLite
+  const canSeeApprovedExecutionLink = viewerRole === 'INITIATOR' || viewerRole === 'HQ_ADMIN';
   const isHqAdmin = viewerRole === 'HQ_ADMIN';
+
+  const companyLogoUrl =
+    overview?.company?.logoUrl ||
+    (authUser?.companyLogoUrl
+      ? authUser.companyLogoUrl.startsWith('http')
+        ? authUser.companyLogoUrl
+        : `https://api.energysmartng.com${authUser.companyLogoUrl}`
+      : null);
+  const companyDisplayName = overview?.company?.name || authUser?.companyName || '';
+
+  const roleCountMap: Record<CardLoadAccessRole, number> = {
+    CARD_LOAD_INITIATOR: overview?.teamSummary?.initiatorCount || 0,
+    CARD_LOAD_REVIEWER: overview?.teamSummary?.reviewerCount || 0,
+    CARD_LOAD_APPROVER: overview?.teamSummary?.approverCount || 0,
+  };
+  const selectedRoleFull = roleCountMap[newMemberRole] >= 2;
 
   return (
     <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 space-y-6">
-      {/* Header */}
+      {/* Header with Client Logo */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-100 pb-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h3 className="text-lg font-bold text-gray-900">Card Load</h3>
-            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${roleMeta.badgeCls}`}>
-              {roleMeta.badge}
-            </span>
+        <div className="flex items-start gap-3.5">
+          {companyLogoUrl && (
+            <div className="shrink-0 rounded-xl border border-gray-200 bg-white p-1.5 shadow-2xs">
+              <img
+                src={companyLogoUrl}
+                alt={companyDisplayName || 'Company Logo'}
+                className="h-10 w-auto max-w-[110px] object-contain"
+              />
+            </div>
+          )}
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h3 className="text-lg font-bold text-gray-900">
+                Card Load{companyDisplayName ? ` — ${companyDisplayName}` : ''}
+              </h3>
+              <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${roleMeta.badgeCls}`}>
+                {roleMeta.badge}
+              </span>
+            </div>
+            <p className="text-xs text-gray-500 mt-1">{roleMeta.subtitle}</p>
           </div>
-          <p className="text-xs text-gray-500 mt-1">{roleMeta.subtitle}</p>
         </div>
 
         {isHqAdmin && (
@@ -447,32 +494,33 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                 {overview.teamSummary.initiatorCount +
                   overview.teamSummary.reviewerCount +
                   overview.teamSummary.approverCount}
+                /6
               </span>
             )}
           </Button>
         )}
       </div>
 
-      {/* HQ Admin: Distinct 3-Level Approval Team Login Management */}
+      {/* HQ Admin: Distinct 3-Level Approval Team Login Management (2 per stage: Primary & Backup) */}
       {isHqAdmin && showTeamPanel && (
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h4 className="text-sm font-bold text-gray-900">Distinct 3-Level Approval Logins</h4>
+              <h4 className="text-sm font-bold text-gray-900">Distinct 3-Level Approval Logins (2 Per Stage)</h4>
               <p className="text-xs text-gray-500">
-                Create separate logins for Initiator, Reviewer, and Approver. Each person only sees their own stage and receives email alerts when action is needed.
+                Configure 2 Initiators, 2 Reviewers, and 2 Approvers (Primary &amp; Backup) so the alternate can step in if the primary is not on seat. Both receive identical email notifications.
               </p>
             </div>
             {overview?.teamSummary && (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
                 <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  Initiators: {overview.teamSummary.initiatorCount}
+                  Initiators: {overview.teamSummary.initiatorCount}/2
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                  Reviewers: {overview.teamSummary.reviewerCount}
+                  Reviewers: {overview.teamSummary.reviewerCount}/2
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
-                  Approvers: {overview.teamSummary.approverCount}
+                  Approvers: {overview.teamSummary.approverCount}/2
                 </span>
               </div>
             )}
@@ -516,18 +564,24 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                 onChange={(e) => setNewMemberRole(e.target.value as CardLoadAccessRole)}
                 className="w-full px-2.5 py-2 bg-white border border-gray-300 rounded-lg text-xs"
               >
-                <option value="CARD_LOAD_INITIATOR">Level 1 — Initiator</option>
-                <option value="CARD_LOAD_REVIEWER">Level 2 — Reviewer</option>
-                <option value="CARD_LOAD_APPROVER">Level 3 — Approver</option>
+                <option value="CARD_LOAD_INITIATOR">
+                  Level 1 — Initiator ({roleCountMap.CARD_LOAD_INITIATOR}/2)
+                </option>
+                <option value="CARD_LOAD_REVIEWER">
+                  Level 2 — Reviewer ({roleCountMap.CARD_LOAD_REVIEWER}/2)
+                </option>
+                <option value="CARD_LOAD_APPROVER">
+                  Level 3 — Approver ({roleCountMap.CARD_LOAD_APPROVER}/2)
+                </option>
               </select>
             </div>
             <div className="md:col-span-2">
               <button
                 type="submit"
-                disabled={creatingMember}
-                className="w-full px-3 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
+                disabled={creatingMember || selectedRoleFull}
+                className="w-full px-3 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-xs font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {creatingMember ? 'Creating...' : 'Create Login'}
+                {selectedRoleFull ? 'Stage Full (2/2)' : creatingMember ? 'Creating...' : 'Create Login'}
               </button>
             </div>
           </form>
@@ -536,11 +590,17 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
             <div className="divide-y divide-slate-200 bg-white border border-slate-200 rounded-lg">
               {overview.team.map((m) => {
                 const meta = TEAM_ROLE_LABELS[m.accessRole];
+                const sameRoleList = (overview.team || []).filter((x) => x.accessRole === m.accessRole);
+                const slotIdx = sameRoleList.findIndex((x) => x.id === m.id);
+                const slotLabel = slotIdx === 0 ? 'Primary' : 'Backup';
                 return (
                   <div key={m.id} className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${meta?.cls || 'bg-gray-100 text-gray-700'}`}>
                         {meta?.label || m.accessRole}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 text-slate-600">
+                        {slotLabel}
                       </span>
                       <span className="font-semibold text-gray-900">
                         {m.firstName} {m.lastName}
@@ -842,6 +902,17 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                         <Download className="h-3.5 w-3.5" />
                         CSV
                       </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={downloadingEmailId === b.id}
+                        onClick={() => handleDownloadEmailCopy(b)}
+                        title="Download branded email correspondence copy for filing or audit"
+                      >
+                        <Mail className="h-3.5 w-3.5" />
+                        {downloadingEmailId === b.id ? 'Saving...' : 'Email Copy'}
+                      </Button>
                     </div>
                   </div>
 
@@ -902,7 +973,7 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                     <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
                         <span>
-                          <strong>Level 3 Final Approval:</strong> Inspect the Reviewer-approved schedule on-site below, add notes if needed, and sign off to unlock the Card Load Portal link.
+                          <strong>Level 3 Final Approval:</strong> Inspect the Reviewer-approved schedule on-site below, add notes if needed, and sign off to route it back to the Initiator to load on MerchantLite.
                         </span>
                         <div className="flex items-center gap-2 shrink-0">
                           <label className="cursor-pointer px-2.5 py-1 bg-white border border-blue-300 text-blue-800 hover:bg-blue-100 rounded-lg text-xs font-semibold">
@@ -950,14 +1021,14 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                     </div>
                   )}
 
-                  {/* Approved Batch Actions (EXCLUSIVELY for Level 3 Final Approver & HQ Admin — NEVER shown to Level 1/2) */}
+                  {/* Approved Batch Actions (Circles back to Level 1 Initiator & HQ Admin to load on MerchantLite) */}
                   {canSeeApprovedExecutionLink && b.status === 'COMPLETED' && (
                     <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
                       <div className="text-xs text-emerald-900">
-                        <strong>Final Approved — Ready to Load</strong>
-                        {b.approvedAt ? ` (${new Date(b.approvedAt).toLocaleString()})` : ''}. Download the approved CSV and proceed to the Card Load Portal to execute.
+                        <strong>Final Approved — Ready to Load on MerchantLite</strong>
+                        {b.approvedAt ? ` (${new Date(b.approvedAt).toLocaleString()})` : ''}. Download the approved CSV and proceed to MerchantLite to execute the card load.
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <Button
                           type="button"
                           variant="outline"
@@ -968,13 +1039,24 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                           <Download className="h-3.5 w-3.5" />
                           Download Approved CSV
                         </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={downloadingEmailId === b.id}
+                          onClick={() => handleDownloadEmailCopy(b)}
+                          className="border-emerald-300 text-emerald-800 hover:bg-emerald-100"
+                        >
+                          <Mail className="h-3.5 w-3.5" />
+                          {downloadingEmailId === b.id ? 'Saving...' : 'Download Email Copy'}
+                        </Button>
                         <Button asChild size="sm">
                           <a
                             href="https://cards.onafriqpartners.com/Visa/MerchantLite/UserLogin.aspx?ReturnUrl=%2fVisa%2fMerchantLite%2fLoadAuthApprove.aspx"
                             target="_blank"
                             rel="noopener noreferrer"
                           >
-                            Open Card Load Portal
+                            Open MerchantLite Portal
                             <ExternalLink className="h-3.5 w-3.5" />
                           </a>
                         </Button>

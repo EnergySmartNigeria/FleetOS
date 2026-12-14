@@ -1,4 +1,5 @@
-import { Controller, Get, Put, Post, Delete, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Put, Post, Delete, Body, Param, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -101,6 +102,22 @@ export class CardLoadController {
         @Body() body: { decision?: 'APPROVE' | 'REJECT'; notes?: string },
     ) {
         return this.cardLoadService.approveAndExecuteBatch(user.companyId, user, id, body);
+    }
+
+    @Get(':id/correspondence')
+    @ApiOperation({ summary: 'Download a branded HTML copy of the 3-level authorization email/correspondence for reference' })
+    async downloadCorrespondence(
+        @CurrentUser() user: any,
+        @Param('id') id: string,
+        @Res() res: Response,
+    ) {
+        const { filename, html } = await this.cardLoadService.generateBatchCorrespondenceHtml(
+            user.companyId,
+            id,
+        );
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+        return res.send(html);
     }
 
     @Post('reconcile')

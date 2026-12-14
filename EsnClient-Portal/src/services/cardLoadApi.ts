@@ -63,6 +63,10 @@ export interface CardLoadBatch {
 export interface CardLoadOverviewResponse {
   mode: CardLoadMode;
   viewerRole: CardLoadViewerRole;
+  company?: {
+    name: string;
+    logoUrl: string | null;
+  };
   batches: CardLoadBatch[];
   lastReconciledAt: string | null;
   teamSummary?: {
@@ -159,4 +163,22 @@ export const createApprovalTeamMember = async (payload: {
 export const removeApprovalTeamMember = async (userId: string): Promise<{ message: string }> => {
   const res = await api.delete(`/client/card-loads/team/${userId}`);
   return res.data;
+};
+
+export const downloadBatchCorrespondence = async (
+  batchId: string,
+  batchReference: string
+): Promise<void> => {
+  const res = await api.get(`/client/card-loads/${batchId}/correspondence`, {
+    responseType: 'blob',
+  });
+  const blob = new Blob([res.data], { type: 'text/html;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${batchReference}-correspondence.html`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 };

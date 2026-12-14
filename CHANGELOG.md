@@ -4,6 +4,18 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.33] — 2026-12-14 *(Production & Staging)*
+### 3-Level Card Load Authorization: Initiator MerchantLite Circle-Back, 2-Per-Stage Logins, Client Logo & Email Correspondence Download
+- **Backend (`card-load.service.ts`, `card-load.controller.ts`):**
+  - Circled approved schedules back to **Level 1 Initiators** (Primary & Backup) with the **MerchantLite Card Load Portal** link in both email and `/cards`; Level 3 Approvers receive a clean confirmation receipt without the MerchantLite link.
+  - Enforced up to **2 active logins per approval stage** (Primary + Backup for Initiators, Reviewers, and Approvers — 6 total) so the alternate can step in if the primary is not on seat, with both receiving identical stage email notifications.
+  - Embedded each client company's **logo & legal name** in all 3-level email notifications and returned company branding in `GET /api/v1/client/card-loads`.
+  - Added `GET /api/v1/client/card-loads/:id/correspondence` to download a branded, print/PDF-ready HTML copy of the authorization email and full 3-level audit trail for filing and reference.
+- **Client Portal (`CardLoadApprovalPanel.tsx`, `cardLoadApi.ts`):**
+  - Displayed the client's company logo in the `/cards` Card Load header.
+  - Updated **Manage 3-Level Logins** to display `X/2` capacity per stage (`Primary` / `Backup` badges, `6` total seats).
+  - Routed the **Open MerchantLite Portal** execution link to **Initiators** (and HQ Admin) upon final approval, and added a 1-click **Email Copy** download button on every batch.
+
 ## [v1.21.32] — 2026-12-14 *(Production & Staging)*
 ### Accessible Fleet Intelligence OS Lite Login Preview on Production (Sign-In Gated)
 - **Client Portal (`EsnClient-Portal/src/layouts/AuthLayout.tsx`):**
