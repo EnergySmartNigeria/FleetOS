@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   BarChart3,
   Brain,
@@ -144,16 +145,18 @@ const AuthLayout: React.FC = () => {
     <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-12 bg-white">
       {/* LEFT PANEL — Clean, Natural Editorial Surface */}
       <div className="lg:col-span-5 xl:col-span-5 bg-[#f6f5f2] border-b lg:border-b-0 lg:border-r border-zinc-200/90 flex flex-col justify-between p-8 sm:p-10 lg:p-12">
-        {/* Top Brand */}
-        <div className="flex items-center gap-3">
-          <img
-            src={esnLogo}
-            alt="Energy Smart Nigeria"
-            className="h-9 w-auto object-contain rounded-lg bg-white p-1 border border-zinc-200/80"
-          />
+        {/* Top Brand — Prominent ESN Logo */}
+        <div className="flex items-center gap-4">
+          <div className="rounded-2xl bg-white px-3.5 py-2.5 border border-zinc-200 shadow-sm">
+            <img
+              src={esnLogo}
+              alt="Energy Smart Nigeria"
+              className="h-14 sm:h-16 w-auto object-contain"
+            />
+          </div>
           <div className="leading-tight">
-            <div className="text-sm font-semibold text-zinc-900">Energy Smart Nigeria</div>
-            <div className="text-xs text-zinc-500">{platform.subtitle}</div>
+            <div className="text-base font-bold text-zinc-950">Energy Smart Nigeria</div>
+            <div className="text-xs font-medium text-zinc-500 mt-0.5">{platform.subtitle}</div>
           </div>
         </div>
 
@@ -214,38 +217,68 @@ const AuthLayout: React.FC = () => {
       {/* RIGHT PANEL — Crisp White Sign-In Workspace */}
       <div className="lg:col-span-7 xl:col-span-7 flex flex-col justify-center items-center p-6 sm:p-10 lg:p-12 bg-white">
         <div className="w-full max-w-[400px] space-y-7">
-          {/* Clean Segmented Platform Switcher */}
-          <div className="grid grid-cols-2 gap-1 rounded-xl bg-zinc-100 p-1 border border-zinc-200/70">
-            {(['fleetos', 'fleetos_lite'] as FleetPlatformMode[]).map((mode) => {
-              const active = selectedPlatform === mode;
-              const p = PLATFORMS[mode];
-              const tealMode = p.accent === 'teal';
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => handleSelectPlatform(mode)}
-                  className={`rounded-lg px-3 py-2 text-xs font-semibold transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                    active
-                      ? 'bg-white text-zinc-950 shadow-xs ring-1 ring-zinc-200/80'
-                      : 'text-zinc-500 hover:text-zinc-800'
-                  }`}
-                >
-                  <span>{p.name}</span>
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${
+          {/* Prominent Platform Switcher Tabs */}
+          <div className="space-y-2">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-zinc-500">
+              Choose Platform
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {(['fleetos', 'fleetos_lite'] as FleetPlatformMode[]).map((mode) => {
+                const active = selectedPlatform === mode;
+                const p = PLATFORMS[mode];
+                const tealMode = p.accent === 'teal';
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => handleSelectPlatform(mode)}
+                    className={`rounded-xl px-4 py-3.5 text-left transition-all cursor-pointer border-2 ${
                       active
                         ? tealMode
-                          ? 'bg-teal-50 text-teal-700'
-                          : 'bg-orange-50 text-orange-700'
-                        : 'bg-zinc-200/70 text-zinc-500'
+                          ? 'border-teal-600 bg-teal-50/70 shadow-sm ring-2 ring-teal-500/15'
+                          : 'border-orange-500 bg-orange-50/70 shadow-sm ring-2 ring-orange-500/15'
+                        : 'border-zinc-200 bg-zinc-50/60 hover:border-zinc-300 hover:bg-zinc-100/60'
                     }`}
                   >
-                    {p.badge}
-                  </span>
-                </button>
-              );
-            })}
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span
+                        className={`text-sm font-bold tracking-tight ${
+                          active
+                            ? tealMode
+                              ? 'text-teal-950'
+                              : 'text-orange-950'
+                            : 'text-zinc-700'
+                        }`}
+                      >
+                        {p.name}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          active
+                            ? tealMode
+                              ? 'bg-teal-600 text-white'
+                              : 'bg-orange-500 text-white'
+                            : 'bg-zinc-200 text-zinc-600'
+                        }`}
+                      >
+                        {p.badge}
+                      </span>
+                    </div>
+                    <div
+                      className={`text-[11px] mt-1 truncate ${
+                        active
+                          ? tealMode
+                            ? 'text-teal-700 font-medium'
+                            : 'text-orange-700 font-medium'
+                          : 'text-zinc-500'
+                      }`}
+                    >
+                      {tealMode ? 'Fleet & Telemetry' : 'Cards & Full Suite'}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Heading */}
@@ -290,17 +323,24 @@ const SignInForm: React.FC<{ platform: (typeof PLATFORMS)[FleetPlatformMode] }> 
   const { isLoading, error } = useAppSelector((state) => state.auth);
   const [formData, setFormData] = useState({ email: '', password: '' });
   const [showPassword, setShowPassword] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
+  const [dismissedError, setDismissedError] = useState(false);
   const isTeal = platform.accent === 'teal';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setDismissedError(false);
+    const cleaned = {
+      email: formData.email.trim(),
+      password: formData.password,
+    };
     try {
       localStorage.setItem(PLATFORM_STORAGE_KEY, platform.id);
     } catch {
       // ignore storage errors
     }
     try {
-      await dispatch(loginUser(formData)).unwrap();
+      await dispatch(loginUser(cleaned)).unwrap();
       dispatch(
         addNotification({
           type: 'success',
@@ -324,7 +364,7 @@ const SignInForm: React.FC<{ platform: (typeof PLATFORMS)[FleetPlatformMode] }> 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-1.5">
-        <label htmlFor="email" className="block text-xs font-medium text-zinc-700">
+        <label htmlFor="email" className="block text-xs font-semibold text-zinc-700">
           Work Email
         </label>
         <div className="relative">
@@ -333,9 +373,14 @@ const SignInForm: React.FC<{ platform: (typeof PLATFORMS)[FleetPlatformMode] }> 
             type="email"
             id="email"
             name="email"
+            autoFocus
+            autoComplete="email"
             value={formData.email}
-            onChange={(e) => setFormData((prev) => ({ ...prev, email: e.target.value }))}
-            className={`h-10 pl-9 text-sm bg-white border-zinc-200 ${
+            onChange={(e) => {
+              setDismissedError(true);
+              setFormData((prev) => ({ ...prev, email: e.target.value }));
+            }}
+            className={`h-11 pl-9 text-sm bg-white border-zinc-200 ${
               isTeal ? 'focus-visible:ring-teal-600 focus-visible:border-teal-600' : ''
             }`}
             placeholder="name@company.com"
@@ -345,18 +390,35 @@ const SignInForm: React.FC<{ platform: (typeof PLATFORMS)[FleetPlatformMode] }> 
       </div>
 
       <div className="space-y-1.5">
-        <label htmlFor="password" className="block text-xs font-medium text-zinc-700">
-          Password
-        </label>
+        <div className="flex items-center justify-between">
+          <label htmlFor="password" className="block text-xs font-semibold text-zinc-700">
+            Password
+          </label>
+          <a
+            href="https://support.energysmartng.com/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`text-xs font-medium transition-colors ${
+              isTeal ? 'text-teal-700 hover:text-teal-800' : 'text-orange-600 hover:text-orange-700'
+            }`}
+          >
+            Forgot password?
+          </a>
+        </div>
         <div className="relative">
           <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <Input
             type={showPassword ? 'text' : 'password'}
             id="password"
             name="password"
+            autoComplete="current-password"
             value={formData.password}
-            onChange={(e) => setFormData((prev) => ({ ...prev, password: e.target.value }))}
-            className={`h-10 pl-9 pr-10 text-sm bg-white border-zinc-200 ${
+            onKeyUp={(e) => setCapsLockOn(e.getModifierState('CapsLock'))}
+            onChange={(e) => {
+              setDismissedError(true);
+              setFormData((prev) => ({ ...prev, password: e.target.value }));
+            }}
+            className={`h-11 pl-9 pr-10 text-sm bg-white border-zinc-200 ${
               isTeal ? 'focus-visible:ring-teal-600 focus-visible:border-teal-600' : ''
             }`}
             placeholder="Enter your password"
@@ -364,29 +426,40 @@ const SignInForm: React.FC<{ platform: (typeof PLATFORMS)[FleetPlatformMode] }> 
           />
           <button
             type="button"
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
             onClick={() => setShowPassword(!showPassword)}
             className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
           >
             {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
         </div>
+        {capsLockOn && (
+          <p className="text-[11px] font-medium text-amber-700 flex items-center gap-1 pt-0.5">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+            Caps Lock is on
+          </p>
+        )}
       </div>
 
-      {error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-3">
-          <p className="text-xs font-medium text-red-600">{error}</p>
+      {error && !dismissedError && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2">
+          <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+          <p className="text-xs font-medium text-red-700 leading-relaxed">{error}</p>
         </div>
       )}
 
       <button
         type="submit"
-        disabled={isLoading}
-        className={`w-full h-10 rounded-lg text-sm font-medium text-white transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 ${
+        disabled={isLoading || !formData.email.trim() || !formData.password}
+        className={`w-full h-11 rounded-xl text-sm font-semibold text-white transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm ${
           isTeal ? 'bg-teal-600 hover:bg-teal-700' : 'bg-orange-500 hover:bg-orange-600'
         }`}
       >
         {isLoading ? (
-          <LoadingSpinner size="sm" />
+          <>
+            <LoadingSpinner size="sm" />
+            <span>Signing in...</span>
+          </>
         ) : (
           <>
             <span>Sign in to {platform.name}</span>
