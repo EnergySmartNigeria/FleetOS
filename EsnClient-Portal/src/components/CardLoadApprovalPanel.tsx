@@ -48,8 +48,8 @@ const ROLE_META: Record<
     badge: 'Level 1 — Initiator',
     badgeCls: 'bg-indigo-50 text-indigo-700 border-indigo-200',
     subtitle:
-      'Submit card load schedules for approval. Once final-approved, you will receive an email and direct Card Load Portal link here.',
-    queueTitle: 'My Submitted & Approved Schedules',
+      'Submit card load schedules for Level 2 Review and track approval status. Only the Final Approver executes approved schedules on the Card Load Portal.',
+    queueTitle: 'My Submitted Schedules',
     emptyText: 'No schedules submitted yet. Upload a CSV schedule or submit a single card above.',
   },
   REVIEWER: {
@@ -64,8 +64,8 @@ const ROLE_META: Record<
     badge: 'Level 3 — Final Approver',
     badgeCls: 'bg-blue-50 text-blue-800 border-blue-200',
     subtitle:
-      'Inspect Reviewer-verified schedules on-site and give final sign-off. Approved schedules are automatically emailed back to the Initiator to execute.',
-    queueTitle: 'Level 3 Final Approval Queue',
+      'Inspect Reviewer-verified schedules on-site, give final sign-off, and execute approved schedules directly on the Card Load Portal.',
+    queueTitle: 'Level 3 Approval & Approved Schedules',
     emptyText: 'No reviewed schedules are awaiting your Level 3 final approval right now.',
   },
   HQ_ADMIN: {
@@ -416,7 +416,7 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
   const canInitiate = viewerRole === 'INITIATOR' || viewerRole === 'HQ_ADMIN';
   const canReview = viewerRole === 'REVIEWER' || viewerRole === 'HQ_ADMIN';
   const canApprove = viewerRole === 'APPROVER' || viewerRole === 'HQ_ADMIN';
-  const canSeeApprovedExecutionLink = viewerRole === 'INITIATOR' || viewerRole === 'HQ_ADMIN';
+  const canSeeApprovedExecutionLink = viewerRole === 'APPROVER' || viewerRole === 'HQ_ADMIN';
   const isHqAdmin = viewerRole === 'HQ_ADMIN';
 
   return (
@@ -902,7 +902,7 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                     <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
                         <span>
-                          <strong>Level 3 Final Approval:</strong> Inspect the Reviewer-approved schedule on-site below, add notes if needed, and sign off. The approved schedule link will be emailed to the Initiator.
+                          <strong>Level 3 Final Approval:</strong> Inspect the Reviewer-approved schedule on-site below, add notes if needed, and sign off to unlock the Card Load Portal link.
                         </span>
                         <div className="flex items-center gap-2 shrink-0">
                           <label className="cursor-pointer px-2.5 py-1 bg-white border border-blue-300 text-blue-800 hover:bg-blue-100 rounded-lg text-xs font-semibold">
@@ -933,7 +933,7 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                             onClick={() => handleApprove(b.id, 'APPROVE')}
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
-                            {busyBatchId === b.id ? 'Approving...' : 'Final Approve & Notify Initiator'}
+                            {busyBatchId === b.id ? 'Approving...' : 'Final Approve Schedule'}
                           </Button>
                           <Button
                             type="button"
@@ -950,11 +950,11 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                     </div>
                   )}
 
-                  {/* Approved Batch Actions (EXCLUSIVELY for Initiator & HQ Admin — NEVER shown to Approver/Reviewer) */}
+                  {/* Approved Batch Actions (EXCLUSIVELY for Level 3 Final Approver & HQ Admin — NEVER shown to Level 1/2) */}
                   {canSeeApprovedExecutionLink && b.status === 'COMPLETED' && (
                     <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
                       <div className="text-xs text-emerald-900">
-                        <strong>Final Approved — Action for Initiator</strong>
+                        <strong>Final Approved — Ready to Load</strong>
                         {b.approvedAt ? ` (${new Date(b.approvedAt).toLocaleString()})` : ''}. Download the approved CSV and proceed to the Card Load Portal to execute.
                       </div>
                       <div className="flex items-center gap-2 shrink-0">

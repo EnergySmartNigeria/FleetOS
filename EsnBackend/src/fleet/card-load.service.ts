@@ -374,7 +374,7 @@ export class CardLoadService implements OnModuleInit {
                 .map((b) => this.sanitizeBatch(b));
         } else if (viewerRole === 'APPROVER') {
             visibleBatches = batches
-                .filter((b) => b.status === 'PENDING_APPROVAL')
+                .filter((b) => b.status === 'PENDING_APPROVAL' || b.status === 'COMPLETED' || b.status === 'PARTIAL')
                 .map((b) => this.sanitizeBatch(b));
         } else if (viewerRole === 'INITIATOR') {
             const userId = user?.id;
@@ -437,7 +437,7 @@ export class CardLoadService implements OnModuleInit {
                         ? batches.filter((b) => b.status === 'PENDING_APPROVAL').length
                         : 0,
                 completedCount:
-                    viewerRole === 'INITIATOR' || viewerRole === 'HQ_ADMIN'
+                    viewerRole === 'APPROVER' || viewerRole === 'INITIATOR' || viewerRole === 'HQ_ADMIN'
                         ? visibleBatches.filter((b) => b.status === 'COMPLETED' || b.status === 'PARTIAL').length
                         : 0,
                 discrepancies:
@@ -941,31 +941,54 @@ export class CardLoadService implements OnModuleInit {
 
         const executed = await this.executeBatchItems(user, batch);
 
-        // Send the approved schedule & Onafriq execution link EXCLUSIVELY to the Initiator (not the Approver)
-        const initiatorEmails = await this.getStageRecipients(companyId, 'CARD_LOAD_INITIATOR', [
-            executed.initiatedByEmail,
+        // 1. Email the Final Approver with the Onafriq Card Load Portal link (ONLY Approver needs it)
+        const approverRecipients = await this.getStageRecipients(companyId, 'CARD_LOAD_APPROVER', [
+            user?.email,
         ]);
         this.sendStageEmailAsync(
-            initiatorEmails,
+            approverRecipients,
             `[Approved — Ready to Load] Card Load Schedule ${executed.batchReference} (₦${Number(executed.totalAmount || 0).toLocaleString()})`,
             {
-                badge: 'Final Approved — Action for Initiator',
+                badge: 'Final Approved — Card Load Portal Ready',
                 badgeColor: '#059669',
-                headline: `Schedule Approved! Proceed to Load Cards`,
-                intro: `Great news — batch <strong>${executed.batchReference}</strong> has passed Level 2 Review and Level 3 Final Approval. As the Initiator, you can now open the approved schedule on FleetOS, download the verified CSV, and complete the load on the Card Load Portal.`,
+                headline: `Schedule Approved! Proceed to Card Load Portal`,
+                intro: `You have recorded Level 3 Final Approval for batch <strong>${executed.batchReference}</strong>. You can now download the approved CSV on FleetOS and proceed directly to the Onafriq Card Load Portal to execute.`,
                 batch: executed,
                 actorLabel: user?.email || 'Level 3 Approver',
                 notes: body?.notes?.trim() || null,
-                primaryCtaLabel: 'Open Approved Schedule →',
-                primaryCtaUrl: `${baseUrl}/cards?batch=${executed.id}`,
-                secondaryCtaLabel: 'Open Card Load Portal (Onafriq) ↗',
-                secondaryCtaUrl: ONAFRIQ_PORTAL_URL,
+                primaryCtaLabel: 'Open Card Load Portal (Onafriq) ↗',
+                primaryCtaUrl: ONAFRIQ_PORTAL_URL,
+                secondaryCtaLabel: 'View Approved Schedule on FleetOS →',
+                secondaryCtaUrl: `${baseUrl}/cards?batch=${executed.id}`,
             },
         );
 
+        // 2. Send a clean status confirmation to the Initiator (no Onafriq portal link)
+        const initiatorEmails = await this.getStageRecipients(companyId, 'CARD_LOAD_INITIATOR', [
+            executed.initiatedByEmail,
+        ]);
+        const initiatorOnly = initiatorEmails.filter((e) => !approverRecipients.includes(e));
+        if (initiatorOnly.length > 0) {
+            this.sendStageEmailAsync(
+                initiatorOnly,
+                `[Final Approved] Card Load Schedule ${executed.batchReference} (₦${Number(executed.totalAmount || 0).toLocaleString()})`,
+                {
+                    badge: 'Final Approved',
+                    badgeColor: '#059669',
+                    headline: `Your Card Load Schedule Has Been Approved`,
+                    intro: `Batch <strong>${executed.batchReference}</strong> has passed Level 2 Review and Level 3 Final Approval. The Final Approver will proceed with loading on the card platform.`,
+                    batch: executed,
+                    actorLabel: user?.email || 'Level 3 Approver',
+                    notes: body?.notes?.trim() || null,
+                    primaryCtaLabel: 'View Schedule Status on FleetOS →',
+                    primaryCtaUrl: `${baseUrl}/cards?batch=${executed.id}`,
+                },
+            );
+        }
+
         return {
             batch: this.sanitizeBatch(executed),
-            message: `Final approval recorded for ${executed.batchReference}. The Initiator has been emailed the link to work on the approved schedule.`,
+            message: `Final approval recorded for ${executed.batchReference}. Proceed to the Card Load Portal to execute.`,
         };
     }
 
