@@ -25,12 +25,6 @@ import esnLogo from '@/assets/esn.jpeg';
 export type FleetPlatformMode = 'fleetos' | 'fleetos_lite';
 export const PLATFORM_STORAGE_KEY = 'fleetos_selected_platform';
 
-const isStagingHost = (): boolean => {
-  if (typeof window === 'undefined') return false;
-  const h = window.location.hostname.toLowerCase();
-  return h.startsWith('staging-') || h === 'localhost' || h === '127.0.0.1';
-};
-
 const PLATFORMS: Record<
   FleetPlatformMode,
   {
@@ -113,12 +107,11 @@ const PLATFORMS: Record<
 
 const AuthLayout: React.FC = () => {
   const { isAuthenticated } = useAppSelector((state) => state.auth);
-  const liteEnabled = isStagingHost();
   const [selectedPlatform, setSelectedPlatform] = useState<FleetPlatformMode>(() => {
     try {
       const saved = localStorage.getItem(PLATFORM_STORAGE_KEY);
       if (saved === 'fleetos' || saved === 'fleetos_lite') {
-        return saved === 'fleetos_lite' && !liteEnabled ? 'fleetos' : saved;
+        return saved;
       }
     } catch {
       // ignore storage errors
@@ -132,16 +125,13 @@ const AuthLayout: React.FC = () => {
 
   const platform = PLATFORMS[selectedPlatform];
   const isTeal = platform.accent === 'teal';
-  const isLiteLoginDisabled = selectedPlatform === 'fleetos_lite' && !liteEnabled;
 
   const handleSelectPlatform = (mode: FleetPlatformMode) => {
     setSelectedPlatform(mode);
-    if (mode === 'fleetos' || liteEnabled) {
-      try {
-        localStorage.setItem(PLATFORM_STORAGE_KEY, mode);
-      } catch {
-        // ignore storage errors
-      }
+    try {
+      localStorage.setItem(PLATFORM_STORAGE_KEY, mode);
+    } catch {
+      // ignore storage errors
     }
   };
 
@@ -280,11 +270,7 @@ const AuthLayout: React.FC = () => {
             </p>
           </div>
 
-          <SignInForm
-            platform={platform}
-            loginDisabled={isLiteLoginDisabled}
-            onSwitchToFullSuite={() => handleSelectPlatform('fleetos')}
-          />
+          <SignInForm platform={platform} />
 
           <p className="text-xs text-zinc-500 text-center">
             Accounts are set up by Energy Smart Nigeria. Need access?{' '}

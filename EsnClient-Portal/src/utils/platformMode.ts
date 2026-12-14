@@ -8,7 +8,7 @@ export const isStagingHost = (): boolean => {
 
 export const isFleetOsLiteMode = (): boolean => {
   try {
-    return isStagingHost() && localStorage.getItem(PLATFORM_STORAGE_KEY) === 'fleetos_lite';
+    return localStorage.getItem(PLATFORM_STORAGE_KEY) === 'fleetos_lite';
   } catch {
     return false;
   }

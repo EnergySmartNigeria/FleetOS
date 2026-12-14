@@ -4,6 +4,10 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.38] — 2026-12-14 *(Production & Staging)*
+### Open Fleet Intelligence OS Lite on Production
+- **Client Portal (`AuthLayout.tsx`, `platformMode.ts`):** Unlocked **Fleet Intelligence OS Lite** sign-in and Overview on Production alongside Staging so users can sign into the non-Onafriq FleetOS Lite experience directly on `client.energysmartng.com`.
+
 ## [v1.21.37] — 2026-12-14 *(Staging)*
 ### FleetOS Lite Overview Page & Non-Onafriq Sidebar (Staging)
 - **Client Portal (`platformMode.ts`, `DashboardLayout.tsx`, `FleetOsLiteOverview.tsx`, `DashboardPage.tsx`):**
