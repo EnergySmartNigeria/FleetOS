@@ -4,7 +4,6 @@ import {
   ArrowRight,
   BarChart3,
   Brain,
-  Building2,
   Car,
   CreditCard,
   Eye,
@@ -13,17 +12,14 @@ import {
   Fuel,
   Lock,
   Mail,
-  Phone,
   ShieldAlert,
-  User,
   Zap,
 } from 'lucide-react';
 import { useAppSelector, useAppDispatch } from '@/store';
-import { loginUser, registerUser } from '@/store/slices/authSlice';
+import { loginUser } from '@/store/slices/authSlice';
 import { addNotification } from '@/store/slices/uiSlice';
 import { NotificationContainer, LoadingSpinner } from '@components/ui';
 import { Input } from '@/components/ui/input';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import esnLogo from '@/assets/esn.jpeg';
 
 export type FleetPlatformMode = 'fleetos' | 'fleetos_lite';
@@ -128,7 +124,6 @@ const AuthLayout: React.FC = () => {
     }
     return 'fleetos';
   });
-  const [authTab, setAuthTab] = useState<'signin' | 'signup'>('signin');
 
   if (isAuthenticated) {
     return null;
@@ -285,32 +280,28 @@ const AuthLayout: React.FC = () => {
           {/* Heading */}
           <div className="space-y-1">
             <h2 className="text-2xl font-semibold tracking-tight text-zinc-950">
-              {authTab === 'signin' ? 'Sign in' : 'Create account'}
+              Sign in
             </h2>
             <p className="text-sm text-zinc-500">
-              {authTab === 'signin'
-                ? `Continue to ${platform.name}`
-                : `Set up your ${platform.name} workspace`}
+              Sign in to {platform.name} with the email provided during onboarding
             </p>
           </div>
 
-          {/* Sign In / Sign Up Switch */}
-          <Tabs value={authTab} onValueChange={(v) => setAuthTab(v as 'signin' | 'signup')}>
-            <TabsList className="grid w-full grid-cols-2 h-9 rounded-lg bg-zinc-100 p-1">
-              <TabsTrigger value="signin" className="text-xs font-semibold">
-                Sign In
-              </TabsTrigger>
-              <TabsTrigger value="signup" className="text-xs font-semibold">
-                Sign Up
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+          <SignInForm platform={platform} />
 
-          {authTab === 'signin' ? (
-            <SignInForm platform={platform} />
-          ) : (
-            <SignUpForm platform={platform} />
-          )}
+          <p className="text-xs text-zinc-500 text-center">
+            Accounts are set up by Energy Smart Nigeria. Need access?{' '}
+            <a
+              href="https://support.energysmartng.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`font-medium underline underline-offset-4 ${
+                isTeal ? 'text-teal-700 hover:text-teal-800' : 'text-orange-600 hover:text-orange-700'
+              }`}
+            >
+              Contact Support
+            </a>
+          </p>
         </div>
       </div>
 
@@ -464,173 +455,6 @@ const SignInForm: React.FC<{ platform: (typeof PLATFORMS)[FleetPlatformMode] }> 
         ) : (
           <>
             <span>Sign in to {platform.name}</span>
-            <ArrowRight className="w-4 h-4" />
-          </>
-        )}
-      </button>
-    </form>
-  );
-};
-
-const SignUpForm: React.FC<{ platform: (typeof PLATFORMS)[FleetPlatformMode] }> = ({ platform }) => {
-  const dispatch = useAppDispatch();
-  const { isLoading, error } = useAppSelector((state) => state.auth);
-  const [formData, setFormData] = useState({
-    fullName: '',
-    companyName: '',
-    email: '',
-    phoneNumber: '',
-    password: '',
-  });
-  const [showPassword, setShowPassword] = useState(false);
-  const isTeal = platform.accent === 'teal';
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      localStorage.setItem(PLATFORM_STORAGE_KEY, platform.id);
-    } catch {
-      // ignore storage errors
-    }
-    try {
-      await dispatch(registerUser(formData)).unwrap();
-      dispatch(
-        addNotification({
-          type: 'success',
-          title: 'Account Created',
-          message: `Welcome to ${platform.name}`,
-          duration: 5000,
-        })
-      );
-    } catch (err) {
-      dispatch(
-        addNotification({
-          type: 'error',
-          title: 'Registration Failed',
-          message: err as string,
-          duration: 5000,
-        })
-      );
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="space-y-3.5">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="space-y-1">
-          <label htmlFor="fullName" className="block text-xs font-medium text-zinc-700">
-            Full Name
-          </label>
-          <div className="relative">
-            <User className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <Input
-              id="fullName"
-              value={formData.fullName}
-              onChange={(e) => setFormData((p) => ({ ...p, fullName: e.target.value }))}
-              className="h-10 pl-8 text-xs bg-white"
-              placeholder="Jane Doe"
-              required
-            />
-          </div>
-        </div>
-
-        <div className="space-y-1">
-          <label htmlFor="companyName" className="block text-xs font-medium text-zinc-700">
-            Company Name
-          </label>
-          <div className="relative">
-            <Building2 className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <Input
-              id="companyName"
-              value={formData.companyName}
-              onChange={(e) => setFormData((p) => ({ ...p, companyName: e.target.value }))}
-              className="h-10 pl-8 text-xs bg-white"
-              placeholder="Acme Logistics"
-              required
-            />
-          </div>
-        </div>
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="signupEmail" className="block text-xs font-medium text-zinc-700">
-          Work Email
-        </label>
-        <div className="relative">
-          <Mail className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <Input
-            type="email"
-            id="signupEmail"
-            value={formData.email}
-            onChange={(e) => setFormData((p) => ({ ...p, email: e.target.value }))}
-            className="h-10 pl-8 text-xs bg-white"
-            placeholder="ops@company.com"
-            required
-          />
-        </div>
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="phoneNumber" className="block text-xs font-medium text-zinc-700">
-          Phone Number
-        </label>
-        <div className="relative">
-          <Phone className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <Input
-            id="phoneNumber"
-            value={formData.phoneNumber}
-            onChange={(e) => setFormData((p) => ({ ...p, phoneNumber: e.target.value }))}
-            className="h-10 pl-8 text-xs bg-white"
-            placeholder="+234 800 000 0000"
-            required
-          />
-        </div>
-      </div>
-
-      <div className="space-y-1">
-        <label htmlFor="signupPassword" className="block text-xs font-medium text-zinc-700">
-          Password
-        </label>
-        <div className="relative">
-          <Lock className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <Input
-            type={showPassword ? 'text' : 'password'}
-            id="signupPassword"
-            value={formData.password}
-            onChange={(e) => setFormData((p) => ({ ...p, password: e.target.value }))}
-            className="h-10 pl-8 pr-10 text-xs bg-white"
-            placeholder="Min 8 characters"
-            minLength={8}
-            required
-          />
-          <button
-            type="button"
-            onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
-          >
-            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
-
-      {error && (
-        <div className="bg-red-50 border border-red-200 rounded-lg p-2.5">
-          <p className="text-xs font-medium text-red-600">{error}</p>
-        </div>
-      )}
-
-      <button
-        type="submit"
-        disabled={isLoading}
-        className={`w-full h-10 rounded-lg text-sm font-medium text-white transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 ${
-          isTeal ? 'bg-teal-600 hover:bg-teal-700' : 'bg-orange-500 hover:bg-orange-600'
-        }`}
-      >
-        {isLoading ? (
-          <LoadingSpinner size="sm" />
-        ) : (
-          <>
-            <span>Create {platform.name} Account</span>
             <ArrowRight className="w-4 h-4" />
           </>
         )}

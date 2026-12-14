@@ -251,6 +251,7 @@ const CardManagementPage: React.FC = () => {
 
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('All Status');
+  const [assignmentFilter, setAssignmentFilter] = useState<'all' | 'assigned' | 'unassigned'>('all');
   const [viewMode, setViewMode] = useState<'all' | 'requested'>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const CARDS_PER_PAGE = 25;
@@ -311,17 +312,30 @@ const CardManagementPage: React.FC = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, statusFilter, viewMode]);
+  }, [searchTerm, statusFilter, assignmentFilter, viewMode]);
 
-  const filteredCards = (Array.isArray(fuelCards) ? fuelCards : []).filter((card: any) => {
+  const allFuelCards = Array.isArray(fuelCards) ? fuelCards : [];
+  const isCardAssigned = (card: any) => Boolean(card?.vehicle?.plateNumber || card?.vehicleId);
+  const assignedCardsCount = allFuelCards.filter(isCardAssigned).length;
+  const unassignedCardsCount = allFuelCards.length - assignedCardsCount;
+
+  const filteredCards = allFuelCards.filter((card: any) => {
+    const q = searchTerm.toLowerCase();
     const matchesSearch =
-      (card.maskedCardNumber || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (card.cardReference || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (card.companyId || '').toLowerCase().includes(searchTerm.toLowerCase());
+      (card.maskedCardNumber || '').toLowerCase().includes(q) ||
+      (card.cardReference || '').toLowerCase().includes(q) ||
+      (card.companyId || '').toLowerCase().includes(q) ||
+      (card.vehicle?.plateNumber || '').toLowerCase().includes(q) ||
+      getCompanyName(card.companyId).toLowerCase().includes(q);
 
     const matchesStatus = statusFilter === 'All Status' || card.status === statusFilter;
+    const assigned = isCardAssigned(card);
+    const matchesAssignment =
+      assignmentFilter === 'all' ||
+      (assignmentFilter === 'assigned' && assigned) ||
+      (assignmentFilter === 'unassigned' && !assigned);
 
-    return matchesSearch && matchesStatus;
+    return matchesSearch && matchesStatus && matchesAssignment;
   });
 
   const totalCardPages = Math.max(1, Math.ceil(filteredCards.length / CARDS_PER_PAGE));
@@ -545,9 +559,202 @@ const CardManagementPage: React.FC = () => {
         />
       </div>
 
+      {/* Card Allocation Overview (Assigned vs. Unassigned) */}
+      {(() => {
+        const totalAlloc = allFuelCards.length;
+        const assignedPct = totalAlloc > 0 ? Math.round((assignedCardsCount / totalAlloc) * 100) : 0;
+        const unassignedPct = totalAlloc > 0 ? Math.max(0, 100 - assignedPct) : 0;
+        const radius = 46;
+        const circumference = 2 * Math.PI * radius;
+        const assignedArc = totalAlloc > 0 ? (assignedCardsCount / totalAlloc) * circumference : 0;
+        const unassignedArc = totalAlloc > 0 ? (unassignedCardsCount / totalAlloc) * circumference : 0;
+
+        return (
+          <div
+            style={{
+              background: '#ffffff',
+              border: '1px solid #e5e7eb',
+              borderRadius: 16,
+              padding: '20px 24px',
+              marginBottom: 24,
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 24,
+              boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
+              {/* Donut Chart */}
+              <div style={{ position: 'relative', width: 124, height: 124, flexShrink: 0 }}>
+                <svg width="124" height="124" viewBox="0 0 124 124">
+                  <circle
+                    cx="62"
+                    cy="62"
+                    r={radius}
+                    fill="none"
+                    stroke="#f1f5f9"
+                    strokeWidth="14"
+                  />
+                  {totalAlloc > 0 && assignedArc > 0 && (
+                    <circle
+                      cx="62"
+                      cy="62"
+                      r={radius}
+                      fill="none"
+                      stroke="#22c55e"
+                      strokeWidth="14"
+                      strokeDasharray={`${assignedArc} ${circumference}`}
+                      strokeDashoffset={0}
+                      transform="rotate(-90 62 62)"
+                    />
+                  )}
+                  {totalAlloc > 0 && unassignedArc > 0 && (
+                    <circle
+                      cx="62"
+                      cy="62"
+                      r={radius}
+                      fill="none"
+                      stroke="#f97316"
+                      strokeWidth="14"
+                      strokeDasharray={`${unassignedArc} ${circumference}`}
+                      strokeDashoffset={-assignedArc}
+                      transform="rotate(-90 62 62)"
+                    />
+                  )}
+                </svg>
+                <div
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    pointerEvents: 'none',
+                  }}
+                >
+                  <span style={{ fontSize: 20, fontWeight: 800, color: '#0f172a', lineHeight: 1.1 }}>
+                    {totalAlloc}
+                  </span>
+                  <span style={{ fontSize: 10, fontWeight: 600, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                    Cards
+                  </span>
+                </div>
+              </div>
+
+              {/* Allocation Summary & Legend */}
+              <div>
+                <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0f172a' }}>
+                  Card Allocation
+                </h3>
+                <p style={{ margin: '2px 0 14px', fontSize: 12, color: '#64748b' }}>
+                  Assigned vs. unassigned fuel cards across all clients
+                </p>
+                <div style={{ display: 'flex', gap: 24, flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#22c55e', display: 'inline-block' }} />
+                    <div>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>Assigned</div>
+                      <div style={{ fontSize: 16, fontWeight: 800, color: '#0f172a' }}>
+                        {assignedCardsCount} <span style={{ fontSize: 12, fontWeight: 600, color: '#16a34a' }}>({assignedPct}%)</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <span style={{ width: 10, height: 10, borderRadius: '50%', background: '#f97316', display: 'inline-block' }} />
+                    <div>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: '#64748b', textTransform: 'uppercase' }}>Unassigned</div>
+                      <div style={{ fontSize: 16, fontWeight: 800, color: '#ea580c' }}>
+                        {unassignedCardsCount} <span style={{ fontSize: 12, fontWeight: 600, color: '#f97316' }}>({unassignedPct}%)</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Quick Allocation Filter Tabs */}
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                gap: 8,
+                background: '#f1f5f9',
+                padding: 6,
+                borderRadius: 12,
+              }}
+            >
+              {[
+                { key: 'all' as const, label: `All Cards (${totalAlloc})` },
+                { key: 'assigned' as const, label: `Assigned (${assignedCardsCount})` },
+                { key: 'unassigned' as const, label: `Unassigned (${unassignedCardsCount})` },
+              ].map((tab) => {
+                const isActive = viewMode === 'all' && assignmentFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => {
+                      setViewMode('all');
+                      setAssignmentFilter(tab.key);
+                    }}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: 8,
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      background: isActive ? '#ffffff' : 'transparent',
+                      color: isActive
+                        ? tab.key === 'unassigned'
+                          ? '#ea580c'
+                          : '#0f172a'
+                        : '#64748b',
+                      boxShadow: isActive ? '0 1px 2px rgba(15, 23, 42, 0.08)' : 'none',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                onClick={() => setViewMode('requested')}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: 8,
+                  border: 'none',
+                  cursor: 'pointer',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  background: viewMode === 'requested' ? '#ffffff' : 'transparent',
+                  color: viewMode === 'requested' ? '#0f172a' : '#64748b',
+                  boxShadow: viewMode === 'requested' ? '0 1px 2px rgba(15, 23, 42, 0.08)' : 'none',
+                  transition: 'all 0.15s ease',
+                }}
+              >
+                Requested Cards
+              </button>
+            </div>
+          </div>
+        );
+      })()}
+
       <div className="cards-section">
         <div className="section-header">
-          <h2>{viewMode === 'all' ? 'All Cards' : 'Requested Cards'}</h2>
+          <h2>
+            {viewMode === 'requested'
+              ? 'Requested Cards'
+              : assignmentFilter === 'unassigned'
+                ? 'Unassigned Cards'
+                : assignmentFilter === 'assigned'
+                  ? 'Assigned Cards'
+                  : 'All Cards'}
+          </h2>
           <div className="filters-container">
             <div className="search-container">
               <input
@@ -626,7 +833,35 @@ const CardManagementPage: React.FC = () => {
                           ) : card.vehicleId ? (
                             <span style={{ fontFamily: 'monospace' }} title={card.vehicleId}>{card.vehicleId.slice(0, 8)}…</span>
                           ) : (
-                            'Unassigned'
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedCardForEdit(card);
+                                setEditForm({
+                                  companyId: card.companyId || '',
+                                  status: card.status?.toLowerCase() || 'active',
+                                  vehicleId: '',
+                                  contract: card.metadata?.contract || '',
+                                });
+                                setIsEditModalOpen(true);
+                              }}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                padding: '3px 10px',
+                                borderRadius: 999,
+                                border: '1px solid #fed7aa',
+                                background: '#fff7ed',
+                                color: '#ea580c',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                              }}
+                              title="Click to assign this card to a vehicle"
+                            >
+                              Unassigned • Assign
+                            </button>
                           )}
                         </span>
                       </td>

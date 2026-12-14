@@ -4,13 +4,12 @@ import PageHeader from '@/components/PageHeader';
 import CardLoadApprovalPanel from '@/components/CardLoadApprovalPanel';
 import { useAppDispatch, useAppSelector } from '@/store';
 // @ts-expect-error TS6133 - Used in onClick but TS says unused
-import { fetchCards, setFilters, requestNewCard, fetchUnassignedCards, fetchCardBalance, clearCardBalance, assignCardToVehicle, blockFuelCard, unblockFuelCard } from '@/store/slices/cardsSlice';
+import { fetchCards, setFilters, requestNewCard, fetchCardBalance, clearCardBalance, blockFuelCard, unblockFuelCard } from '@/store/slices/cardsSlice';
 import { fetchWalletBalance, loadCardFromWallet } from '@/store/slices/walletSlice';
 import { fetchFleetSummary } from '@/store/slices/vehiclesSlice';
 import type { FuelCard } from '@/store/slices/cardsSlice';
 import { setFilters as setTxFilters } from '@/store/slices/transactionsSlice';
 import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   ResponsiveContainer,
   BarChart,
@@ -27,16 +26,12 @@ import {
 const CardsPage: React.FC = () => {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const { cards, unassignedCards, isLoading, filters, cardBalance, isCardBalanceLoading } = useAppSelector((state) => state.cards);
+  const { cards, isLoading, filters, cardBalance, isCardBalanceLoading } = useAppSelector((state) => state.cards);
   const { fleetSummary } = useAppSelector((state) => state.vehicles);
   const { user } = useAppSelector((state) => state.auth);
   const { balance } = useAppSelector((state) => state.wallet);
-  const [activeTab, setActiveTab] = React.useState<'active' | 'unassigned'>('active');
 
-  // Assignment & Details State
-  const [showAssignModal, setShowAssignModal] = React.useState(false);
-  const [selectedCardForAssign, setSelectedCardForAssign] = React.useState<FuelCard | null>(null);
-  const [selectedVehicleId, setSelectedVehicleId] = React.useState('');
+  // Card Details State
   const [showDetailsModal, setShowDetailsModal] = React.useState(false);
   const [selectedCardForDetails, setSelectedCardForDetails] = React.useState<FuelCard | null>(null);
 
@@ -108,7 +103,6 @@ const CardsPage: React.FC = () => {
 
   React.useEffect(() => {
     dispatch(fetchCards({ page: 1, limit: 100 }));
-    dispatch(fetchUnassignedCards());
     dispatch(fetchWalletBalance());
     dispatch(fetchFleetSummary());
   }, [dispatch]);
@@ -218,36 +212,6 @@ const CardsPage: React.FC = () => {
     }
   };
 
-  // @ts-expect-error TS6133 - temporarily unused
-  const handleAssignCard = (card: FuelCard) => {
-    setSelectedCardForAssign(card);
-    setShowAssignModal(true);
-  };
-
-  const handleConfirmAssignment = async () => {
-    if (!selectedCardForAssign || !selectedVehicleId) return;
-
-    setIsLoadingAction(true);
-    try {
-      await dispatch(assignCardToVehicle({
-        cardId: selectedCardForAssign.id,
-        vehicleId: selectedVehicleId
-      })).unwrap();
-
-      setShowAssignModal(false);
-      setSelectedCardForAssign(null);
-      setSelectedVehicleId('');
-      alert('Card assigned to vehicle successfully!');
-      // Refresh both lists
-      dispatch(fetchCards({ page: 1, limit: 100 }));
-      dispatch(fetchUnassignedCards());
-    } catch (err) {
-      alert(typeof err === 'string' ? err : 'Failed to assign card');
-    } finally {
-      setIsLoadingAction(false);
-    }
-  };
-
   const handleToggleCardStatus = async (card: FuelCard) => {
     const isBlocking = card.status !== 'blocked';
     const confirmMsg = isBlocking
@@ -285,10 +249,10 @@ const CardsPage: React.FC = () => {
   };
 
   const handleExportCSV = () => {
-    if (cards.length === 0) return;
+    if (assignedCards.length === 0) return;
 
     const headers = ['Card ID', 'Contract Id', 'Plate Number', 'Balance', 'Status', 'CreatedAt'];
-    const rows = cards.map(c => [
+    const rows = assignedCards.map(c => [
       c.cardReference || c.id,
       c.metadata?.contractId || 'N/A',
       resolveCardPlate(c) || 'N/A',
@@ -331,15 +295,8 @@ const CardsPage: React.FC = () => {
     return false;
   };
 
-  // Since fetchCards now returns ALL company cards, split them locally
+  // Client Portal only displays cards assigned to company vehicles (unassigned cards are managed in ESN Admin Portal)
   const assignedCards = cards.filter(c => isCardAssigned(c));
-  const unassignedFromCards = cards.filter(c => !isCardAssigned(c));
-  // Merge with separately fetched unassignedCards, deduping by id
-  const allUnassignedIds = new Set(unassignedFromCards.map(c => c.id));
-  const mergedUnassigned = [
-    ...unassignedFromCards,
-    ...unassignedCards.filter(c => !allUnassignedIds.has(c.id)),
-  ];
 
   const filteredCards = assignedCards.filter(card =>
     (card.cardNumber?.toLowerCase().includes(filters.search.toLowerCase())) ||
@@ -347,8 +304,12 @@ const CardsPage: React.FC = () => {
     (card.cardReference?.toLowerCase().includes(filters.search.toLowerCase()))
   );
 
-  const totalVehicles = assignedCards.length;
-  const activeCardsCount = cards.filter(c => c.status?.toLowerCase() === 'active' || !!c.activatedAt).length;
+  const totalAssignedCards = assignedCards.length;
+  const activeCardsCount = assignedCards.filter(c => {
+    const st = (c.status || '').toLowerCase();
+    return st === 'active' || (!!c.activatedAt && st !== 'blocked' && st !== 'suspended');
+  }).length;
+  const inactiveOrBlockedCount = Math.max(0, totalAssignedCards - activeCardsCount);
 
 
   return (
@@ -387,42 +348,25 @@ const CardsPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Stats & Tabs Group */}
-          <div className='flex flex-col md:flex-row gap-6 items-start'>
-            <div className='flex-1 grid grid-cols-3 gap-4 w-full'>
-              <div className='bg-white rounded-2xl p-5 border border-gray-200 shadow-sm'>
-                <p className='text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1'>Total Cards</p>
-                <p className='text-2xl font-black text-gray-900'>{cards.length || (totalVehicles + mergedUnassigned.length)}</p>
-              </div>
-              <div className='bg-white rounded-2xl p-5 border border-gray-200 shadow-sm'>
-                <p className='text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1'>Active</p>
-                <p className='text-2xl font-black text-green-600'>{activeCardsCount}</p>
-              </div>
-              <div className='bg-white rounded-2xl p-5 border border-gray-200 shadow-sm'>
-                <p className='text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1'>Unassigned</p>
-                <p className='text-2xl font-black text-orange-500'>{mergedUnassigned.length}</p>
-              </div>
+          {/* Assigned Card Summary Stats */}
+          <div className='grid grid-cols-1 sm:grid-cols-3 gap-4 w-full'>
+            <div className='bg-white rounded-2xl p-5 border border-gray-200 shadow-sm'>
+              <p className='text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1'>Assigned Fuel Cards</p>
+              <p className='text-2xl font-black text-gray-900'>{totalAssignedCards}</p>
             </div>
-
-            <div className='bg-gray-200/50 p-1.5 rounded-2xl flex items-center self-stretch md:self-auto min-w-[320px]'>
-              <button
-                onClick={() => setActiveTab('active')}
-                className={`flex-1 px-6 py-2.5 rounded-xl text-xs font-bold transition-all ${activeTab === 'active' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
-              >
-                Assigned Cards ({totalVehicles})
-              </button>
-              <button
-                onClick={() => setActiveTab('unassigned')}
-                className={`flex-1 px-6 py-2.5 rounded-xl text-xs font-bold transition-all ${activeTab === 'unassigned' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'}`}
-              >
-                Unassigned ({mergedUnassigned.length})
-              </button>
+            <div className='bg-white rounded-2xl p-5 border border-gray-200 shadow-sm'>
+              <p className='text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1'>Active Cards</p>
+              <p className='text-2xl font-black text-green-600'>{activeCardsCount}</p>
+            </div>
+            <div className='bg-white rounded-2xl p-5 border border-gray-200 shadow-sm'>
+              <p className='text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1'>Blocked / Inactive</p>
+              <p className='text-2xl font-black text-slate-600'>{inactiveOrBlockedCount}</p>
             </div>
           </div>
 
           {/* Card Portfolio Analytics */}
           {(() => {
-            const allCardsList = cards || [];
+            const allCardsList = assignedCards;
             const totalBalance = allCardsList.reduce((sum, c) => sum + (Number(c.balance) || 0), 0);
             const totalUsedToday = allCardsList.reduce((sum, c) => sum + (Number(c.usedToday) || 0), 0);
             const avgBalance = allCardsList.length > 0 ? totalBalance / allCardsList.length : 0;
@@ -435,18 +379,14 @@ const CardsPage: React.FC = () => {
               .sort((a, b) => (Number(b.usedToday) || 0) - (Number(a.usedToday) || 0) || (Number(b.balance) || 0) - (Number(a.balance) || 0))
               .slice(0, 8)
               .map((c) => ({
-                name: c.vehiclePlateNumber || (c.cardReference ? `CID ${c.cardReference.slice(-4)}` : 'Card'),
+                name: resolveCardPlate(c) || (c.cardReference ? `CID ${c.cardReference.slice(-4)}` : 'Card'),
                 balance: Math.round(Number(c.balance) || 0),
                 usedToday: Math.round(Number(c.usedToday) || 0),
               }));
 
-            const inactiveCount = Math.max(0, allCardsList.length - activeCardsCount);
-            const assignedActiveCount = Math.max(0, totalVehicles);
-            const unassignedCount = Math.max(0, mergedUnassigned.length);
             const pieData = [
-              { name: 'Assigned', value: assignedActiveCount, color: '#22C55E' },
-              { name: 'Unassigned', value: unassignedCount, color: '#F97316' },
-              { name: 'Inactive / Other', value: inactiveCount, color: '#94A3B8' },
+              { name: 'Active', value: activeCardsCount, color: '#22C55E' },
+              { name: 'Blocked / Inactive', value: inactiveOrBlockedCount, color: '#94A3B8' },
             ].filter((d) => d.value > 0);
 
             return (
@@ -519,8 +459,8 @@ const CardsPage: React.FC = () => {
 
                   <div className='bg-white rounded-2xl p-5 border border-gray-200 shadow-sm flex flex-col'>
                     <div className='mb-2'>
-                      <h3 className='text-base font-bold text-gray-900'>Card Allocation</h3>
-                      <p className='text-xs text-gray-500'>Assigned vs. unassigned breakdown</p>
+                      <h3 className='text-base font-bold text-gray-900'>Card Status Breakdown</h3>
+                      <p className='text-xs text-gray-500'>Active vs. blocked or inactive assigned cards</p>
                     </div>
                     {pieData.length === 0 ? (
                       <div className='h-60 flex items-center justify-center text-sm text-gray-400'>No card data available</div>
@@ -556,7 +496,7 @@ const CardsPage: React.FC = () => {
 
           {/* 3-Level Approval / Direct Card Load Module */}
           <CardLoadApprovalPanel
-            cards={cards}
+            cards={assignedCards}
             walletBalance={Number(balance || 0)}
             onBatchExecuted={() => {
               dispatch(fetchCards({ page: 1, limit: 100 }));
@@ -564,16 +504,7 @@ const CardsPage: React.FC = () => {
             }}
           />
 
-          <AnimatePresence mode='wait'>
-            {activeTab === 'active' ? (
-              <motion.div
-                key="assigned"
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 20 }}
-                transition={{ duration: 0.2 }}
-              >
-                <div className='bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden'>
+          <div className='bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden'>
                   <div className='px-6 py-4 border-b border-gray-100'>
                     <div className='flex items-center justify-between mb-4'>
                       <h3 className='text-lg font-bold text-gray-900'>Assigned Fuel Cards</h3>
@@ -640,7 +571,7 @@ const CardsPage: React.FC = () => {
                                 <div className='text-sm font-bold text-gray-900'>{card.cardReference || 'N/A'}</div>
                                 <div className='text-[10px] font-bold text-gray-400 uppercase'>{card.cardType}</div>
                               </td>
-                              <td className='px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-600'>{resolveCardPlate(card) || 'Unassigned'}</td>
+                              <td className='px-6 py-4 whitespace-nowrap text-sm font-mono text-gray-600'>{resolveCardPlate(card) || '—'}</td>
                               <td className='px-6 py-4 whitespace-nowrap text-sm font-bold text-gray-600'>{card.metadata?.contractId || 'N/A'}</td>
                               <td className='px-6 py-4 whitespace-nowrap text-sm font-bold text-gray-900'>₦{card.balance.toLocaleString()}</td>
                               <td className='px-6 py-4 whitespace-nowrap text-sm font-bold text-orange-600'>₦{card.usedToday.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -657,6 +588,12 @@ const CardsPage: React.FC = () => {
                               <td className='px-6 py-4 whitespace-nowrap'>
                                 <div className='flex items-center space-x-2'>
                                   <button
+                                    onClick={() => handleViewCardDetails(card)}
+                                    className='px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold text-gray-700 hover:bg-gray-50 transition-colors'
+                                  >
+                                    Details
+                                  </button>
+                                  <button
                                     onClick={() => handleViewCardTransactions(card)}
                                     className='px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-bold text-gray-700 hover:bg-gray-50 transition-colors'
                                   >
@@ -671,75 +608,6 @@ const CardsPage: React.FC = () => {
                     </table>
                   </div>
                 </div>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="unassigned"
-                initial={{ opacity: 0, x: 20 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -20 }}
-                transition={{ duration: 0.2 }}
-              >
-                <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6'>
-                  {isLoading && mergedUnassigned.length === 0 ? (
-                    Array(6).fill(0).map((_, i) => <div key={i} className='h-48 bg-white rounded-2xl border border-gray-100 animate-pulse shadow-sm'></div>)
-                  ) : mergedUnassigned.length === 0 ? (
-                    <div className='col-span-full py-20 flex flex-col items-center justify-center bg-white rounded-3xl border-2 border-dashed border-gray-200'>
-                      <div className='w-20 h-20 bg-gray-50 rounded-full flex items-center justify-center mb-4'>
-                        <svg className="w-10 h-10 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" /></svg>
-                      </div>
-                      <h3 className='text-xl font-bold text-gray-900'>No unassigned cards</h3>
-                      <p className='text-gray-500 mt-1 font-medium'>All cards are currently active and assigned to vehicles.</p>
-                    </div>
-                  ) : (
-                    mergedUnassigned.map((card, index) => (
-                      <motion.div
-                        key={card.id}
-                        initial={{ opacity: 0, scale: 0.95 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        transition={{ delay: index * 0.05 }}
-                        className='group relative bg-white rounded-2xl border border-gray-200 shadow-sm hover:shadow-xl hover:border-orange-200 transition-all duration-300 overflow-hidden text-left'
-                      >
-                        <div className='absolute top-0 left-0 w-1 h-full bg-orange-500 opacity-0 group-hover:opacity-100 transition-opacity'></div>
-                        <div className='p-6'>
-                          <div className='flex justify-between items-start mb-6'>
-                            <div className='w-12 h-8 bg-gray-900 rounded flex items-center justify-center text-white text-[10px] font-bold tracking-widest'>FUEL</div>
-                            <div className='px-3 py-1 bg-orange-50 text-orange-600 rounded-full text-[10px] font-bold uppercase tracking-wider'>{card.status}</div>
-                          </div>
-                          <div className='space-y-4 text-left'>
-                            <div>
-                              <div className='text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1 text-left'>Reference</div>
-                              <div className='text-sm font-bold text-gray-900'>{card.cardReference || 'ESN-REF-PENDING'}</div>
-                            </div>
-                            <div>
-                              <div className='text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1 text-left'>Card Number</div>
-                              <div className='text-lg font-mono font-bold text-gray-900 tracking-wider'>{card.cardNumber}</div>
-                            </div>
-                          </div>
-                          <div className='mt-8 flex items-center gap-3'>
-                            <button
-                              onClick={() => handleViewCardDetails(card)}
-                              className='flex-1 py-2.5 border border-gray-200 rounded-xl text-xs font-bold text-gray-700 hover:bg-gray-50 transition-colors flex items-center justify-center gap-2'
-                            >
-                              <svg className="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" /></svg>
-                              View Details
-                            </button>
-                          </div>
-                        </div>
-                        <div className='px-6 py-3 bg-gray-50 border-t border-gray-100 flex justify-between items-center opacity-60'>
-                          <span className='text-[10px] font-bold text-gray-500 uppercase tracking-tight font-medium'>Created: {new Date(card.createdAt).toLocaleDateString()}</span>
-                          <div className='flex -space-x-1'>
-                            <div className='w-4 h-4 rounded-full bg-orange-400 border border-white'></div>
-                            <div className='w-4 h-4 rounded-full bg-blue-400 border border-white'></div>
-                          </div>
-                        </div>
-                      </motion.div>
-                    ))
-                  )}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
         </div>
       </main>
 
@@ -931,64 +799,6 @@ const CardsPage: React.FC = () => {
               {Number(loadAmount) > balance && (
                 <p className='text-[10px] text-red-500 font-bold text-center'>Insufficient wallet balance</p>
               )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Vehicle Selection Modal */}
-      {showAssignModal && selectedCardForAssign && (
-        <div className='fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4'>
-          <div className='bg-white rounded-2xl shadow-xl max-w-md w-full overflow-hidden animate-slide-up'>
-            <div className='px-6 py-4 border-b border-gray-100 flex items-center justify-between'>
-              <h3 className='text-lg font-bold text-gray-900'>Assign Card to Vehicle</h3>
-              <button onClick={() => { setShowAssignModal(false); setSelectedCardForAssign(null); setSelectedVehicleId(''); }} className='text-gray-400 hover:text-gray-600'>
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
-            </div>
-            <div className='p-6 space-y-4'>
-              <div className='bg-blue-50 rounded-xl p-4 border border-blue-100'>
-                <p className='text-xs font-bold text-blue-600 uppercase tracking-wider mb-1'>Selected Card</p>
-                <p className='text-sm font-mono font-bold text-blue-900'>{selectedCardForAssign.cardNumber}</p>
-                <p className='text-[10px] text-blue-500 font-medium'>Ref: {selectedCardForAssign.cardReference || 'N/A'}</p>
-              </div>
-
-              <div>
-                <label className='block text-xs font-bold text-gray-400 uppercase tracking-wider mb-2'>Select Vehicle</label>
-                <select
-                  value={selectedVehicleId}
-                  onChange={(e) => setSelectedVehicleId(e.target.value)}
-                  className='w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none transition-all text-sm font-bold'
-                >
-                  <option value="">Choose a vehicle...</option>
-                  {fleetSummary
-                    .filter(v => !v.cardId && !v.cardReference)
-                    .map(v => (
-                      <option key={v.vehicleId} value={v.vehicleId}>
-                        {v.plateNumber} — {v.make} {v.model}
-                      </option>
-                    ))}
-                </select>
-                {fleetSummary.filter(v => !v.cardId && !v.cardReference).length === 0 && (
-                  <p className='mt-2 text-[10px] text-red-500 font-bold'>No unassigned vehicles available. Please add a vehicle first.</p>
-                )}
-              </div>
-
-              <div className='pt-4 flex gap-3'>
-                <button
-                  onClick={() => { setShowAssignModal(false); setSelectedCardForAssign(null); setSelectedVehicleId(''); }}
-                  className='flex-1 px-4 py-3 border border-gray-200 text-gray-700 rounded-xl text-sm font-bold hover:bg-gray-50 transition-colors'
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleConfirmAssignment}
-                  disabled={isLoadingAction || !selectedVehicleId}
-                  className='flex-1 px-4 py-3 bg-orange-500 text-white rounded-xl text-sm font-bold hover:bg-orange-600 transition-colors shadow-lg shadow-orange-500/30 disabled:opacity-50 disabled:cursor-not-allowed'
-                >
-                  {isLoadingAction ? 'Assigning...' : 'Confirm Assignment'}
-                </button>
-              </div>
             </div>
           </div>
         </div>

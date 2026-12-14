@@ -4,6 +4,16 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.28] — 2026-12-14 *(Production & Staging)*
+### Move Unassigned Cards & Allocation Chart to Admin Portal + Remove Self-Signup from Login
+- **Client Portal (`EsnClient-Portal/src/pages/CardsPage.tsx`, `EsnClient-Portal/src/layouts/AuthLayout.tsx`):**
+  - Removed all unassigned-card UI, fetches, KPIs, tabs, modals, and chart slices from `/cards`.
+  - Scoped `/cards` KPIs, portfolio metrics, CSV export, `CardLoadApprovalPanel`, and charts strictly to assigned fleet cards, replacing the Assigned vs. Unassigned pie chart with **Card Status Breakdown** (Active vs. Blocked / Inactive).
+  - Removed the **Sign Up** tab and self-registration form from the FleetOS login screen; clients sign in exclusively with the account email provisioned by Energy Smart Nigeria during onboarding.
+- **Admin Portal (`esnAdmin Portal/src/components/pages/CardManagementPage.tsx`):**
+  - Added a **Card Allocation** overview panel with an interactive Donut Chart (Assigned vs. Unassigned counts & percentages) and one-click filter tabs (`All Cards`, `Assigned`, `Unassigned`, `Requested Cards`).
+  - Added a direct **`Unassigned • Assign`** pill action on unassigned rows to open the card assignment modal immediately, plus plate-number and company-name search support.
+
 ## [v1.21.27] — 2026-12-14 *(Production & Staging)*
 ### Flexible Base Speed Limits (Onboarding, Settings & Trip Scheduling) & Post-Trip Driver Intelligence
 - **Backend (`vehicle.entity.ts`, `client-onboarding.service.ts`, `jimi-sync.service.ts`, `fleet.service.ts`):**
