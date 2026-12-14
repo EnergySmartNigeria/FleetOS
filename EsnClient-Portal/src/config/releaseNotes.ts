@@ -11,7 +11,7 @@ export interface ReleaseNotesConfig {
 }
 
 export const LATEST_RELEASE_NOTES: ReleaseNotesConfig = {
-  version: 'v1.21.24',
+  version: 'v1.21.25',
   title: "What's new on FleetOS",
   highlights: [
     {
@@ -20,19 +20,19 @@ export const LATEST_RELEASE_NOTES: ReleaseNotesConfig = {
       text: '3-Level Card Load Authorization: distinct Initiator, Reviewer & Approver logins with stage isolation, instant on-site schedule preview, and automated stage email alerts.',
     },
     {
-      id: 'mapbox-live-tracking',
-      icon: 'speed',
-      text: 'Upgraded Command Center & Trip Playback: smooth Mapbox live vehicle tracking with accurate hardware heading, docked controls, and full unscheduled trip history.',
-    },
-    {
-      id: 'fuel-activity-upgrades',
-      icon: 'fuel',
-      text: 'Smarter Fuel Monitoring: Tank Volume, Odometer, Today’s Spend, auto-learning burn rates, and verified filling station + 36-state regional pricing benchmarks.',
-    },
-    {
-      id: 'odometer-accuracy',
+      id: 'breakdown-tow-dispatch',
       icon: 'maintenance',
-      text: 'Improved Odometer & Mileage Accuracy: newly installed tracker baselines no longer skew Weekly or Monthly Mileage cards on Vehicle Details.',
+      text: 'Vehicle Breakdown & Tow Truck Dispatch: 1-click breakdown reporting with live GPS pin, WhatsApp tow magic-link job cards, and automatic workshop repair handoff on delivery.',
+    },
+    {
+      id: 'shadcn-ui-refresh',
+      icon: 'speed',
+      text: 'Fresh Fleet Intelligence OS Interface: cleaner shadcn/ui sidebar, frosted header, Fleet Intelligence OS / Lite platform login, and accessible Radix dialogs.',
+    },
+    {
+      id: 'trip-report-fuel-markers',
+      icon: 'fuel',
+      text: 'Trip Management Report Fuel Markers: reconstructed odometers for VL863 trips, timestamp-matched fuel purchase markers, and standalone refueling rows in WAT.',
     },
   ],
 };

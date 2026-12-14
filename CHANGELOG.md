@@ -4,6 +4,17 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.25] — 2026-12-14 *(Production & Staging)*
+### 3-Level Card Load Authorization, Breakdown & Tow Truck Dispatch, shadcn/ui Refresh, Fleet Intelligence OS Login & Trip Report Fuel Markers
+- **3-Level Card Load Authorization (`card-load.service.ts`, `card-load.controller.ts`, `CardLoadApprovalPanel.tsx`, `DashboardLayout.tsx`, `ProfilePage.tsx`):**
+  - Distinct `CARD_LOAD_INITIATOR`, `CARD_LOAD_REVIEWER`, and `CARD_LOAD_APPROVER` logins manageable inline by HQ Admin (`Manage 3-Level Logins`), strict backend + UI stage isolation, auto-expanded on-site Schedule Viewer + Radix Dialog modal, and stage-by-stage email notifications routing the approved Onafriq execution link exclusively to the Initiator.
+- **Vehicle Breakdown & Tow Truck Dispatch (`work-order.entity.ts`, `work-order.dto.ts`, `fleet.service.ts`, `maintenance-vendors.service.ts`, `ReportBreakdownModal.tsx`, `VehicleMaintenancePage.tsx`, `VendorJobCardPage.tsx`):**
+  - Added `BREAKDOWN` work-order type with automatic live JimiIoT GPS coordinates, towing partner selection, 1-click WhatsApp magic-link tow dispatch, zero-login tow driver job card (`TOW_EN_ROUTE → TOW_ARRIVED → TOW_LOADED → TOW_DELIVERED`) with Google Maps navigation & Call Driver button, and automatic linked `CORRECTIVE` workshop repair handoff on delivery.
+- **shadcn/ui Refresh & Fleet Intelligence OS Login (`AuthLayout.tsx`, `DashboardLayout.tsx`, `PageHeader.tsx`, `AppUpdateBanner.tsx`, `components/ui/*`):**
+  - Installed shadcn/ui foundation (`clsx`, `tailwind-merge`, `cva`, `lucide-react`, Radix Dialog/Tabs/Slot), upgraded the portal to a grouped light shadcn sidebar, sticky frosted top bar, and clean pill-free **Fleet Intelligence OS** / **Fleet Intelligence OS Lite** split editorial login screen.
+- **Trip Management Report Fuel Markers (`reports.service.ts`):**
+  - Reconstructed trip odometers backwards from `vehicle.currentMileage` for `VL863` trips with null `startMileage`/`endMileage`, matched fuel purchase markers by timestamp & odometer, prepended standalone fuel-purchase marker rows for in-window refuels prior to subsequent trips, and formatted timestamps in `Africa/Lagos` (`WAT`).
+
 ## [v1.21.24] — 2026-12-13 *(Staging & Production)*
 ### 3-Level Card Load Authentication: Distinct Logins, Stage Isolation, On-Site Schedule Viewer & Stage Email Notifications
 - **Backend (`card-load.service.ts`, `card-load.controller.ts`, `client-onboarding.service.ts`):**
