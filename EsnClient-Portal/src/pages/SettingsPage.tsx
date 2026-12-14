@@ -762,9 +762,10 @@ const AiAgentsByokTab = () => {
     setSaving(true);
     setFeedback(null);
     try {
+      const hasNewKey = Boolean(apiKeyInput.trim());
       const res = await updateByokSettings({
-        enabled,
-        ...(apiKeyInput.trim() ? { apiKey: apiKeyInput.trim() } : {}),
+        enabled: hasNewKey ? true : enabled,
+        ...(hasNewKey ? { apiKey: apiKeyInput.trim() } : {}),
       });
       setEnabled(res.enabled);
       setIsConfigured(res.isConfigured);

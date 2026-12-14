@@ -16,7 +16,7 @@ export class AiClaudeService {
 
     getModelForTier(tier: ClaudeTier): string {
         if (tier === 'SMART') {
-            return this.configService.get<string>('ANTHROPIC_MODEL_SMART') || 'claude-sonnet-4-5';
+            return this.configService.get<string>('ANTHROPIC_MODEL_SMART') || 'claude-sonnet-4-6';
         }
         return this.configService.get<string>('ANTHROPIC_MODEL_FAST') || 'claude-haiku-4-5';
     }

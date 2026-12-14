@@ -4,6 +4,11 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.29] — 2026-12-14 *(Production & Staging)*
+### Upgrade AI Agents Claude Model (`claude-sonnet-4-6`) & Auto-Enable BYOK on Key Save
+- **Backend (`ai-claude.service.ts`):** Updated the default SMART tier model from retired `claude-sonnet-4-5` to `claude-sonnet-4-6` so Daily Ops Briefing, Ask Your Fleet, and AI Agents work without 404 model retirement errors.
+- **Client Portal (`SettingsPage.tsx`):** Automatically enable Enterprise BYOK when a user saves a new Anthropic API key.
+
 ## [v1.21.28] — 2026-12-14 *(Production & Staging)*
 ### Move Unassigned Cards & Allocation Chart to Admin Portal + Remove Self-Signup from Login
 - **Client Portal (`EsnClient-Portal/src/pages/CardsPage.tsx`, `EsnClient-Portal/src/layouts/AuthLayout.tsx`):**
