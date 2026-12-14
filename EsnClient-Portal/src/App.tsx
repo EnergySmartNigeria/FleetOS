@@ -359,8 +359,15 @@ const AppRoutes: React.FC = () => {
       <Route path="/vendor/login" element={<VendorPortalPage />} />
       <Route path="/vendor" element={<VendorPortalPage />} />
 
-      {/* Home page redirect */}
-      <Route path="/" element={<HomePage />} />
+      {/* Root route — render the unified Fleet Intelligence OS login screen (redirects to /dashboard if authenticated) */}
+      <Route
+        path="/"
+        element={
+          <AuthGuard>
+            <AuthLayout />
+          </AuthGuard>
+        }
+      />
 
       {/* Catch all route */}
       <Route path="*" element={<Navigate to="/auth" replace />} />

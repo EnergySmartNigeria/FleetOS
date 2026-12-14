@@ -4,6 +4,10 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.36] — 2026-12-14 *(Production & Staging)*
+### Unify Root `/` and `/auth` Login Experience
+- **Client Portal (`EsnClient-Portal/src/App.tsx`):** Updated root route `/` (`client.energysmartng.com`) to render the unified `AuthLayout` (**Fleet Intelligence OS** / **Fleet Intelligence OS Lite**) instead of the legacy `HomePage`, so both `client.energysmartng.com` and `client.energysmartng.com/auth` serve the exact same login screen.
+
 ## [v1.21.35] — 2026-12-14 *(Production & Staging)*
 ### Pure Odometer-Based Virtual Fuel Tracking
 - **Backend (`jimi-sync.service.ts`):** Replaced multi-method virtual fuel deductions (MAF `airFlow`, stationary idling, congestion multiplier, and `trackerOil` delta) with deterministic **pure odometer-based deduction**: `consumedFuel = (distanceTraveledKm × baselineLPer100km) / 100` with an 80 km single-poll spike guard. Virtual fuel now reduces strictly when the vehicle moves, with zero stationary drift.
