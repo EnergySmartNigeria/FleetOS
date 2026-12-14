@@ -19,6 +19,135 @@ import {
 } from '@/services/aiAgentsService';
 import { format } from 'date-fns';
 
+const renderInlineFormatting = (text: string): React.ReactNode[] => {
+  const parts: React.ReactNode[] = [];
+  const regex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\n]+\*)/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let keyIdx = 0;
+
+  while ((match = regex.exec(text)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(text.slice(lastIndex, match.index));
+    }
+    const token = match[0];
+    if (token.startsWith('**') && token.endsWith('**')) {
+      parts.push(
+        <strong key={`b-${keyIdx++}`} className="font-semibold text-gray-900">
+          {token.slice(2, -2)}
+        </strong>
+      );
+    } else if (token.startsWith('`') && token.endsWith('`')) {
+      parts.push(
+        <code key={`c-${keyIdx++}`} className="px-1.5 py-0.5 rounded bg-gray-200/70 text-gray-900 font-mono text-xs">
+          {token.slice(1, -1)}
+        </code>
+      );
+    } else if (token.startsWith('*') && token.endsWith('*')) {
+      parts.push(
+        <em key={`i-${keyIdx++}`} className="italic">
+          {token.slice(1, -1)}
+        </em>
+      );
+    }
+    lastIndex = regex.lastIndex;
+  }
+
+  if (lastIndex < text.length) {
+    parts.push(text.slice(lastIndex));
+  }
+  return parts;
+};
+
+const FormattedAiText: React.FC<{ text: string }> = ({ text }) => {
+  const lines = (text || '').split(/\r?\n/);
+  const blocks: React.ReactNode[] = [];
+  let listItems: { ordered: boolean; items: string[] } | null = null;
+  let keyIdx = 0;
+
+  const flushList = () => {
+    if (!listItems) return;
+    if (listItems.ordered) {
+      blocks.push(
+        <ol key={`ol-${keyIdx++}`} className="list-decimal pl-5 space-y-1.5 text-sm text-gray-700 leading-relaxed">
+          {listItems.items.map((it, idx) => (
+            <li key={idx}>{renderInlineFormatting(it)}</li>
+          ))}
+        </ol>
+      );
+    } else {
+      blocks.push(
+        <ul key={`ul-${keyIdx++}`} className="list-disc pl-5 space-y-1.5 text-sm text-gray-700 leading-relaxed">
+          {listItems.items.map((it, idx) => (
+            <li key={idx}>{renderInlineFormatting(it)}</li>
+          ))}
+        </ul>
+      );
+    }
+    listItems = null;
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      flushList();
+      continue;
+    }
+
+    if (/^[-*_]{3,}$/.test(line)) {
+      flushList();
+      blocks.push(<hr key={`hr-${keyIdx++}`} className="border-gray-200 my-2" />);
+      continue;
+    }
+
+    const headingMatch = line.match(/^(#{1,4})\s+(.+)$/);
+    if (headingMatch) {
+      flushList();
+      const level = headingMatch[1].length;
+      const headingText = headingMatch[2].replace(/\*\*/g, '');
+      const cls =
+        level === 1
+          ? 'text-base font-bold text-gray-900 pt-1'
+          : level === 2
+          ? 'text-sm font-bold text-gray-900 pt-2'
+          : 'text-xs font-bold uppercase tracking-wide text-gray-700 pt-2';
+      blocks.push(
+        <h4 key={`h-${keyIdx++}`} className={cls}>
+          {renderInlineFormatting(headingText)}
+        </h4>
+      );
+      continue;
+    }
+
+    const unorderedMatch = line.match(/^[-*•]\s+(.+)$/);
+    if (unorderedMatch) {
+      if (listItems && listItems.ordered) flushList();
+      if (!listItems) listItems = { ordered: false, items: [] };
+      listItems.items.push(unorderedMatch[1]);
+      continue;
+    }
+
+    const orderedMatch = line.match(/^\d+\.\s+(.+)$/);
+    if (orderedMatch) {
+      if (listItems && !listItems.ordered) flushList();
+      if (!listItems) listItems = { ordered: true, items: [] };
+      listItems.items.push(orderedMatch[1]);
+      continue;
+    }
+
+    flushList();
+    blocks.push(
+      <p key={`p-${keyIdx++}`} className="text-sm text-gray-700 leading-relaxed">
+        {renderInlineFormatting(line)}
+      </p>
+    );
+  }
+
+  flushList();
+
+  return <div className="space-y-2">{blocks}</div>;
+};
+
 const AiAgentsPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'queue' | 'ask' | 'activity'>('queue');
   const [proposals, setProposals] = useState<AiProposal[]>([]);
@@ -357,8 +486,8 @@ const AiAgentsPage: React.FC = () => {
               </button>
             </div>
             {briefing ? (
-              <div className="text-sm text-gray-700 whitespace-pre-line leading-relaxed bg-gray-50 rounded-xl p-4 border border-gray-100">
-                {briefing.summary}
+              <div className="bg-gray-50 rounded-xl p-5 border border-gray-100">
+                <FormattedAiText text={briefing.summary} />
               </div>
             ) : (
               <p className="text-sm text-gray-500">
@@ -431,7 +560,7 @@ const AiAgentsPage: React.FC = () => {
                         </span>
                       </div>
                       <h3 className="text-base font-bold text-gray-900">{p.title}</h3>
-                      <p className="text-sm text-gray-600">{p.summary}</p>
+                      <FormattedAiText text={p.summary} />
                       {p.proposedAction?.['type'] && (
                         <p className="text-xs font-semibold text-gray-500">
                           Proposed Action: <span className="text-gray-800">{String(p.proposedAction['type'])}</span>
@@ -490,7 +619,7 @@ const AiAgentsPage: React.FC = () => {
                   {qaHistory.map((item, idx) => (
                     <div key={idx} className="border border-gray-200 rounded-2xl p-4 space-y-2 bg-gray-50/50">
                       <p className="text-xs font-bold text-gray-500">Q: {item.q}</p>
-                      <div className="text-sm text-gray-800 whitespace-pre-line">{item.a}</div>
+                      <FormattedAiText text={item.a} />
                       <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] text-gray-400">
                         <span>{item.byok ? 'BYOK (0 ESN credits)' : `${item.credits} credit(s) used`}</span>
                         {item.tools.length > 0 && <span>• Tools: {item.tools.join(', ')}</span>}
