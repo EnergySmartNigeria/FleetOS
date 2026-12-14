@@ -59,10 +59,24 @@ const renderInlineFormatting = (text: string): React.ReactNode[] => {
   return parts;
 };
 
+const isTableRow = (line: string) => line.startsWith('|') && line.endsWith('|') && line.includes('|');
+const isTableSeparator = (line: string) =>
+  isTableRow(line) &&
+  line
+    .slice(1, -1)
+    .split('|')
+    .every((cell) => /^:?-{2,}:?$/.test(cell.trim()));
+const parseTableCells = (line: string) =>
+  line
+    .slice(1, -1)
+    .split('|')
+    .map((c) => c.trim());
+
 const FormattedAiText: React.FC<{ text: string }> = ({ text }) => {
   const lines = (text || '').split(/\r?\n/);
   const blocks: React.ReactNode[] = [];
   let listItems: { ordered: boolean; items: string[] } | null = null;
+  let tableRows: string[][] | null = null;
   let keyIdx = 0;
 
   const flushList = () => {
@@ -87,12 +101,69 @@ const FormattedAiText: React.FC<{ text: string }> = ({ text }) => {
     listItems = null;
   };
 
+  const flushTable = () => {
+    if (!tableRows || tableRows.length === 0) {
+      tableRows = null;
+      return;
+    }
+    const [headerRow, ...bodyRows] = tableRows;
+    blocks.push(
+      <div
+        key={`tbl-${keyIdx++}`}
+        className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-2xs my-2"
+      >
+        <table className="min-w-full divide-y divide-gray-200 text-sm">
+          <thead className="bg-gray-50/90">
+            <tr>
+              {headerRow.map((cell, cIdx) => (
+                <th
+                  key={cIdx}
+                  className="px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-wider text-gray-500"
+                >
+                  {renderInlineFormatting(cell)}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          {bodyRows.length > 0 && (
+            <tbody className="divide-y divide-gray-100 bg-white">
+              {bodyRows.map((row, rIdx) => (
+                <tr key={rIdx} className="hover:bg-gray-50/60 transition-colors">
+                  {row.map((cell, cIdx) => (
+                    <td key={cIdx} className="px-4 py-2.5 text-sm text-gray-700 whitespace-nowrap">
+                      {renderInlineFormatting(cell)}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          )}
+        </table>
+      </div>
+    );
+    tableRows = null;
+  };
+
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) {
       flushList();
+      flushTable();
       continue;
     }
+
+    if (isTableRow(line)) {
+      flushList();
+      if (isTableSeparator(line)) {
+        // Ignore markdown table delimiter row (|---|---|)
+        continue;
+      }
+      if (!tableRows) tableRows = [];
+      tableRows.push(parseTableCells(line));
+      continue;
+    }
+
+    flushTable();
 
     if (/^[-*_]{3,}$/.test(line)) {
       flushList();
@@ -144,6 +215,7 @@ const FormattedAiText: React.FC<{ text: string }> = ({ text }) => {
   }
 
   flushList();
+  flushTable();
 
   return <div className="space-y-2">{blocks}</div>;
 };

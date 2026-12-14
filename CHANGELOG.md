@@ -4,6 +4,10 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.31] — 2026-12-14 *(Production & Staging)*
+### Render Styled Tables in AI Agents Briefings & Ask Your Fleet
+- **Client Portal (`EsnClient-Portal/src/pages/AiAgentsPage.tsx`):** Added Markdown table rendering to `FormattedAiText` so AI responses containing pipe tables (`| Metric | Value |`) render as crisp, rounded, styled HTML tables.
+
 ## [v1.21.30] — 2026-12-14 *(Production & Staging)*
 ### Clean Rich Formatting for AI Agents Briefings & Ask Your Fleet
 - **Client Portal (`EsnClient-Portal/src/pages/AiAgentsPage.tsx`):** Added rich formatting (`FormattedAiText`) so Daily Ops Briefings, Approval Queue summaries, and Ask Your Fleet responses render styled headings, bold emphasis, and clean bullet/numbered lists without raw markdown `#` or `*` characters.
