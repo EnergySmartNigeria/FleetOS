@@ -4,6 +4,10 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.34] — 2026-12-14 *(Production & Staging)*
+### Prevent Virtual Fuel Over-Deduction on Wake-Up Polls
+- **Backend (`jimi-sync.service.ts`):** Capped virtual fuel MAF and idling integration `elapsedHours` to the 10-minute sync window (`0.18h`) and bounded stationary MAF burn rates so vehicles waking from overnight parking never get charged phantom fuel burn.
+
 ## [v1.21.33] — 2026-12-14 *(Production & Staging)*
 ### 3-Level Card Load Authorization: Initiator MerchantLite Circle-Back, 2-Per-Stage Logins, Client Logo & Email Correspondence Download
 - **Backend (`card-load.service.ts`, `card-load.controller.ts`):**

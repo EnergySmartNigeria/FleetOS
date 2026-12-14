@@ -1054,6 +1054,8 @@ export class JimiSyncService {
                         }
 
                         // Method 2: Mass Air Flow (MAF) Physics Integration (MAF g/s / 14.7 AFR / 740 g/L)
+                        // Cap elapsedHours to the 10-minute sync window (0.18h) so waking from an overnight park
+                        // never charges an hour of phantom fuel burn in a single poll.
                         if (
                             consumedFuel === 0 &&
                             vehicle.ignitionStatus !== false &&
@@ -1064,10 +1066,14 @@ export class JimiSyncService {
                         ) {
                             const nowMs = Date.now();
                             const lastMs = new Date(prevLocationUpdate).getTime();
-                            const elapsedHours = Math.min(1.0, Math.max(0.002, (nowMs - lastMs) / (1000 * 60 * 60)));
-                            const mafRateLPerHour = (vehicle.airFlow * 3600) / (14.7 * 740);
+                            const elapsedHours = Math.min(0.18, Math.max(0.002, (nowMs - lastMs) / (1000 * 60 * 60)));
+                            const rawMafRateLPerHour = (vehicle.airFlow * 3600) / (14.7 * 740);
+                            const isStationary = vehicle.currentSpeed == null || vehicle.currentSpeed <= 2;
+                            const mafRateLPerHour = isStationary
+                                ? Math.min(rawMafRateLPerHour, tankClassIdlingLPerHour * 1.5)
+                                : Math.min(rawMafRateLPerHour, 25);
                             const mafConsumed = mafRateLPerHour * elapsedHours;
-                            if (mafConsumed > 0 && mafConsumed < 15) {
+                            if (mafConsumed > 0 && mafConsumed < 5) {
                                 consumedFuel = mafConsumed;
                                 this.logger.debug(`🔬 Virtual Fuel (MAF Integration) for ${vehicle.plateNumber}: Rate=${mafRateLPerHour.toFixed(2)} L/h, Deducted ${consumedFuel.toFixed(3)}L`);
                             }
@@ -1097,7 +1103,7 @@ export class JimiSyncService {
                             if (isIdling && prevLocationUpdate) {
                                 const nowMs = Date.now();
                                 const lastMs = new Date(prevLocationUpdate).getTime();
-                                const elapsedHours = Math.min(0.5, Math.max(0.002, (nowMs - lastMs) / (1000 * 60 * 60)));
+                                const elapsedHours = Math.min(0.18, Math.max(0.002, (nowMs - lastMs) / (1000 * 60 * 60)));
                                 consumedFuel += elapsedHours * tankClassIdlingLPerHour;
                             }
                             if (consumedFuel > 0) {
