@@ -762,41 +762,98 @@ export class JimiSyncService {
 
                     // location.trackerOil — on detail endpoint this is fuel % (e.g. "22.00%")
                     // on the device list endpoint it may be raw sensor voltage — only parse if it looks like a percentage
-                    if (loc.trackerOil) {
-                        const rawOil = String(loc.trackerOil).trim();
-                        let pctVal: number | null = null;
-                        
-                        if (rawOil.includes('%')) {
-                            pctVal = parseFloat(rawOil.replace('%', ''));
-                        } else {
-                            // Try parsing as raw number - many Jimi devices report percentage without the symbol
-                            const potentialVal = parseFloat(rawOil);
-                            // Sanity check: only treat as percentage if between 0 and 100
-                            if (!isNaN(potentialVal) && potentialVal >= 0 && potentialVal <= 100) {
-                                pctVal = potentialVal;
+                    // Hardware Fuel Level Sensor Parsing (JimiIoT trackerOil / trackerOils):
+                    // Supports:
+                    //   1) Percentage strings ("85.00%") or bare 0-100 numbers (e.g. OBD PID 0x2F / calibrated %)
+                    //   2) Volume in Litres ("45.50L", "180L") from wired RS485 / analog capacitive/ultrasonic sensors
+                    //   3) Multi-tank / extended RS485 sensor arrays in loc.trackerOils
+                    const capacity =
+                        vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0
+                            ? Number(vehicle.tankCapacity)
+                            : 70;
+
+                    const parseOilReading = (raw: any): { pct: number | null; litres: number | null } => {
+                        if (raw == null) return { pct: null, litres: null };
+                        if (typeof raw === 'object') {
+                            const inner =
+                                raw.oil ?? raw.oilVolume ?? raw.volume ?? raw.liters ?? raw.litres ?? raw.value ?? raw.percent ?? raw.percentage;
+                            return parseOilReading(inner);
+                        }
+                        const s = String(raw).trim();
+                        if (!s) return { pct: null, litres: null };
+                        if (/%/.test(s)) {
+                            const val = parseFloat(s.replace(/[^0-9.\-]/g, ''));
+                            if (!isNaN(val) && val >= 0 && val <= 100) {
+                                return { pct: val, litres: (val / 100) * capacity };
+                            }
+                            return { pct: null, litres: null };
+                        }
+                        if (/l$/i.test(s) || /\bl(?:iters?|itres?)\b/i.test(s)) {
+                            const val = parseFloat(s.replace(/[^0-9.\-]/g, ''));
+                            if (!isNaN(val) && val >= 0 && val <= Math.max(capacity * 1.25, 2000)) {
+                                const clampedL = Math.min(val, capacity);
+                                const computedPct = Math.round(((clampedL / capacity) * 100) * 10) / 10;
+                                return { pct: computedPct, litres: Math.round(clampedL * 100) / 100 };
+                            }
+                            return { pct: null, litres: null };
+                        }
+                        const num = parseFloat(s);
+                        if (!isNaN(num) && num >= 0 && num <= 100) {
+                            return { pct: num, litres: (num / 100) * capacity };
+                        }
+                        return { pct: null, litres: null };
+                    };
+
+                    let hwFuel: { pct: number | null; litres: number | null } = { pct: null, litres: null };
+                    if (loc.trackerOil != null && String(loc.trackerOil).trim() !== '') {
+                        hwFuel = parseOilReading(loc.trackerOil);
+                    } else if (loc.trackerOils != null) {
+                        const arr = Array.isArray(loc.trackerOils)
+                            ? loc.trackerOils
+                            : typeof loc.trackerOils === 'string' && loc.trackerOils.trim().startsWith('[')
+                                ? (() => { try { return JSON.parse(loc.trackerOils); } catch { return [loc.trackerOils]; } })()
+                                : [loc.trackerOils];
+                        let totalLitres = 0;
+                        let matchedAny = false;
+                        for (const probe of arr) {
+                            const parsed = parseOilReading(probe);
+                            if (parsed.litres != null) {
+                                totalLitres += parsed.litres;
+                                matchedAny = true;
                             }
                         }
-
-                        if (pctVal !== null && !isNaN(pctVal)) {
-                            if (pctVal > 0) {
-                                hasHardwareFuelReading = true;
-                                vehicle.useVirtualFuelTracking = false;
-                            }
-                            const hwPctKey = `_last_hw_pct_${vehicle.id}`;
-                            const prevHwPct: number | undefined = (this as any)[hwPctKey];
-                            (this as any)[hwPctKey] = pctVal;
-                            const isRealHwRefuel = prevHwPct !== undefined && pctVal > prevHwPct + 2;
-
-                            if (!vehicle.useVirtualFuelTracking || isRealHwRefuel) {
-                                vehicle.fuelLevel = pctVal;
-                                vehicle.remainingFuelPercentage = pctVal;
-                                const capacity = vehicle.tankCapacity && Number(vehicle.tankCapacity) > 0 ? Number(vehicle.tankCapacity) : 70;
-                                vehicle.remainingFuel = (pctVal / 100) * capacity;
-                                this.logger.debug(`⛽ Fuel level updated from trackerOil for ${vehicle.plateNumber}: ${pctVal}% (${vehicle.remainingFuel.toFixed(1)}L)`);
-                            }
-                        } else {
-                            this.logger.debug(`📍 trackerOil raw value for ${vehicle.plateNumber}: ${rawOil} (could not parse as 0-100% percentage, skipping)`);
+                        if (matchedAny) {
+                            const clampedL = Math.min(totalLitres, capacity);
+                            hwFuel = {
+                                litres: Math.round(clampedL * 100) / 100,
+                                pct: Math.round(((clampedL / capacity) * 100) * 10) / 10,
+                            };
                         }
+                    }
+
+                    if (hwFuel.pct !== null && hwFuel.litres !== null) {
+                        const pctVal = hwFuel.pct;
+                        if (pctVal > 0) {
+                            hasHardwareFuelReading = true;
+                            vehicle.useVirtualFuelTracking = false;
+                        }
+                        const hwPctKey = `_last_hw_pct_${vehicle.id}`;
+                        const prevHwPct: number | undefined = (this as any)[hwPctKey];
+                        (this as any)[hwPctKey] = pctVal;
+                        const isRealHwRefuel = prevHwPct !== undefined && pctVal > prevHwPct + 2;
+
+                        if (!vehicle.useVirtualFuelTracking || isRealHwRefuel) {
+                            vehicle.fuelLevel = pctVal;
+                            vehicle.remainingFuelPercentage = pctVal;
+                            vehicle.remainingFuel = hwFuel.litres;
+                            this.logger.debug(
+                                `⛽ Hardware fuel sensor updated for ${vehicle.plateNumber}: ${pctVal}% (${hwFuel.litres.toFixed(1)}L)`,
+                            );
+                        }
+                    } else if (loc.trackerOil) {
+                        this.logger.debug(
+                            `📍 trackerOil raw value for ${vehicle.plateNumber}: ${loc.trackerOil} (unrecognized unit, skipping)`,
+                        );
                     }
 
                     // location.currentMileage — most precise mileage, use as highest priority source

@@ -377,8 +377,13 @@ export class ClientOnboardingService implements OnModuleInit {
                 : 100;
         const normalizedSpeedLimitMode =
             payload.speedLimitMode === 'PER_VEHICLE' ? 'PER_VEHICLE' : 'UNIFORM';
+        const normalizedProductTier =
+            payload.plan === 'FLEETOS_LITE' ? 'FLEETOS_LITE' : 'FLEETOS';
         (nextPrefs as any).baseSpeedLimit = normalizedBaseSpeedLimit;
         (nextPrefs as any).speedLimitMode = normalizedSpeedLimitMode;
+        (nextPrefs as any).productTier = normalizedProductTier;
+        (nextPrefs as any).fuelTrackingMode =
+            normalizedProductTier === 'FLEETOS_LITE' ? 'HARDWARE_SENSOR' : 'VIRTUAL_CARD';
 
         await this.companyRepo.update(company.id, {
             taxId: payload.taxId?.trim() || undefined,
@@ -631,8 +636,13 @@ export class ClientOnboardingService implements OnModuleInit {
                 : 100;
         const normalizedSpeedLimitMode =
             payload.speedLimitMode === 'PER_VEHICLE' ? 'PER_VEHICLE' : 'UNIFORM';
+        const normalizedProductTier =
+            payload.plan === 'FLEETOS_LITE' ? 'FLEETOS_LITE' : 'FLEETOS';
         (nextPrefs as any).baseSpeedLimit = normalizedBaseSpeedLimit;
         (nextPrefs as any).speedLimitMode = normalizedSpeedLimitMode;
+        (nextPrefs as any).productTier = normalizedProductTier;
+        (nextPrefs as any).fuelTrackingMode =
+            normalizedProductTier === 'FLEETOS_LITE' ? 'HARDWARE_SENSOR' : 'VIRTUAL_CARD';
 
         await this.companyRepo.update(company.id, { preferences: nextPrefs });
         }

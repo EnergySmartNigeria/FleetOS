@@ -189,13 +189,14 @@ const CompanyPage: React.FC = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const [editCompanyForm, setEditCompanyForm] = useState<UpdateAdminCompanyRequest & { id: string; currentLogoUrl?: string; regions?: string[] }>({
+  const [editCompanyForm, setEditCompanyForm] = useState<UpdateAdminCompanyRequest & { id: string; currentLogoUrl?: string; regions?: string[]; productTier?: 'FLEETOS' | 'FLEETOS_LITE' }>({
     id: '',
     legalName: '',
     contactEmail: '',
     contactPhone: '',
     lowBalanceThreshold: 5000,
     regions: [],
+    productTier: 'FLEETOS',
     currentLogoUrl: undefined,
     maintenanceMode: 'esn_partner',
     preferredMaintenanceVendorId: '',
@@ -390,6 +391,7 @@ const CompanyPage: React.FC = () => {
       contactPhone: company.contactPhone || '',
       lowBalanceThreshold: company.lowBalanceThreshold ?? 5000,
       regions: Array.isArray((company as any).regions) ? (company as any).regions : [],
+      productTier: (company.preferences as any)?.productTier === 'FLEETOS_LITE' ? 'FLEETOS_LITE' : 'FLEETOS',
       currentLogoUrl: company.logoUrl,
       maintenanceMode: ms.mode || 'esn_partner',
       preferredMaintenanceVendorId: ms.vendorId || '',
@@ -516,6 +518,21 @@ const CompanyPage: React.FC = () => {
                   <div className="company-hero-title-row">
                     <h1>{comp.legalName}</h1>
                     <span className="status-badge active">Active</span>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        padding: '3px 10px',
+                        borderRadius: 999,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        background: (comp.preferences as any)?.productTier === 'FLEETOS_LITE' ? '#f0fdfa' : '#fff7ed',
+                        color: (comp.preferences as any)?.productTier === 'FLEETOS_LITE' ? '#0f766e' : '#c2410c',
+                        border: (comp.preferences as any)?.productTier === 'FLEETOS_LITE' ? '1px solid #99f6e4' : '1px solid #fed7aa',
+                      }}
+                    >
+                      {(comp.preferences as any)?.productTier === 'FLEETOS_LITE' ? 'FleetOS Lite' : 'FleetOS Full Suite'}
+                    </span>
                   </div>
                   <div className="company-hero-contacts">
                     <span><Mail size={14} /> {comp.contactEmail}</span>
@@ -1094,6 +1111,16 @@ const CompanyPage: React.FC = () => {
                   onChange={(e) => setEditCompanyForm({ ...editCompanyForm, contactPhone: e.target.value })}
                   placeholder="e.g. 08012345678"
                 />
+              </div>
+              <div className="form-group full-width">
+                <label>Product Tier</label>
+                <select
+                  value={editCompanyForm.productTier || 'FLEETOS'}
+                  onChange={(e) => setEditCompanyForm({ ...editCompanyForm, productTier: e.target.value as 'FLEETOS' | 'FLEETOS_LITE' })}
+                >
+                  <option value="FLEETOS">FleetOS Full Suite (Fuel Cards + Telemetry)</option>
+                  <option value="FLEETOS_LITE">FleetOS Lite (Telemetry &amp; Fuel Sensor Only — No Onafriq)</option>
+                </select>
               </div>
               <div className="form-group full-width">
                 <label><AlertCircle size={15} /> Low Balance Card Threshold (₦)</label>

@@ -131,24 +131,35 @@ export class CompaniesService implements OnModuleInit {
             preferredMaintenancePartnerPhone,
             preferredMaintenancePartnerEmail,
             preferredMaintenancePartnerAddress,
+            productTier,
             password: _ignoredPassword,
             ...dbUpdates
         } = updateCompanyDto as any;
 
-        if (maintenanceMode) {
+        if (maintenanceMode || productTier) {
             const existing = await this.companyRepository.findOne({ where: { id } });
-            const nextPrefs = this.applyMaintenanceSetup(
-                dbUpdates.preferences ?? existing?.preferences ?? {},
-                {
-                    maintenanceMode,
-                    preferredMaintenanceVendorId,
-                    preferredMaintenancePartnerName,
-                    preferredMaintenancePartnerPhone,
-                    preferredMaintenancePartnerEmail,
-                    preferredMaintenancePartnerAddress,
-                },
-                dbUpdates.legalName || existing?.legalName || 'Company',
-            );
+            let nextPrefs = {
+                ...(existing?.preferences && typeof existing.preferences === 'object' ? existing.preferences : {}),
+                ...(dbUpdates.preferences && typeof dbUpdates.preferences === 'object' ? dbUpdates.preferences : {}),
+            };
+            if (maintenanceMode) {
+                nextPrefs = this.applyMaintenanceSetup(
+                    nextPrefs,
+                    {
+                        maintenanceMode,
+                        preferredMaintenanceVendorId,
+                        preferredMaintenancePartnerName,
+                        preferredMaintenancePartnerPhone,
+                        preferredMaintenancePartnerEmail,
+                        preferredMaintenancePartnerAddress,
+                    },
+                    dbUpdates.legalName || existing?.legalName || 'Company',
+                );
+            }
+            if (productTier === 'FLEETOS' || productTier === 'FLEETOS_LITE') {
+                nextPrefs.productTier = productTier;
+                nextPrefs.fuelTrackingMode = productTier === 'FLEETOS_LITE' ? 'HARDWARE_SENSOR' : 'VIRTUAL_CARD';
+            }
             dbUpdates.preferences = nextPrefs;
         }
 

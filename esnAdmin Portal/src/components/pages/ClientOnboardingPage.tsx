@@ -111,6 +111,7 @@ const ClientOnboardingPage: React.FC = () => {
   // Step 1: Company, KYB, Logo & Billing
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [company, setCompany] = useState({
+    plan: 'FLEETOS' as 'FLEETOS' | 'FLEETOS_LITE',
     legalName: '',
     rcNumber: '',
     taxId: '',
@@ -626,6 +627,47 @@ const ClientOnboardingPage: React.FC = () => {
         <div style={cardStyle}>
           <h2 style={{ fontSize: 16, fontWeight: 700, color: '#111827', margin: '0 0 16px' }}>1. Company Profile, KYB, Logo & Billing</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <label style={labelStyle}>Product Tier *</label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
+                {[
+                  {
+                    value: 'FLEETOS' as const,
+                    title: 'FleetOS Full Suite',
+                    desc: 'Onafriq Fuel Cards + Virtual Fuel Calibration + Full Fleet Telemetry',
+                    accent: '#f97316',
+                    bg: '#fff7ed',
+                  },
+                  {
+                    value: 'FLEETOS_LITE' as const,
+                    title: 'FleetOS Lite',
+                    desc: 'Fleet Telemetry & JimiIoT Hardware Fuel Sensor (No Onafriq Cards / Filling Stations)',
+                    accent: '#0d9488',
+                    bg: '#f0fdfa',
+                  },
+                ].map((opt) => {
+                  const active = company.plan === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setCompany({ ...company, plan: opt.value })}
+                      style={{
+                        textAlign: 'left',
+                        padding: '12px 14px',
+                        borderRadius: 10,
+                        border: active ? `2px solid ${opt.accent}` : '1px solid #d1d5db',
+                        background: active ? opt.bg : '#ffffff',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>{opt.title}</div>
+                      <div style={{ fontSize: 11, color: '#6b7280', marginTop: 3 }}>{opt.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div>
               <label style={labelStyle}>Company Legal Name *</label>
               <input style={inputStyle} value={company.legalName} onChange={(e) => setCompany({ ...company, legalName: e.target.value })} placeholder="e.g. IHS Towers Nigeria Ltd" />

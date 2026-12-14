@@ -4,6 +4,17 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.39] — 2026-12-14 *(Production & Staging)*
+### FleetOS Product Tiers (Full Suite vs. Lite), Hardware Fuel Sensor Support & Lite Sidebar Polish
+- **Backend (`jimi-sync.service.ts`, `client-onboarding.service.ts`, `companies.service.ts`, `auth.service.ts`):**
+  - Upgraded JimiIoT hardware fuel sensor parsing (`trackerOil` & `trackerOils`) to handle **Litres (`"45.50L"`, `"180L"`)** from RS485/analog capacitive & ultrasonic fuel probes, **Percentage (`"85.00%"`)**, and **multi-tank `trackerOils` arrays** — automatically disabling virtual fuel tracking when live hardware sensor readings arrive.
+  - Added company-level `productTier` (`FLEETOS` | `FLEETOS_LITE`) and `fuelTrackingMode` (`VIRTUAL_CARD` | `HARDWARE_SENSOR`) in Onboarding, Company Edit, and Auth payloads.
+- **Admin Portal (`ClientOnboardingPage.tsx`, `CompanyPage.tsx`):**
+  - Added **Product Tier** selector (`FleetOS Full Suite` vs. `FleetOS Lite`) during Client Onboarding and inside Company Edit, plus a live tier badge on the Company 360 header.
+- **Client Portal (`platformMode.ts`, `DashboardLayout.tsx`, `DashboardPage.tsx`):**
+  - Removed **Filling Stations** from the **FleetOS Lite** sidebar (alongside Cards & Transactions).
+  - Auto-routed any `FLEETOS_LITE` company directly into the FleetOS Lite interface on login.
+
 ## [v1.21.38] — 2026-12-14 *(Production & Staging)*
 ### Open Fleet Intelligence OS Lite on Production
 - **Client Portal (`AuthLayout.tsx`, `platformMode.ts`):** Unlocked **Fleet Intelligence OS Lite** sign-in and Overview on Production alongside Staging so users can sign into the non-Onafriq FleetOS Lite experience directly on `client.energysmartng.com`.

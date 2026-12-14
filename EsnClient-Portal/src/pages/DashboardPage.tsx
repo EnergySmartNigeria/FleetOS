@@ -35,6 +35,7 @@ const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const { data, isLoading, error } = useAppSelector((state) => state.dashboard);
+  const { user } = useAppSelector((state) => state.auth);
   const { vehicles, isLoading: isVehiclesLoading } = useAppSelector((state) => state.vehicles);
   const { data: intelligenceData, isLoading: isIntelligenceLoading } = useAppSelector((state) => state.driverIntelligence);
 
@@ -217,7 +218,7 @@ const DashboardPage: React.FC = () => {
 
   // ── Render ────────────────────────────────────────────────────────────────
 
-  if (isFleetOsLiteMode()) {
+  if (isFleetOsLiteMode(user)) {
     return (
       <FleetOsLiteOverview
         data={data}

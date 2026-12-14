@@ -209,6 +209,7 @@ export class AuthService {
         companyName: user.company?.legalName,
         region: user.region || null,
         accessRole: user.accessRole || null,
+        productTier: (user.company?.preferences as any)?.productTier || 'FLEETOS',
         companyRegions: Array.isArray(user.company?.regions) ? user.company.regions : [],
       },
     };
