@@ -91,6 +91,13 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
     : esnLogo;
 
   const accessRole: string | null = (user as any)?.accessRole || null;
+  const isFleetOsLite = (() => {
+    try {
+      return localStorage.getItem('fleetos_selected_platform') === 'fleetos_lite';
+    } catch {
+      return false;
+    }
+  })();
   const visibleSidebarItems =
     accessRole && ROLE_ALLOWED_IDS[accessRole]
       ? SIDEBAR_ITEMS.filter((item) => ROLE_ALLOWED_IDS[accessRole]!.includes(item.id))
@@ -129,8 +136,14 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
             className="h-9 w-auto max-w-[148px] object-contain rounded-lg border border-zinc-200/70 bg-white p-1"
           />
           <div className="min-w-0 ml-auto">
-            <span className="inline-flex items-center rounded-md bg-orange-50 px-2 py-0.5 text-[10px] font-semibold text-orange-700 ring-1 ring-inset ring-orange-200/80">
-              FleetOS
+            <span
+              className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-semibold ring-1 ring-inset ${
+                isFleetOsLite
+                  ? 'bg-teal-50 text-teal-700 ring-teal-200/80'
+                  : 'bg-orange-50 text-orange-700 ring-orange-200/80'
+              }`}
+            >
+              {isFleetOsLite ? 'FleetOS Lite' : 'FleetOS'}
             </span>
           </div>
         </div>
