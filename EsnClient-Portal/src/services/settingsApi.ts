@@ -27,6 +27,8 @@ export interface PreferencesUpdate {
     changeThreshold?: number;
     updateFrequency?: string;
   };
+  baseSpeedLimit?: number;
+  speedLimitMode?: 'UNIFORM' | 'PER_VEHICLE';
 }
 
 export const updateCompanyInfo = async (data: CompanySettingsUpdate) => {

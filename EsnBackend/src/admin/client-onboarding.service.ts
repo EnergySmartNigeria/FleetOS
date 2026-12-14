@@ -55,6 +55,7 @@ export interface OnboardingVehicleInput {
     fuelType?: string;
     tankCapacity?: number;
     fuelBaseline?: number;
+    speedLimit?: number;
     lastServiceOdometer?: number;
     lastServiceDate?: string;
     serviceInterval?: number;
@@ -119,6 +120,8 @@ export interface CompleteOnboardingPayload {
     drivers?: OnboardingDriverInput[];
 
     // Step 5: Security, Curfew, Fraud & Ops
+    speedLimitMode?: 'UNIFORM' | 'PER_VEHICLE';
+    baseSpeedLimit?: number;
     curfewEnabled?: boolean;
     curfewStartHour?: number;
     curfewEndHour?: number;
@@ -156,6 +159,7 @@ export class ClientOnboardingService implements OnModuleInit {
             await this.dataSource.query(`ALTER TABLE "drivers" ADD COLUMN IF NOT EXISTS "region" varchar`);
             await this.dataSource.query(`ALTER TABLE "drivers" ADD COLUMN IF NOT EXISTS "isPoolDriver" boolean NOT NULL DEFAULT false`);
             await this.dataSource.query(`ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "accessRole" varchar(40)`);
+            await this.dataSource.query(`ALTER TABLE "vehicles" ADD COLUMN IF NOT EXISTS "speedLimit" double precision`);
             await this.dataSource.query(`
                 CREATE TABLE IF NOT EXISTS "onboarding_invites" (
                     "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -325,6 +329,11 @@ export class ClientOnboardingService implements OnModuleInit {
                 preferredStationBrands: Array.isArray(payload.preferredStationBrands) ? payload.preferredStationBrands : [],
                 authorizedCutoffOfficers: payload.authorizedCutoffOfficers?.trim() || null,
                 makerCheckerApproverEmail: payload.makerCheckerApproverEmail?.trim() || null,
+                speedLimitMode: payload.speedLimitMode === 'PER_VEHICLE' ? 'PER_VEHICLE' : 'UNIFORM',
+                baseSpeedLimit:
+                    payload.baseSpeedLimit != null && Number(payload.baseSpeedLimit) >= 20
+                        ? Number(payload.baseSpeedLimit)
+                        : 100,
                 installPreferredDate: payload.installPreferredDate || null,
                 installNotes: payload.installNotes?.trim() || null,
                 hubs: hubs.map((h) => ({
@@ -361,6 +370,15 @@ export class ClientOnboardingService implements OnModuleInit {
                 }
             }
         }
+
+        const normalizedBaseSpeedLimit =
+            payload.baseSpeedLimit != null && Number(payload.baseSpeedLimit) >= 20
+                ? Number(payload.baseSpeedLimit)
+                : 100;
+        const normalizedSpeedLimitMode =
+            payload.speedLimitMode === 'PER_VEHICLE' ? 'PER_VEHICLE' : 'UNIFORM';
+        (nextPrefs as any).baseSpeedLimit = normalizedBaseSpeedLimit;
+        (nextPrefs as any).speedLimitMode = normalizedSpeedLimitMode;
 
         await this.companyRepo.update(company.id, {
             taxId: payload.taxId?.trim() || undefined,
@@ -541,6 +559,10 @@ export class ClientOnboardingService implements OnModuleInit {
                         department: v.department?.trim() || undefined,
                         tankCapacity: v.tankCapacity ? Number(v.tankCapacity) : undefined,
                         fuelBaseline: v.fuelBaseline ? Number(v.fuelBaseline) : undefined,
+                        speedLimit:
+                            v.speedLimit != null && Number(v.speedLimit) >= 20
+                                ? Number(v.speedLimit)
+                                : null,
                         baseOdometer: baseOdo > 0 ? baseOdo : 0,
                         lastServiceOdometer: baseOdo > 0 ? baseOdo : undefined,
                         lastServiceDate: parsedServiceDate,
@@ -603,7 +625,16 @@ export class ClientOnboardingService implements OnModuleInit {
 
         if (Object.keys(vehicleComplianceMap).length > 0) {
             nextPrefs.onboardingPack.vehicleCompliance = vehicleComplianceMap;
-            await this.companyRepo.update(company.id, { preferences: nextPrefs });
+            const normalizedBaseSpeedLimit =
+            payload.baseSpeedLimit != null && Number(payload.baseSpeedLimit) >= 20
+                ? Number(payload.baseSpeedLimit)
+                : 100;
+        const normalizedSpeedLimitMode =
+            payload.speedLimitMode === 'PER_VEHICLE' ? 'PER_VEHICLE' : 'UNIFORM';
+        (nextPrefs as any).baseSpeedLimit = normalizedBaseSpeedLimit;
+        (nextPrefs as any).speedLimitMode = normalizedSpeedLimitMode;
+
+        await this.companyRepo.update(company.id, { preferences: nextPrefs });
         }
 
         if (validatedInvite?.id) {

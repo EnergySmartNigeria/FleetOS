@@ -116,6 +116,10 @@ export class Vehicle {
     @Column('float', { nullable: true })
     currentSpeed: number;
 
+    @ApiProperty({ description: 'Per-vehicle speed limit in km/h (overrides company base speed limit when set)', example: 100, required: false })
+    @Column('float', { nullable: true })
+    speedLimit: number | null;
+
     @ApiProperty({ description: 'Timestamp of the last location/mileage update from JIMI', required: false })
     @Column({ nullable: true })
     lastLocationUpdate: Date;

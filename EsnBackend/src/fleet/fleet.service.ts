@@ -2451,21 +2451,87 @@ export class FleetService implements OnModuleInit {
             countMap.set(`${row.driverId}_${row.type}`, parseInt(row.count, 10) || 0);
         }
 
+        // Fetch company base speed limit & last 30 days of completed post-trip data for automatic driver intelligence
+        let companyBaseSpeedLimit = 100;
+        try {
+            const coRows = await this.vehicleRepository.manager.query(
+                `SELECT (preferences->>'baseSpeedLimit')::float as "baseSpeedLimit",
+                        (preferences->'onboarding'->>'baseSpeedLimit')::float as "obSpeedLimit"
+                 FROM companies WHERE id = $1 LIMIT 1`,
+                [companyId],
+            );
+            const parsed = Number(coRows?.[0]?.baseSpeedLimit || coRows?.[0]?.obSpeedLimit || 0);
+            if (parsed >= 20) companyBaseSpeedLimit = parsed;
+        } catch {
+            companyBaseSpeedLimit = 100;
+        }
+
+        const since30d = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+        const postTrips = await this.tripRepository
+            .createQueryBuilder('t')
+            .innerJoin('vehicles', 'v', 'v.id = t."vehicleId"')
+            .where('v."companyId" = :companyId', { companyId })
+            .andWhere('t."startTime" >= :since30d', { since30d })
+            .andWhere('t.status = :status', { status: 'completed' })
+            .select([
+                't."vehicleId" AS "vehicleId"',
+                't."maxSpeed" AS "maxSpeed"',
+                't."idlingDuration" AS "idlingDuration"',
+                't.distance AS "distance"',
+            ])
+            .getRawMany();
+
+        const postTripsByVehicle = new Map<string, Array<{ maxSpeed: number; idlingDuration: number; distance: number }>>();
+        for (const row of postTrips) {
+            const vid = row.vehicleId;
+            if (!postTripsByVehicle.has(vid)) postTripsByVehicle.set(vid, []);
+            postTripsByVehicle.get(vid)!.push({
+                maxSpeed: Number(row.maxSpeed || 0),
+                idlingDuration: Number(row.idlingDuration || 0),
+                distance: Number(row.distance || 0),
+            });
+        }
+
         let totalScore = 0;
         let flaggedCount = 0;
         let totalWaste = 0;
 
         const driverItems: DriverIntelligenceItemDto[] = [];
         for (const driver of drivers) {
-            const harshBrakingCount = countMap.get(`${driver.id}_Harsh Braking`) || 0;
-            const speedingCount = countMap.get(`${driver.id}_Speeding`) || 0;
-            const harshAccelCount = countMap.get(`${driver.id}_Harsh Acceleration`) || 0;
-            const idleIncidentsCount = countMap.get(`${driver.id}_Idle Violation`) || 0;
-            const idlingMin = idleIncidentsCount * 15;
-
-            // Aligned scoring logic with Driver Performance scorecard (65% Safety + 35% Fuel Efficiency)
             const assignedVehicle = driver.vehicles && driver.vehicles.length > 0 ? driver.vehicles[0] : null;
             const hasIot = Boolean(assignedVehicle && assignedVehicle.imei && assignedVehicle.imei.trim() !== '');
+            const effectiveSpeedLimit = Number(
+                (assignedVehicle as any)?.speedLimit || companyBaseSpeedLimit || 100,
+            );
+
+            // Evaluate completed post-trip telemetry for all vehicles assigned to this driver (no trip scheduling required)
+            const driverVehicleIds = (driver.vehicles || []).map((v) => v.id);
+            let postTripSpeedingCount = 0;
+            let postTripIdlingMin = 0;
+            let tripsEvaluated = 0;
+            for (const vid of driverVehicleIds) {
+                const vTrips = postTripsByVehicle.get(vid) || [];
+                const vObj = (driver.vehicles || []).find((v) => v.id === vid);
+                const vLimit = Number((vObj as any)?.speedLimit || companyBaseSpeedLimit || 100);
+                for (const tr of vTrips) {
+                    tripsEvaluated++;
+                    if (tr.maxSpeed > vLimit && tr.maxSpeed <= 240) {
+                        postTripSpeedingCount++;
+                    }
+                    if (tr.idlingDuration > 0) {
+                        postTripIdlingMin += Math.round(tr.idlingDuration);
+                    }
+                }
+            }
+
+            const harshBrakingCount = countMap.get(`${driver.id}_Harsh Braking`) || 0;
+            const incidentSpeedingCount = countMap.get(`${driver.id}_Speeding`) || 0;
+            const speedingCount = Math.max(incidentSpeedingCount, postTripSpeedingCount);
+            const harshAccelCount = countMap.get(`${driver.id}_Harsh Acceleration`) || 0;
+            const idleIncidentsCount = countMap.get(`${driver.id}_Idle Violation`) || 0;
+            const idlingMin = Math.max(idleIncidentsCount * 15, postTripIdlingMin);
+
+            // Aligned scoring logic with Driver Performance scorecard (65% Safety + 35% Fuel Efficiency)
 
             const safetyDeductions =
                 speedingCount * 5 + harshBrakingCount * 5 + harshAccelCount * 4 + idleIncidentsCount * 3;
@@ -2535,6 +2601,8 @@ export class FleetService implements OnModuleInit {
                 consumption,
                 hasIot,
                 score,
+                effectiveSpeedLimit,
+                tripsEvaluated,
                 trainingStatus: driver.isEnrolledInTraining ? 'Enrolled' : (score < 75 ? 'Recommended' : 'Clear'),
                 enrollmentReason
             } as any);

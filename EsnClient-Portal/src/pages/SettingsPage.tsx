@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import DashboardLayout from '@/layouts/DashboardLayout';
-import { uploadCompanyLogo, updateCompanyInfo } from '@/services/settingsApi';
+import { uploadCompanyLogo, updateCompanyInfo, updatePreferences } from '@/services/settingsApi';
 import { getAiBillingStatus, updateByokSettings } from '@/services/aiAgentsService';
 import api from '@/services/api';
 import { useAppSelector, useAppDispatch } from '@/store';
@@ -78,17 +78,22 @@ const CompanyTab = () => {
     taxId: '',
     contactEmail: '',
     contactPhone: '',
-    address: ''
+    address: '',
+    baseSpeedLimit: '100',
+    speedLimitMode: 'UNIFORM' as 'UNIFORM' | 'PER_VEHICLE',
   });
 
   useEffect(() => {
     if (user) {
+      const prefs = (user as any).companyPreferences || {};
       setFormData({
         legalName: user.companyName || '',
         taxId: user.companyTaxId || '',
         contactEmail: user.companyContactEmail || '',
         contactPhone: user.companyContactPhone || '',
-        address: user.companyAddress || ''
+        address: user.companyAddress || '',
+        baseSpeedLimit: String(prefs.baseSpeedLimit || prefs.onboarding?.baseSpeedLimit || 100),
+        speedLimitMode: prefs.speedLimitMode === 'PER_VEHICLE' ? 'PER_VEHICLE' : 'UNIFORM',
       });
     }
   }, [user]);
@@ -103,9 +108,20 @@ const CompanyTab = () => {
   const handleSaveInfo = async () => {
     setIsSaving(true);
     try {
-      await updateCompanyInfo(formData);
+      await updateCompanyInfo({
+        legalName: formData.legalName,
+        taxId: formData.taxId,
+        contactEmail: formData.contactEmail,
+        contactPhone: formData.contactPhone,
+        address: formData.address,
+      });
+      const parsedSpeed = Number(formData.baseSpeedLimit);
+      await updatePreferences({
+        baseSpeedLimit: Number.isFinite(parsedSpeed) && parsedSpeed >= 20 ? parsedSpeed : 100,
+        speedLimitMode: formData.speedLimitMode,
+      });
       await dispatch(getCurrentUser());
-      alert('Company information updated successfully');
+      alert('Company information and speed limit policy updated successfully');
     } catch (error) {
       console.error(error);
       alert('Failed to update company information');
@@ -213,6 +229,45 @@ const CompanyTab = () => {
           onChange={handleChange}
           className="w-full px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500 transition-colors"
         />
+      </div>
+
+      {/* Fleet Base Speed Limit Policy */}
+      <div className="md:col-span-2 border-t border-gray-100 pt-5 mt-2">
+        <h3 className="text-sm font-semibold text-gray-900 mb-1">Fleet Speed Limit Policy</h3>
+        <p className="text-xs text-gray-500 mb-4">
+          Used automatically for post-trip Driver Intelligence overspeed scoring and as the default Base Speed Limit when scheduling trips.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Speed Limit Mode</label>
+            <select
+              value={formData.speedLimitMode}
+              onChange={(e) =>
+                setFormData((prev) => ({
+                  ...prev,
+                  speedLimitMode: e.target.value as 'UNIFORM' | 'PER_VEHICLE',
+                }))
+              }
+              className="w-full px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
+            >
+              <option value="UNIFORM">Uniform Base Speed Limit across entire fleet</option>
+              <option value="PER_VEHICLE">Per-Vehicle Speed Limits (with company fallback)</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Base Speed Limit (km/h)</label>
+            <input
+              type="number"
+              min={20}
+              max={200}
+              name="baseSpeedLimit"
+              value={formData.baseSpeedLimit}
+              onChange={handleChange}
+              placeholder="e.g. 100"
+              className="w-full px-4 py-2 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-orange-500/20 focus:border-orange-500"
+            />
+          </div>
+        </div>
       </div>
     </div>
     

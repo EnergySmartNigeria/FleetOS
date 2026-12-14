@@ -401,6 +401,13 @@ const TripManagementPage: React.FC = () => {
     };
   }, [trips, summary, benchmarkFuelPrice]);
 
+  const authUser = useAppSelector((state) => state.auth.user) as any;
+  const companyBaseSpeedLimit: number = Number(
+    authUser?.companyPreferences?.baseSpeedLimit ||
+    authUser?.companyPreferences?.onboarding?.baseSpeedLimit ||
+    100
+  );
+
   const [tripForm, setTripForm] = useState({
     title: '',
     startLocation: '',
@@ -408,8 +415,20 @@ const TripManagementPage: React.FC = () => {
     scheduledStart: '',
     assignedVehicle: '',
     assignedDriver: '',
-    speedLimit: '80',
+    useBaseSpeedLimit: true,
+    speedLimit: String(companyBaseSpeedLimit),
   });
+
+  const selectedVehicleObj = React.useMemo(
+    () => (fleetSummary || []).find((v: any) => v.id === tripForm.assignedVehicle) || null,
+    [fleetSummary, tripForm.assignedVehicle]
+  );
+  const selectedVehicleSpeedLimit = Number((selectedVehicleObj as any)?.speedLimit || 0);
+  const resolvedBaseSpeedLimit = selectedVehicleSpeedLimit >= 20 ? selectedVehicleSpeedLimit : companyBaseSpeedLimit;
+  const baseSpeedSourceLabel =
+    selectedVehicleSpeedLimit >= 20
+      ? `Vehicle limit (${selectedVehicleSpeedLimit} km/h)`
+      : `Company base limit (${companyBaseSpeedLimit} km/h)`;
 
   const [tripStops, setTripStops] = useState<Array<{
     location: string;
@@ -638,6 +657,10 @@ const TripManagementPage: React.FC = () => {
           ...(s.notes.trim() ? { notes: s.notes.trim() } : {}),
         }));
 
+      const effectiveTripSpeedLimit = tripForm.useBaseSpeedLimit
+        ? resolvedBaseSpeedLimit
+        : Number(tripForm.speedLimit);
+
       await dispatch(createTrip({
         tripName: tripForm.title || `Trip to ${tripForm.endLocation}`,
         vehicleId: tripForm.assignedVehicle,
@@ -645,7 +668,7 @@ const TripManagementPage: React.FC = () => {
         startLocation: tripForm.startLocation,
         endLocation: tripForm.endLocation,
         ...(tripForm.assignedDriver.trim() ? { driverName: tripForm.assignedDriver.trim() } : {}),
-        ...(Number(tripForm.speedLimit) > 0 ? { maxSpeed: Number(tripForm.speedLimit) } : {}),
+        ...(effectiveTripSpeedLimit > 0 ? { maxSpeed: effectiveTripSpeedLimit } : {}),
         ...(validStops.length > 0 ? { stops: validStops } : {}),
       })).unwrap();
       alert(validStops.length > 0 ? `Multi-stop trip (${validStops.length} intermediate stop${validStops.length > 1 ? 's' : ''}) scheduled successfully!` : 'Trip scheduled successfully!');
@@ -656,7 +679,8 @@ const TripManagementPage: React.FC = () => {
         scheduledStart: '',
         assignedVehicle: '',
         assignedDriver: '',
-        speedLimit: '80',
+        useBaseSpeedLimit: true,
+        speedLimit: String(companyBaseSpeedLimit),
       });
       setTripStops([]);
       dispatch(fetchTrips());
@@ -1682,19 +1706,42 @@ const TripManagementPage: React.FC = () => {
                       </datalist>
                     </div>
 
-                    {/* Speed Limit (km/h) */}
+                    {/* Speed Limit (km/h) with Use Base Speed Limit toggle */}
                     <div>
-                      <label className="block text-sm font-medium text-gray-700 mb-2">Speed Limit (km/h)</label>
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <label className="block text-sm font-medium text-gray-700">Speed Limit (km/h)</label>
+                        <label className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-700 cursor-pointer select-none">
+                          <input
+                            type="checkbox"
+                            checked={tripForm.useBaseSpeedLimit}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setTripForm({
+                                ...tripForm,
+                                useBaseSpeedLimit: checked,
+                                speedLimit: checked ? String(resolvedBaseSpeedLimit) : (tripForm.speedLimit || String(resolvedBaseSpeedLimit)),
+                              });
+                            }}
+                            className="rounded border-gray-300 accent-orange-500"
+                          />
+                          <span>Use Base Speed Limit ({resolvedBaseSpeedLimit} km/h)</span>
+                        </label>
+                      </div>
                       <input
                         type="number"
                         min="20"
                         max="200"
-                        value={tripForm.speedLimit}
+                        disabled={tripForm.useBaseSpeedLimit}
+                        value={tripForm.useBaseSpeedLimit ? String(resolvedBaseSpeedLimit) : tripForm.speedLimit}
                         onChange={(e) => setTripForm({ ...tripForm, speedLimit: e.target.value })}
-                        placeholder="e.g. 80"
-                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                        placeholder="e.g. 100"
+                        className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent disabled:bg-gray-100 disabled:text-gray-600"
                       />
-                      <p className="text-xs text-gray-400 mt-1">Triggers an overspeeding alert if exceeded during this trip</p>
+                      <p className="text-xs text-gray-400 mt-1">
+                        {tripForm.useBaseSpeedLimit
+                          ? `Using ${baseSpeedSourceLabel} set at onboarding. Uncheck to set a custom limit for this trip.`
+                          : 'Custom speed limit for this trip. Triggers an overspeeding alert if exceeded.'}
+                      </p>
                     </div>
                   </div>
 

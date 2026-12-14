@@ -682,7 +682,27 @@ export class JimiSyncService {
                                 }
                             }
 
-                            const speedLimit = Number(activeTrip?.maxSpeed || 0);
+                            // Resolve effective speed limit: scheduled trip override -> vehicle limit -> company base speed limit
+                            let companyBaseSpeed = 0;
+                            if (!activeTrip?.maxSpeed && !vehicle.speedLimit && vehicle.companyId) {
+                                try {
+                                    const coRows = await this.vehicleRepository.manager.query(
+                                        `SELECT (preferences->>'baseSpeedLimit')::float as "baseSpeedLimit",
+                                                (preferences->'onboarding'->>'baseSpeedLimit')::float as "obSpeedLimit"
+                                         FROM companies WHERE id = $1 LIMIT 1`,
+                                        [vehicle.companyId],
+                                    );
+                                    companyBaseSpeed = Number(coRows?.[0]?.baseSpeedLimit || coRows?.[0]?.obSpeedLimit || 0);
+                                } catch {
+                                    companyBaseSpeed = 0;
+                                }
+                            }
+                            const speedLimit = Number(
+                                activeTrip?.maxSpeed ||
+                                (vehicle as any).speedLimit ||
+                                companyBaseSpeed ||
+                                0,
+                            );
                             if (speedLimit > 0 && vehicle.currentSpeed > speedLimit) {
                                 vehicleAlarms.push({
                                     imei: vehicle.imei,

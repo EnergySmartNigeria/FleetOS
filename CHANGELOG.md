@@ -4,6 +4,16 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.27] — 2026-12-14 *(Production & Staging)*
+### Flexible Base Speed Limits (Onboarding, Settings & Trip Scheduling) & Post-Trip Driver Intelligence
+- **Backend (`vehicle.entity.ts`, `client-onboarding.service.ts`, `jimi-sync.service.ts`, `fleet.service.ts`):**
+  - Added company-level `speedLimitMode` (`UNIFORM` | `PER_VEHICLE`) and `baseSpeedLimit` plus per-vehicle `vehicle.speedLimit` during onboarding (with safe `ALTER TABLE vehicles ADD COLUMN IF NOT EXISTS "speedLimit"` migration).
+  - Updated live overspeeding detection in `jimi-sync.service.ts` to enforce `activeTrip.maxSpeed || vehicle.speedLimit || company.baseSpeedLimit` even on unscheduled trips.
+  - Upgraded `getDriverIntelligence` to evaluate the last 30 days of completed **post-trip telemetry** for every driver assigned to a vehicle (comparing `trip.maxSpeed` against the vehicle/company base speed limit and aggregating real post-trip idling minutes) — eliminating the need to schedule every trip manually.
+- **Client Portal (`TripManagementPage.tsx`, `SettingsPage.tsx`, `settingsApi.ts`):**
+  - Added the **`Use Base Speed Limit`** checkbox (checked by default) to Trip Scheduling, auto-resolving the vehicle's assigned limit or company base limit from onboarding, and unlocking a custom speed limit input when unchecked.
+  - Added **Fleet Speed Limit Policy** (`Uniform` vs `Per-Vehicle` + `Base Speed Limit km/h`) in **Settings → Company**.
+
 ## [v1.21.25] — 2026-12-14 *(Production & Staging)*
 ### 3-Level Card Load Authorization, Breakdown & Tow Truck Dispatch, shadcn/ui Refresh, Fleet Intelligence OS Login & Trip Report Fuel Markers
 - **3-Level Card Load Authorization (`card-load.service.ts`, `card-load.controller.ts`, `CardLoadApprovalPanel.tsx`, `DashboardLayout.tsx`, `ProfilePage.tsx`):**
