@@ -46,7 +46,7 @@ const FAULT_CATEGORIES = [
 ];
 
 const isTowingPartner = (v: MaintenanceVendor) => {
-  const hay = `${v.specialty || ''} ${v.name || ''} ${v.notes || ''}`.toLowerCase();
+  const hay = `${v.specialty || ''} ${v.name || ''} ${(v as any).notes || ''}`.toLowerCase();
   return hay.includes('tow') || hay.includes('rescue') || hay.includes('recovery') || hay.includes('roadside');
 };
 
@@ -93,12 +93,12 @@ const ReportBreakdownModal: React.FC<ReportBreakdownModalProps> = ({
       : null;
 
   const sortedTowVendors = useMemo(() => {
-    const active = (vendors || []).filter((v) => v.isActive !== false);
+    const active = (vendors || []).filter((v) => (v as any).isActive !== false);
     return [...active].sort((a, b) => Number(isTowingPartner(b)) - Number(isTowingPartner(a)));
   }, [vendors]);
 
   const workshopOptions = useMemo(
-    () => (vendors || []).filter((v) => v.isActive !== false && !isTowingPartner(v)),
+    () => (vendors || []).filter((v) => (v as any).isActive !== false && !isTowingPartner(v)),
     [vendors]
   );
 
@@ -139,17 +139,17 @@ const ReportBreakdownModal: React.FC<ReportBreakdownModalProps> = ({
         type: 'BREAKDOWN',
         title: `${requiresTowing ? 'Breakdown & Tow' : 'Roadside Breakdown'}: ${category}`,
         description: description.trim() || `${category} reported for ${selectedVehicle?.plateNumber || 'vehicle'}.`,
-        serviceCenter: vendorName || undefined,
-        vendorEmail,
-        vendorPhone,
+        ...(vendorName ? { serviceCenter: vendorName } : {}),
+        ...(vendorEmail ? { vendorEmail } : {}),
+        ...(vendorPhone ? { vendorPhone } : {}),
         isBreakdown: true,
         breakdownCategory: category,
-        breakdownLat: liveLat ?? undefined,
-        breakdownLng: liveLng ?? undefined,
-        breakdownAddress: liveAddress || undefined,
+        ...(liveLat != null ? { breakdownLat: liveLat } : {}),
+        ...(liveLng != null ? { breakdownLng: liveLng } : {}),
+        ...(liveAddress ? { breakdownAddress: liveAddress } : {}),
         requiresTowing,
-        dropoffWorkshop: requiresTowing ? dropoffWorkshop.trim() || undefined : undefined,
-        driverPhone: driverPhone.trim() || undefined,
+        ...(requiresTowing && dropoffWorkshop.trim() ? { dropoffWorkshop: dropoffWorkshop.trim() } : {}),
+        ...(driverPhone.trim() ? { driverPhone: driverPhone.trim() } : {}),
       });
 
       let dispatchRes: DispatchWorkOrderResponse | null = null;
@@ -157,8 +157,8 @@ const ReportBreakdownModal: React.FC<ReportBreakdownModalProps> = ({
         try {
           dispatchRes = await dispatchWorkOrderToVendor(wo.id, {
             vendorName: vendorName || 'Roadside / Tow Partner',
-            vendorEmail,
-            vendorPhone,
+            ...(vendorEmail ? { vendorEmail } : {}),
+            ...(vendorPhone ? { vendorPhone } : {}),
             sendEmail: Boolean(vendorEmail),
           });
         } catch {
@@ -175,7 +175,7 @@ const ReportBreakdownModal: React.FC<ReportBreakdownModalProps> = ({
           vendorName: vendorName || 'Tow / Rescue Partner',
           vendorPhone: vendorPhone || null,
           mapsUrl,
-          dropoff: dropoffWorkshop.trim() || undefined,
+          ...(dropoffWorkshop.trim() ? { dropoff: dropoffWorkshop.trim() } : {}),
         });
       } else {
         resetAndClose();

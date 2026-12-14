@@ -705,11 +705,14 @@ export class ReportsService {
         const fuelPurchases = await this.transactionRepository.query(`
             SELECT COALESCE(t."vehicleId"::uuid, c."vehicleId"::uuid) as "vehicleId",
                    t."transactionDate", t."transactionTime", t."createdAt", t.amount,
-                   ft."mileageAtTransaction"
+                   t."merchantName", t.description,
+                   ft."mileageAtTransaction",
+                   v."plateNumber", v."assignedDriver", v."currentMileage"
             FROM transactions t
             INNER JOIN users u ON u.id = t."userId"::uuid
             LEFT JOIN onafriq_cards c ON c."onafriqAccountId" = t."onafriqAccountId"
             LEFT JOIN fuel_transactions ft ON ft."onafriqTransactionId"::text = t."onafriqTransactionId"::text
+            LEFT JOIN vehicles v ON v.id = COALESCE(t."vehicleId"::uuid, c."vehicleId"::uuid)
             WHERE u."companyId" = $1
               AND t.type != 'card_load'
               AND COALESCE(t."vehicleId"::uuid, c."vehicleId"::uuid) IS NOT NULL
@@ -717,6 +720,36 @@ export class ReportsService {
                      t."transactionTime" ASC NULLS FIRST,
                      t."createdAt" ASC
         `, [companyId]);
+
+        // Reconstruct fallback odometer backwards from vehicle.currentMileage for trips with null startMileage/endMileage (e.g. VL863 mileage-fallback trips)
+        const reconstructedOdoByTripId = new Map<string, { beforeNum: number; afterNum: number }>();
+        const tripsByVehicleDesc = new Map<string, any[]>();
+        for (const t of trips) {
+            if (!tripsByVehicleDesc.has(t.vehicleId)) tripsByVehicleDesc.set(t.vehicleId, []);
+            tripsByVehicleDesc.get(t.vehicleId)!.push(t);
+        }
+        for (const [, vTripsDesc] of tripsByVehicleDesc.entries()) {
+            let runningEndOdo = parseFloat(vTripsDesc[0]?.currentMileage || 0);
+            if (!runningEndOdo || runningEndOdo <= 0) continue;
+            for (const t of vTripsDesc) {
+                const dist = Math.max(0, parseFloat(t.distance || 0));
+                if (t.startMileage == null && t.endMileage == null) {
+                    const after = runningEndOdo;
+                    const before = Math.max(0, after - dist);
+                    reconstructedOdoByTripId.set(t.id, { beforeNum: before, afterNum: after });
+                    runningEndOdo = before;
+                } else {
+                    const baseOdo = parseFloat(t.baseOdometer || 0);
+                    const initDev = parseFloat(t.initialDeviceMileage || 0);
+                    const rawStart = t.startMileage != null ? parseFloat(t.startMileage) : null;
+                    const rawEnd = t.endMileage != null ? parseFloat(t.endMileage) : null;
+                    const refM = rawStart ?? rawEnd;
+                    const off = refM != null && refM >= initDev ? initDev : 0;
+                    const calcBefore = rawStart != null ? baseOdo + (rawStart - off) : Math.max(0, (rawEnd != null ? baseOdo + (rawEnd - off) : runningEndOdo) - dist);
+                    runningEndOdo = calcBefore;
+                }
+            }
+        }
 
         const computeTripOdo = (t: any) => {
             const dist = parseFloat(t.distance || 0);
@@ -739,6 +772,10 @@ export class ReportsService {
             } else if (rawEnd != null) {
                 afterNum = baseOdo + (rawEnd - offset);
                 beforeNum = Math.max(0, afterNum - dist);
+            } else if (reconstructedOdoByTripId.has(t.id)) {
+                const rec = reconstructedOdoByTripId.get(t.id)!;
+                beforeNum = rec.beforeNum;
+                afterNum = rec.afterNum;
             }
             return { beforeNum, afterNum, dist };
         };
@@ -769,7 +806,7 @@ export class ReportsService {
         }
 
         // Build distinct refueling stops (odometer readings at each fuel purchase) per vehicle
-        const vehicleRefuelStops = new Map<string, Array<{ txTimeMs: number; odo: number; amount: number }>>();
+        const vehicleRefuelStops = new Map<string, Array<{ txTimeMs: number; odo: number; amount: number; plateNumber: string; driver: string; station: string }>>();
         for (const fp of fuelPurchases) {
             const vId = fp.vehicleId;
             const txTimeMs = parseWatTimestamp(
@@ -781,7 +818,12 @@ export class ReportsService {
             const vTrips = vehicleTripsChrono.get(vId) || [];
             let resolvedOdo: number | null = null;
 
-            if (vTrips.length > 0) {
+            if (fp.mileageAtTransaction != null) {
+                const mVal = parseFloat(fp.mileageAtTransaction);
+                if (!isNaN(mVal) && mVal > 0) resolvedOdo = mVal;
+            }
+
+            if (resolvedOdo == null && vTrips.length > 0) {
                 // Find the last trip before or at txTimeMs and the first trip after txTimeMs
                 let prevTrip: (typeof vTrips)[0] | null = null;
                 let nextTrip: (typeof vTrips)[0] | null = null;
@@ -801,9 +843,9 @@ export class ReportsService {
                 }
             }
 
-            if (resolvedOdo == null && fp.mileageAtTransaction != null) {
-                const mVal = parseFloat(fp.mileageAtTransaction);
-                if (!isNaN(mVal) && mVal > 0) resolvedOdo = mVal;
+            if (resolvedOdo == null && fp.currentMileage != null) {
+                const cm = parseFloat(fp.currentMileage);
+                if (!isNaN(cm) && cm > 0) resolvedOdo = cm;
             }
 
             if (resolvedOdo != null) {
@@ -811,9 +853,16 @@ export class ReportsService {
                 if (!vehicleRefuelStops.has(vId)) vehicleRefuelStops.set(vId, []);
                 const stops = vehicleRefuelStops.get(vId)!;
                 const lastStop = stops[stops.length - 1];
-                // Merge multiple POS swipes at the same refueling stop (where odometer hasn't moved)
-                if (!lastStop || Math.abs(resolvedOdo - lastStop.odo) >= 0.5) {
-                    stops.push({ txTimeMs, odo: resolvedOdo, amount: txAmt });
+                // Merge multiple POS swipes at the same refueling stop (within 20 mins and <0.5 km)
+                if (!lastStop || Math.abs(resolvedOdo - lastStop.odo) >= 0.5 || Math.abs(txTimeMs - lastStop.txTimeMs) > 20 * 60 * 1000) {
+                    stops.push({
+                        txTimeMs,
+                        odo: resolvedOdo,
+                        amount: txAmt,
+                        plateNumber: fp.plateNumber || 'Vehicle',
+                        driver: fp.assignedDriver || 'Unassigned',
+                        station: fp.merchantName || fp.description || 'Filling Station',
+                    });
                 } else {
                     lastStop.amount += txAmt;
                 }
@@ -824,20 +873,36 @@ export class ReportsService {
         let totalFuel = 0;
         let completedCount = 0;
 
-        // Identify the first trip after each refueling stop so we can mark it on the report
-        const fuelMarkedTripIds = new Map<string, number>();
+        // Identify the first trip after each refueling stop (matching by timestamp first, then odometer)
+        // AND keep track of in-range fuel stops that had no subsequent trip yet (e.g. fuel bought this morning)
+        const fuelMarkedTripIds = new Map<string, { amount: number; odo: number }>();
+        const unmatchedInRangeStops: Array<{ txTimeMs: number; odo: number; amount: number; plateNumber: string; driver: string; station: string }> = [];
+        const startMsWindow = start.getTime();
+        const endMsWindow = end.getTime();
+
         for (const [vId, stops] of vehicleRefuelStops.entries()) {
             const vTripsAsc = trips
                 .filter((tr: any) => tr.vehicleId === vId)
                 .slice()
                 .reverse();
             for (const stop of stops) {
-                const match = vTripsAsc.find((tr: any) => {
-                    const { beforeNum } = computeTripOdo(tr);
-                    return beforeNum != null && beforeNum >= stop.odo - 0.5;
-                });
+                if (stop.txTimeMs < startMsWindow - 24 * 3600 * 1000 || stop.txTimeMs > endMsWindow) {
+                    continue;
+                }
+                const matchByTime = vTripsAsc.find(
+                    (tr: any) => new Date(tr.startTime).getTime() >= stop.txTimeMs - 10 * 60 * 1000,
+                );
+                const matchByOdo = !matchByTime
+                    ? vTripsAsc.find((tr: any) => {
+                          const { beforeNum } = computeTripOdo(tr);
+                          return beforeNum != null && beforeNum >= stop.odo - 0.5;
+                      })
+                    : null;
+                const match = matchByTime || matchByOdo;
                 if (match && !fuelMarkedTripIds.has(match.id)) {
-                    fuelMarkedTripIds.set(match.id, stop.amount);
+                    fuelMarkedTripIds.set(match.id, { amount: stop.amount, odo: stop.odo });
+                } else if (!match && stop.txTimeMs >= startMsWindow && stop.txTimeMs <= endMsWindow) {
+                    unmatchedInRangeStops.push(stop);
                 }
             }
         }
@@ -851,8 +916,9 @@ export class ReportsService {
             let odoBeforeFuelPurchase = 'N/A';
             let distanceCoveredAfterFuelPurchase = 'N/A';
             let odoAfterFuelPurchase = 'N/A';
-            const fuelPurchaseAmount = fuelMarkedTripIds.get(t.id);
-            const fuelPurchased = fuelPurchaseAmount !== undefined;
+            const fuelMark = fuelMarkedTripIds.get(t.id);
+            const fuelPurchaseAmount = fuelMark?.amount;
+            const fuelPurchased = fuelMark !== undefined;
 
             const stops = vehicleRefuelStops.get(t.vehicleId) || [];
             const vTrips = vehicleTripsChrono.get(t.vehicleId) || [];
@@ -903,6 +969,7 @@ export class ReportsService {
 
             return {
                 date: new Date(t.startTime).toLocaleString('en-US', {
+                    timeZone: 'Africa/Lagos',
                     month: 'numeric',
                     day: 'numeric',
                     year: 'numeric',
@@ -912,7 +979,7 @@ export class ReportsService {
                 }),
                 plateNumber: t.plateNumber,
                 driver: t.assignedDriver || 'Unassigned',
-                odometerBeforeFuelPurchase: odoBeforeFuelPurchase,
+                odometerBeforeFuelPurchase: fuelMark ? fuelMark.odo.toFixed(1) : odoBeforeFuelPurchase,
                 distanceCoveredAfterFuelPurchase: distanceCoveredAfterFuelPurchase,
                 odometerAfterFuelPurchase: odoAfterFuelPurchase,
                 from: t.startLocation || 'N/A',
@@ -929,6 +996,40 @@ export class ReportsService {
             };
         });
 
+        // Prepend standalone fuel-purchase marker rows for fuel bought in-window with no subsequent trip yet
+        const standaloneFuelRows = unmatchedInRangeStops
+            .sort((a, b) => b.txTimeMs - a.txTimeMs)
+            .map((stop) => ({
+                date: new Date(stop.txTimeMs).toLocaleString('en-US', {
+                    timeZone: 'Africa/Lagos',
+                    month: 'numeric',
+                    day: 'numeric',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: true,
+                }),
+                plateNumber: stop.plateNumber,
+                driver: stop.driver,
+                odometerBeforeFuelPurchase: stop.odo.toFixed(1),
+                distanceCoveredAfterFuelPurchase: '0.0',
+                odometerAfterFuelPurchase: stop.odo.toFixed(1),
+                from: `Fuel Purchase — ${stop.station}`,
+                to: 'Refueling Stop',
+                odometerBefore: stop.odo.toFixed(1),
+                distanceKm: '0.0',
+                odometerAfter: stop.odo.toFixed(1),
+                fuelLitres: '0.0',
+                efficiencyL100km: '0.00',
+                avgSpeedKmh: '0.0',
+                idlingMins: 0,
+                status: 'fuel_purchase',
+                fuelPurchased: true,
+                fuelPurchaseAmount: Math.round(stop.amount),
+            }));
+
+        const allRows = [...standaloneFuelRows, ...rows];
+
         return {
             summary: {
                 totalTrips: trips.length,
@@ -936,7 +1037,7 @@ export class ReportsService {
                 totalDistanceKm: totalDist.toFixed(1),
                 totalFuelLitres: totalFuel.toFixed(1),
             },
-            rows,
+            rows: allRows,
         };
     }
 
