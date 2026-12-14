@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.37] — 2026-12-14 *(Staging)*
+### FleetOS Lite Overview Page & Non-Onafriq Sidebar (Staging)
+- **Client Portal (`platformMode.ts`, `DashboardLayout.tsx`, `FleetOsLiteOverview.tsx`, `DashboardPage.tsx`):**
+  - Scoped **FleetOS Lite** sidebar to exclude Onafriq card modules (`Cards`, `Transactions`) and keep all fleet, telemetry, fuel, driver safety, compliance, maintenance, AI Agents, and reports features.
+  - Built the dedicated **FleetOS Lite Overview** page (`FleetOsLiteOverview.tsx`) with zero Onafriq/card widgets: 4 pure fleet & telemetry KPIs (`Total Fleet Vehicles`, `Online / Active Fleet`, `Low Fuel Alerts`, `Avg Driver Safety Score`), physical fuel consumption trend (Litres), prioritized vehicle fuel-level bars, and a clean non-card fleet status table with CSV export.
+
 ## [v1.21.36] — 2026-12-14 *(Production & Staging)*
 ### Unify Root `/` and `/auth` Login Experience
 - **Client Portal (`EsnClient-Portal/src/App.tsx`):** Updated root route `/` (`client.energysmartng.com`) to render the unified `AuthLayout` (**Fleet Intelligence OS** / **Fleet Intelligence OS Lite**) instead of the legacy `HomePage`, so both `client.energysmartng.com` and `client.energysmartng.com/auth` serve the exact same login screen.

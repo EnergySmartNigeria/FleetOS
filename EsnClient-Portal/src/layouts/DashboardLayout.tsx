@@ -27,6 +27,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useAppSelector } from '@/store';
+import { isFleetOsLiteMode } from '@/utils/platformMode';
 import esnLogo from '@/assets/esn.jpeg';
 
 interface DashboardLayoutProps {
@@ -91,19 +92,23 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
     : esnLogo;
 
   const accessRole: string | null = (user as any)?.accessRole || null;
-  const isFleetOsLite = (() => {
-    try {
-      const h = typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
-      const isStaging = h.startsWith('staging-') || h === 'localhost' || h === '127.0.0.1';
-      return isStaging && localStorage.getItem('fleetos_selected_platform') === 'fleetos_lite';
-    } catch {
-      return false;
-    }
-  })();
-  const visibleSidebarItems =
+  const isFleetOsLite = isFleetOsLiteMode();
+
+  // FleetOS Lite = FleetOS without Onafriq (hide Cards & Card Transactions)
+  const LITE_EXCLUDED_IDS = new Set(['cards', 'transactions']);
+  const roleScopedItems =
     accessRole && ROLE_ALLOWED_IDS[accessRole]
       ? SIDEBAR_ITEMS.filter((item) => ROLE_ALLOWED_IDS[accessRole]!.includes(item.id))
       : SIDEBAR_ITEMS;
+  const visibleSidebarItems = isFleetOsLite
+    ? roleScopedItems
+        .filter((item) => !LITE_EXCLUDED_IDS.has(item.id))
+        .map((item) =>
+          item.section === 'Cards & Finance'
+            ? { ...item, section: 'Analytics & Oversight' }
+            : item
+        )
+    : roleScopedItems;
 
   React.useEffect(() => {
     const isCardLoadScoped =

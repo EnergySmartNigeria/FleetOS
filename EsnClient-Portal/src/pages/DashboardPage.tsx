@@ -16,6 +16,8 @@ import { fetchDashboard } from '@/store/slices/dashboardSlice';
 import { fetchVehicles, deleteVehicle } from '@/store/slices/vehiclesSlice';
 import { fetchDriverIntelligence } from '@/store/slices/driverIntelligenceSlice';
 import DriverEnrollmentModal from '@/components/modals/DriverEnrollmentModal';
+import FleetOsLiteOverview from '@/components/FleetOsLiteOverview';
+import { isFleetOsLiteMode } from '@/utils/platformMode';
 
 // ─── helpers ────────────────────────────────────────────────────────────────
 
@@ -214,6 +216,20 @@ const DashboardPage: React.FC = () => {
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
+
+  if (isFleetOsLiteMode()) {
+    return (
+      <FleetOsLiteOverview
+        data={data}
+        isLoading={isLoading}
+        error={error}
+        vehicles={vehicles}
+        isVehiclesLoading={isVehiclesLoading}
+        intelligenceData={intelligenceData}
+        isIntelligenceLoading={isIntelligenceLoading}
+      />
+    );
+  }
 
   return (
     <DashboardLayout>
