@@ -32,6 +32,12 @@ const toUser = (u: any): User => {
     updatedAt: u.updatedAt ? new Date(u.updatedAt) : new Date(),
     test_key_exists: true, // HARDCODED TEST
   } as any;
+  try {
+    const tier = u.company?.preferences?.productTier || u.productTier || 'FLEETOS';
+    localStorage.setItem('fleetos_company_tier', tier);
+  } catch {
+    // ignore storage errors
+  }
   console.log('DEBUG: toUser resulting object:', result);
   return result;
 };
@@ -116,9 +122,11 @@ export const logoutUser = createAsyncThunk(
     try {
       await api.post('/client/auth/logout');
       localStorage.removeItem('token');
+      localStorage.removeItem('fleetos_company_tier');
       return null;
     } catch (error) {
       localStorage.removeItem('token'); // Remove token even if API call fails
+      localStorage.removeItem('fleetos_company_tier');
       return rejectWithValue(error instanceof Error ? error.message : 'Logout failed');
     }
   }

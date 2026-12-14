@@ -32,9 +32,87 @@ api.interceptors.request.use(
     }
 );
 
+// FleetOS Lite isolation: Full Suite company vehicles/telemetry must NOT bleed into FleetOS Lite
+// until a company is explicitly onboarded as FLEETOS_LITE.
+const isUnonboardedLitePreview = (): boolean => {
+    try {
+        return (
+            localStorage.getItem('fleetos_selected_platform') === 'fleetos_lite' &&
+            localStorage.getItem('fleetos_company_tier') !== 'FLEETOS_LITE'
+        );
+    } catch {
+        return false;
+    }
+};
+
+const LITE_FLEET_URL_RE =
+    /\/(client\/)?(dashboard|vehicles|fleet|command-center|trips|fuel|drivers|driver-intelligence|camera|geofences|compliance|maintenance|work-orders|reports|fraud|alerts|telemetry)/i;
+
+const sanitizeForEmptyLiteWorkspace = (url: string, data: any): any => {
+    if (!data) return data;
+    if (Array.isArray(data)) return [];
+    if (typeof data !== 'object') return data;
+
+    if (/\/dashboard(\?|$)/i.test(url)) {
+        return {
+            ...data,
+            summary: {
+                vehicleCount: 0,
+                cardsIssued: 0,
+                lowBalanceCards: 0,
+                runningBalance: 0,
+            },
+            fuelSpendOvertime: [],
+            topVehiclesByFuelUsage: [],
+            topUpVsConsumptionTrend: [],
+            physicalTopUpVsConsumptionTrend: [],
+            recentTransactions: [],
+            lowBalanceCards: [],
+        };
+    }
+
+    const out: Record<string, any> = { ...data };
+    const arrayKeys = [
+        'data',
+        'items',
+        'vehicles',
+        'drivers',
+        'trips',
+        'logs',
+        'alerts',
+        'geofences',
+        'documents',
+        'workOrders',
+        'records',
+        'events',
+        'devices',
+        'cameras',
+        'rows',
+        'list',
+    ];
+    for (const k of arrayKeys) {
+        if (Array.isArray(out[k])) out[k] = [];
+    }
+    if (typeof out['total'] === 'number') out['total'] = 0;
+    if (typeof out['totalCount'] === 'number') out['totalCount'] = 0;
+    if (typeof out['count'] === 'number') out['count'] = 0;
+    if (out['summary'] && typeof out['summary'] === 'object' && !Array.isArray(out['summary'])) {
+        const s: Record<string, any> = { ...out['summary'] };
+        for (const sk of Object.keys(s)) {
+            if (typeof s[sk] === 'number') s[sk] = 0;
+        }
+        out['summary'] = s;
+    }
+    return out;
+};
+
 // Response interceptor for handling global errors or token refresh
 api.interceptors.response.use(
     (response) => {
+        const reqUrl = String(response.config?.url || '');
+        if (isUnonboardedLitePreview() && LITE_FLEET_URL_RE.test(reqUrl)) {
+            response.data = sanitizeForEmptyLiteWorkspace(reqUrl, response.data);
+        }
         return response;
     },
     (error) => {
