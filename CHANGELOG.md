@@ -4,6 +4,12 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.32] — 2026-12-14 *(Production & Staging)*
+### Accessible Fleet Intelligence OS Lite Login Preview on Production (Sign-In Gated)
+- **Client Portal (`EsnClient-Portal/src/layouts/AuthLayout.tsx`):**
+  - Enabled the **Fleet Intelligence OS Lite** tab on the Production login page so visitors can view the full Lite showcase and login screen.
+  - Blocked sign-in into **Fleet Intelligence OS Lite** on Production (`Coming Soon — Sign-in Unavailable`, disabled inputs & guarded submit handler with a 1-click switch back to **Fleet Intelligence OS**), while keeping Lite login fully active on **Staging** for incremental development.
+
 ## [v1.21.31] — 2026-12-14 *(Production & Staging)*
 ### Render Styled Tables in AI Agents Briefings & Ask Your Fleet
 - **Client Portal (`EsnClient-Portal/src/pages/AiAgentsPage.tsx`):** Added Markdown table rendering to `FormattedAiText` so AI responses containing pipe tables (`| Metric | Value |`) render as crisp, rounded, styled HTML tables.

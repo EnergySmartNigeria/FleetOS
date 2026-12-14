@@ -115,10 +115,11 @@ const AuthLayout: React.FC = () => {
   const { isAuthenticated } = useAppSelector((state) => state.auth);
   const liteEnabled = isStagingHost();
   const [selectedPlatform, setSelectedPlatform] = useState<FleetPlatformMode>(() => {
-    if (!liteEnabled) return 'fleetos';
     try {
       const saved = localStorage.getItem(PLATFORM_STORAGE_KEY);
-      if (saved === 'fleetos' || saved === 'fleetos_lite') return saved;
+      if (saved === 'fleetos' || saved === 'fleetos_lite') {
+        return saved === 'fleetos_lite' && !liteEnabled ? 'fleetos' : saved;
+      }
     } catch {
       // ignore storage errors
     }
@@ -129,17 +130,18 @@ const AuthLayout: React.FC = () => {
     return null;
   }
 
-  const effectivePlatform: FleetPlatformMode = liteEnabled ? selectedPlatform : 'fleetos';
-  const platform = PLATFORMS[effectivePlatform];
+  const platform = PLATFORMS[selectedPlatform];
   const isTeal = platform.accent === 'teal';
+  const isLiteLoginDisabled = selectedPlatform === 'fleetos_lite' && !liteEnabled;
 
   const handleSelectPlatform = (mode: FleetPlatformMode) => {
-    if (mode === 'fleetos_lite' && !liteEnabled) return;
     setSelectedPlatform(mode);
-    try {
-      localStorage.setItem(PLATFORM_STORAGE_KEY, mode);
-    } catch {
-      // ignore storage errors
+    if (mode === 'fleetos' || liteEnabled) {
+      try {
+        localStorage.setItem(PLATFORM_STORAGE_KEY, mode);
+      } catch {
+        // ignore storage errors
+      }
     }
   };
 
@@ -224,52 +226,43 @@ const AuthLayout: React.FC = () => {
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               {(['fleetos', 'fleetos_lite'] as FleetPlatformMode[]).map((mode) => {
-                const locked = mode === 'fleetos_lite' && !liteEnabled;
-                const active = effectivePlatform === mode;
+                const active = selectedPlatform === mode;
                 const p = PLATFORMS[mode];
                 const tealMode = p.accent === 'teal';
                 return (
                   <button
                     key={mode}
                     type="button"
-                    disabled={locked}
                     onClick={() => handleSelectPlatform(mode)}
-                    title={locked ? 'Fleet Intelligence OS Lite is currently available on Staging only' : undefined}
-                    className={`rounded-xl px-4 py-3.5 text-left transition-all border-2 ${
-                      locked
-                        ? 'border-zinc-200 bg-zinc-100/70 opacity-55 cursor-not-allowed'
-                        : active
-                          ? tealMode
-                            ? 'border-teal-600 bg-teal-50/70 shadow-sm ring-2 ring-teal-500/15 cursor-pointer'
-                            : 'border-orange-500 bg-orange-50/70 shadow-sm ring-2 ring-orange-500/15 cursor-pointer'
-                          : 'border-zinc-200 bg-zinc-50/60 hover:border-zinc-300 hover:bg-zinc-100/60 cursor-pointer'
+                    className={`rounded-xl px-4 py-3.5 text-left transition-all border-2 cursor-pointer ${
+                      active
+                        ? tealMode
+                          ? 'border-teal-600 bg-teal-50/70 shadow-sm ring-2 ring-teal-500/15'
+                          : 'border-orange-500 bg-orange-50/70 shadow-sm ring-2 ring-orange-500/15'
+                        : 'border-zinc-200 bg-zinc-50/60 hover:border-zinc-300 hover:bg-zinc-100/60'
                     }`}
                   >
                     <div
                       className={`text-sm font-bold tracking-tight leading-snug ${
-                        locked
-                          ? 'text-zinc-500'
-                          : active
-                            ? tealMode
-                              ? 'text-teal-950'
-                              : 'text-orange-950'
-                            : 'text-zinc-700'
+                        active
+                          ? tealMode
+                            ? 'text-teal-950'
+                            : 'text-orange-950'
+                          : 'text-zinc-700'
                       }`}
                     >
                       {p.name}
                     </div>
                     <div
                       className={`text-[11px] mt-1 truncate ${
-                        locked
-                          ? 'text-zinc-400 font-medium'
-                          : active
-                            ? tealMode
-                              ? 'text-teal-700 font-medium'
-                              : 'text-orange-700 font-medium'
-                            : 'text-zinc-500'
+                        active
+                          ? tealMode
+                            ? 'text-teal-700 font-medium'
+                            : 'text-orange-700 font-medium'
+                          : 'text-zinc-500'
                       }`}
                     >
-                      {locked ? 'Coming Soon' : tealMode ? 'Fleet & Telemetry' : 'Cards & Full Suite'}
+                      {tealMode ? 'Fleet & Telemetry' : 'Cards & Full Suite'}
                     </div>
                   </button>
                 );
@@ -287,7 +280,11 @@ const AuthLayout: React.FC = () => {
             </p>
           </div>
 
-          <SignInForm platform={platform} />
+          <SignInForm
+            platform={platform}
+            loginDisabled={isLiteLoginDisabled}
+            onSwitchToFullSuite={() => handleSelectPlatform('fleetos')}
+          />
 
           <p className="text-xs text-zinc-500 text-center">
             Accounts are set up by Energy Smart Nigeria. Need access?{' '}
@@ -310,7 +307,11 @@ const AuthLayout: React.FC = () => {
   );
 };
 
-const SignInForm: React.FC<{ platform: (typeof PLATFORMS)[FleetPlatformMode] }> = ({ platform }) => {
+const SignInForm: React.FC<{
+  platform: (typeof PLATFORMS)[FleetPlatformMode];
+  loginDisabled?: boolean;
+  onSwitchToFullSuite?: () => void;
+}> = ({ platform, loginDisabled = false, onSwitchToFullSuite }) => {
   const dispatch = useAppDispatch();
   const { isLoading, error } = useAppSelector((state) => state.auth);
   const [formData, setFormData] = useState({ email: '', password: '' });
@@ -321,6 +322,7 @@ const SignInForm: React.FC<{ platform: (typeof PLATFORMS)[FleetPlatformMode] }> 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loginDisabled) return;
     setDismissedError(false);
     const cleaned = {
       email: formData.email.trim(),
@@ -355,6 +357,24 @@ const SignInForm: React.FC<{ platform: (typeof PLATFORMS)[FleetPlatformMode] }> 
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
+      {loginDisabled && (
+        <div className="rounded-xl border border-teal-200 bg-teal-50/70 p-3.5 text-xs text-teal-900 space-y-1.5">
+          <p className="font-semibold">Fleet Intelligence OS Lite is launching soon.</p>
+          <p className="text-teal-800/90 leading-relaxed">
+            Platform sign-in is not open yet.{' '}
+            {onSwitchToFullSuite && (
+              <button
+                type="button"
+                onClick={onSwitchToFullSuite}
+                className="font-semibold underline underline-offset-2 hover:text-teal-950 cursor-pointer"
+              >
+                Switch to Fleet Intelligence OS
+              </button>
+            )}
+          </p>
+        </div>
+      )}
+
       <div className="space-y-1.5">
         <label htmlFor="email" className="block text-xs font-semibold text-zinc-700">
           Work Email
@@ -365,14 +385,15 @@ const SignInForm: React.FC<{ platform: (typeof PLATFORMS)[FleetPlatformMode] }> 
             type="email"
             id="email"
             name="email"
-            autoFocus
+            autoFocus={!loginDisabled}
             autoComplete="email"
+            disabled={loginDisabled}
             value={formData.email}
             onChange={(e) => {
               setDismissedError(true);
               setFormData((prev) => ({ ...prev, email: e.target.value }));
             }}
-            className={`h-11 pl-9 text-sm bg-white border-zinc-200 ${
+            className={`h-11 pl-9 text-sm bg-white border-zinc-200 disabled:bg-zinc-50 disabled:text-zinc-400 ${
               isTeal ? 'focus-visible:ring-teal-600 focus-visible:border-teal-600' : ''
             }`}
             placeholder="name@company.com"
@@ -404,13 +425,14 @@ const SignInForm: React.FC<{ platform: (typeof PLATFORMS)[FleetPlatformMode] }> 
             id="password"
             name="password"
             autoComplete="current-password"
+            disabled={loginDisabled}
             value={formData.password}
             onKeyUp={(e) => setCapsLockOn(e.getModifierState('CapsLock'))}
             onChange={(e) => {
               setDismissedError(true);
               setFormData((prev) => ({ ...prev, password: e.target.value }));
             }}
-            className={`h-11 pl-9 pr-10 text-sm bg-white border-zinc-200 ${
+            className={`h-11 pl-9 pr-10 text-sm bg-white border-zinc-200 disabled:bg-zinc-50 disabled:text-zinc-400 ${
               isTeal ? 'focus-visible:ring-teal-600 focus-visible:border-teal-600' : ''
             }`}
             placeholder="Enter your password"
@@ -418,14 +440,15 @@ const SignInForm: React.FC<{ platform: (typeof PLATFORMS)[FleetPlatformMode] }> 
           />
           <button
             type="button"
+            disabled={loginDisabled}
             aria-label={showPassword ? 'Hide password' : 'Show password'}
             onClick={() => setShowPassword(!showPassword)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
           >
             {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
         </div>
-        {capsLockOn && (
+        {capsLockOn && !loginDisabled && (
           <p className="text-[11px] font-medium text-amber-700 flex items-center gap-1 pt-0.5">
             <AlertCircle className="w-3.5 h-3.5 shrink-0" />
             Caps Lock is on
@@ -433,7 +456,7 @@ const SignInForm: React.FC<{ platform: (typeof PLATFORMS)[FleetPlatformMode] }> 
         )}
       </div>
 
-      {error && !dismissedError && (
+      {error && !dismissedError && !loginDisabled && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2">
           <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
           <p className="text-xs font-medium text-red-700 leading-relaxed">{error}</p>
@@ -442,12 +465,14 @@ const SignInForm: React.FC<{ platform: (typeof PLATFORMS)[FleetPlatformMode] }> 
 
       <button
         type="submit"
-        disabled={isLoading || !formData.email.trim() || !formData.password}
+        disabled={loginDisabled || isLoading || !formData.email.trim() || !formData.password}
         className={`w-full h-11 rounded-xl text-sm font-semibold text-white transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shadow-sm ${
           isTeal ? 'bg-teal-600 hover:bg-teal-700' : 'bg-orange-500 hover:bg-orange-600'
         }`}
       >
-        {isLoading ? (
+        {loginDisabled ? (
+          <span>Coming Soon — Sign-in Unavailable</span>
+        ) : isLoading ? (
           <>
             <LoadingSpinner size="sm" />
             <span>Signing in...</span>
