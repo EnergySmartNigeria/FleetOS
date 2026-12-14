@@ -1,4 +1,27 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CheckCircle2,
+  CreditCard,
+  Download,
+  ExternalLink,
+  Eye,
+  FileSpreadsheet,
+  RefreshCw,
+  Search,
+  Users,
+  XCircle,
+} from 'lucide-react';
+import { Button } from '@/components/ui/shadcn-button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import type { FuelCard } from '@/store/slices/cardsSlice';
 import {
   getCardLoadOverview,
@@ -8,9 +31,58 @@ import {
   reviseCardLoadCsv,
   approveCardLoadBatch,
   runCardLoadReconciliation,
+  createApprovalTeamMember,
+  removeApprovalTeamMember,
+  type ApprovalTeamMember,
+  type CardLoadAccessRole,
   type CardLoadBatch,
   type CardLoadOverviewResponse,
+  type CardLoadViewerRole,
 } from '@/services/cardLoadApi';
+
+const ROLE_META: Record<
+  CardLoadViewerRole,
+  { badge: string; badgeCls: string; subtitle: string; queueTitle: string; emptyText: string }
+> = {
+  INITIATOR: {
+    badge: 'Level 1 — Initiator',
+    badgeCls: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    subtitle:
+      'Submit card load schedules for approval. Once final-approved, you will receive an email and direct Card Load Portal link here.',
+    queueTitle: 'My Submitted & Approved Schedules',
+    emptyText: 'No schedules submitted yet. Upload a CSV schedule or submit a single card above.',
+  },
+  REVIEWER: {
+    badge: 'Level 2 — Reviewer',
+    badgeCls: 'bg-amber-50 text-amber-800 border-amber-200',
+    subtitle:
+      'Inspect submitted schedules directly on-site, add notes or upload a revised sheet if needed, and approve to Level 3 or reject.',
+    queueTitle: 'Level 2 Review Queue',
+    emptyText: 'No schedules are awaiting your Level 2 review right now.',
+  },
+  APPROVER: {
+    badge: 'Level 3 — Final Approver',
+    badgeCls: 'bg-blue-50 text-blue-800 border-blue-200',
+    subtitle:
+      'Inspect Reviewer-verified schedules on-site and give final sign-off. Approved schedules are automatically emailed back to the Initiator to execute.',
+    queueTitle: 'Level 3 Final Approval Queue',
+    emptyText: 'No reviewed schedules are awaiting your Level 3 final approval right now.',
+  },
+  HQ_ADMIN: {
+    badge: 'HQ Admin — 3-Level Governance',
+    badgeCls: 'bg-orange-50 text-orange-700 border-orange-200',
+    subtitle:
+      'Manage distinct Initiator, Reviewer, and Approver logins and oversee the full 3-level card load approval pipeline.',
+    queueTitle: 'All Card Load Batches',
+    emptyText: 'No card load batches yet. Upload a CSV schedule or submit a single card above to start.',
+  },
+};
+
+const TEAM_ROLE_LABELS: Record<CardLoadAccessRole, { label: string; cls: string }> = {
+  CARD_LOAD_INITIATOR: { label: 'Level 1 Initiator', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  CARD_LOAD_REVIEWER: { label: 'Level 2 Reviewer', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  CARD_LOAD_APPROVER: { label: 'Level 3 Approver', cls: 'bg-blue-50 text-blue-800 border-blue-200' },
+};
 
 interface CardLoadApprovalPanelProps {
   cards: FuelCard[];
@@ -62,10 +134,29 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
 
   // Batch interaction state
   const [expandedBatchId, setExpandedBatchId] = useState<string | null>(null);
+  const [modalBatch, setModalBatch] = useState<CardLoadBatch | null>(null);
+  const [rowSearchMap, setRowSearchMap] = useState<Record<string, string>>({});
   const [reviewNotesMap, setReviewNotesMap] = useState<Record<string, string>>({});
   const [approvalCodeMap, setApprovalCodeMap] = useState<Record<string, string>>({});
   const [busyBatchId, setBusyBatchId] = useState<string | null>(null);
   const [reconciling, setReconciling] = useState(false);
+
+  // HQ Admin: 3-Level Approval Team Login Management
+  const [showTeamPanel, setShowTeamPanel] = useState(false);
+  const [newMemberName, setNewMemberName] = useState('');
+  const [newMemberEmail, setNewMemberEmail] = useState('');
+  const [newMemberPassword, setNewMemberPassword] = useState('');
+  const [newMemberRole, setNewMemberRole] = useState<CardLoadAccessRole>('CARD_LOAD_INITIATOR');
+  const [creatingMember, setCreatingMember] = useState(false);
+  const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
+
+  const deepLinkBatchId = useMemo(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('batch');
+    } catch {
+      return null;
+    }
+  }, []);
 
   const notify = (type: 'success' | 'error', text: string) => {
     setToast({ type, text });
@@ -77,12 +168,20 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
       setLoading(true);
       const res = await getCardLoadOverview();
       setOverview(res);
+      if (deepLinkBatchId && res.batches.some((b) => b.id === deepLinkBatchId)) {
+        setExpandedBatchId(deepLinkBatchId);
+      } else if (
+        (res.viewerRole === 'REVIEWER' || res.viewerRole === 'APPROVER') &&
+        res.batches.length > 0
+      ) {
+        setExpandedBatchId((prev) => prev || res.batches[0].id);
+      }
     } catch {
       // keep silent on initial load if unconfigured
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [deepLinkBatchId]);
 
   useEffect(() => {
     loadOverview();
@@ -272,6 +371,54 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
     }
   };
 
+  const handleCreateTeamMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newMemberName.trim() || !newMemberEmail.trim() || newMemberPassword.length < 8) {
+      notify('error', 'Enter full name, valid email, and password (min 8 characters).');
+      return;
+    }
+    try {
+      setCreatingMember(true);
+      const res = await createApprovalTeamMember({
+        fullName: newMemberName.trim(),
+        email: newMemberEmail.trim(),
+        password: newMemberPassword,
+        accessRole: newMemberRole,
+      });
+      notify('success', res.message);
+      setNewMemberName('');
+      setNewMemberEmail('');
+      setNewMemberPassword('');
+      await loadOverview();
+    } catch (err: any) {
+      notify('error', err?.response?.data?.message || 'Failed to create team login');
+    } finally {
+      setCreatingMember(false);
+    }
+  };
+
+  const handleRemoveTeamMember = async (member: ApprovalTeamMember) => {
+    if (!window.confirm(`Deactivate login for ${member.email}?`)) return;
+    try {
+      setRemovingMemberId(member.id);
+      const res = await removeApprovalTeamMember(member.id);
+      notify('success', res.message);
+      await loadOverview();
+    } catch (err: any) {
+      notify('error', err?.response?.data?.message || 'Failed to deactivate login');
+    } finally {
+      setRemovingMemberId(null);
+    }
+  };
+
+  const viewerRole: CardLoadViewerRole = overview?.viewerRole || 'HQ_ADMIN';
+  const roleMeta = ROLE_META[viewerRole];
+  const canInitiate = viewerRole === 'INITIATOR' || viewerRole === 'HQ_ADMIN';
+  const canReview = viewerRole === 'REVIEWER' || viewerRole === 'HQ_ADMIN';
+  const canApprove = viewerRole === 'APPROVER' || viewerRole === 'HQ_ADMIN';
+  const canSeeApprovedExecutionLink = viewerRole === 'INITIATOR' || viewerRole === 'HQ_ADMIN';
+  const isHqAdmin = viewerRole === 'HQ_ADMIN';
+
   return (
     <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-6 space-y-6">
       {/* Header */}
@@ -279,15 +426,146 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="text-lg font-bold text-gray-900">Card Load</h3>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold border bg-orange-50 text-orange-700 border-orange-200">
-              3-level approval
+            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${roleMeta.badgeCls}`}>
+              {roleMeta.badge}
             </span>
           </div>
-          <p className="text-xs text-gray-500 mt-1">
-            Initiator submits the schedule, Reviewer inspects &amp; adds notes, and Approver downloads, reviews/revises &amp; signs off.
-          </p>
+          <p className="text-xs text-gray-500 mt-1">{roleMeta.subtitle}</p>
         </div>
+
+        {isHqAdmin && (
+          <Button
+            type="button"
+            variant="dark"
+            onClick={() => setShowTeamPanel((prev) => !prev)}
+            className="shrink-0 rounded-xl"
+          >
+            <Users className="h-3.5 w-3.5" />
+            <span>{showTeamPanel ? 'Hide Approval Logins' : 'Manage 3-Level Logins'}</span>
+            {overview?.teamSummary && (
+              <span className="px-1.5 py-0.5 rounded bg-white/15 text-[10px]">
+                {overview.teamSummary.initiatorCount +
+                  overview.teamSummary.reviewerCount +
+                  overview.teamSummary.approverCount}
+              </span>
+            )}
+          </Button>
+        )}
       </div>
+
+      {/* HQ Admin: Distinct 3-Level Approval Team Login Management */}
+      {isHqAdmin && showTeamPanel && (
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-bold text-gray-900">Distinct 3-Level Approval Logins</h4>
+              <p className="text-xs text-gray-500">
+                Create separate logins for Initiator, Reviewer, and Approver. Each person only sees their own stage and receives email alerts when action is needed.
+              </p>
+            </div>
+            {overview?.teamSummary && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  Initiators: {overview.teamSummary.initiatorCount}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                  Reviewers: {overview.teamSummary.reviewerCount}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200">
+                  Approvers: {overview.teamSummary.approverCount}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <form onSubmit={handleCreateTeamMember} className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+            <div className="md:col-span-3">
+              <label className="block text-[10px] font-semibold text-gray-500 uppercase mb-1">Full Name</label>
+              <input
+                type="text"
+                placeholder="e.g. Chidi Okafor"
+                value={newMemberName}
+                onChange={(e) => setNewMemberName(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs"
+              />
+            </div>
+            <div className="md:col-span-3">
+              <label className="block text-[10px] font-semibold text-gray-500 uppercase mb-1">Login Email</label>
+              <input
+                type="email"
+                placeholder="reviewer@company.com"
+                value={newMemberEmail}
+                onChange={(e) => setNewMemberEmail(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-[10px] font-semibold text-gray-500 uppercase mb-1">Password</label>
+              <input
+                type="password"
+                placeholder="Min 8 chars"
+                value={newMemberPassword}
+                onChange={(e) => setNewMemberPassword(e.target.value)}
+                className="w-full px-3 py-2 bg-white border border-gray-300 rounded-lg text-xs"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label className="block text-[10px] font-semibold text-gray-500 uppercase mb-1">Approval Stage</label>
+              <select
+                value={newMemberRole}
+                onChange={(e) => setNewMemberRole(e.target.value as CardLoadAccessRole)}
+                className="w-full px-2.5 py-2 bg-white border border-gray-300 rounded-lg text-xs"
+              >
+                <option value="CARD_LOAD_INITIATOR">Level 1 — Initiator</option>
+                <option value="CARD_LOAD_REVIEWER">Level 2 — Reviewer</option>
+                <option value="CARD_LOAD_APPROVER">Level 3 — Approver</option>
+              </select>
+            </div>
+            <div className="md:col-span-2">
+              <button
+                type="submit"
+                disabled={creatingMember}
+                className="w-full px-3 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
+              >
+                {creatingMember ? 'Creating...' : 'Create Login'}
+              </button>
+            </div>
+          </form>
+
+          {overview?.team && overview.team.length > 0 ? (
+            <div className="divide-y divide-slate-200 bg-white border border-slate-200 rounded-lg">
+              {overview.team.map((m) => {
+                const meta = TEAM_ROLE_LABELS[m.accessRole];
+                return (
+                  <div key={m.id} className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${meta?.cls || 'bg-gray-100 text-gray-700'}`}>
+                        {meta?.label || m.accessRole}
+                      </span>
+                      <span className="font-semibold text-gray-900">
+                        {m.firstName} {m.lastName}
+                      </span>
+                      <span className="text-gray-500">{m.email}</span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={removingMemberId === m.id}
+                      onClick={() => handleRemoveTeamMember(m)}
+                      className="text-red-600 hover:text-red-800 font-semibold text-[11px] disabled:opacity-50"
+                    >
+                      {removingMemberId === m.id ? 'Removing...' : 'Deactivate'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-gray-500 italic">
+              No dedicated Initiator, Reviewer, or Approver logins created yet. Add one above to enable distinct logins and stage-specific email alerts.
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Toast */}
       {toast && (
@@ -305,28 +583,21 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
         </div>
       )}
 
-      {/* Submission Tabs: Batch CSV vs One Card */}
+      {/* Submission Tabs: Batch CSV vs One Card (Initiator & HQ Admin only) */}
+      {canInitiate && (
       <div className="space-y-4">
-        <div className="inline-flex bg-gray-100 rounded-lg p-1 text-xs font-semibold">
-          <button
-            type="button"
-            onClick={() => setSubmitTab('batch')}
-            className={`px-3.5 py-1.5 rounded-md transition-colors ${
-              submitTab === 'batch' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'
-            }`}
-          >
-            Batch file (.csv)
-          </button>
-          <button
-            type="button"
-            onClick={() => setSubmitTab('one')}
-            className={`px-3.5 py-1.5 rounded-md transition-colors ${
-              submitTab === 'one' ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'
-            }`}
-          >
-            One card
-          </button>
-        </div>
+        <Tabs value={submitTab} onValueChange={(v) => setSubmitTab(v as 'batch' | 'one')}>
+          <TabsList>
+            <TabsTrigger value="batch" className="gap-1.5">
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              Batch file (.csv)
+            </TabsTrigger>
+            <TabsTrigger value="one" className="gap-1.5">
+              <CreditCard className="h-3.5 w-3.5" />
+              One card
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
         {submitTab === 'batch' ? (
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -416,59 +687,93 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
           </form>
         )}
       </div>
+      )}
 
       {/* Batches Queue & Reconciliation */}
-      <div className="border-t border-gray-100 pt-5 space-y-3">
+      <div className={`${canInitiate ? 'border-t border-gray-100 pt-5' : ''} space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <h4 className="text-sm font-bold text-gray-900">Card Load Batches</h4>
+              <h4 className="text-sm font-bold text-gray-900">{roleMeta.queueTitle}</h4>
               {overview && (
                 <div className="flex items-center gap-1.5 text-[11px]">
-                  {overview.summary.pendingReview > 0 && (
+                  {(viewerRole === 'REVIEWER' || isHqAdmin) && overview.summary.pendingReview > 0 && (
                     <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 font-semibold">
-                      {overview.summary.pendingReview} review
+                      {overview.summary.pendingReview} awaiting review
                     </span>
                   )}
-                  {overview.summary.pendingApproval > 0 && (
+                  {(viewerRole === 'APPROVER' || isHqAdmin) && overview.summary.pendingApproval > 0 && (
                     <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-800 border border-blue-200 font-semibold">
-                      {overview.summary.pendingApproval} approval
+                      {overview.summary.pendingApproval} awaiting approval
+                    </span>
+                  )}
+                  {(viewerRole === 'INITIATOR' || isHqAdmin) && overview.summary.completedCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">
+                      {overview.summary.completedCount} approved
                     </span>
                   )}
                 </div>
               )}
             </div>
-            <p className="text-xs text-gray-500 mt-0.5">
-              Reconciliation compares loaded batch amounts against platform ledger records.{' '}
-              {overview?.lastReconciledAt
-                ? `Last run: ${new Date(overview.lastReconciledAt).toLocaleString()} (${overview.summary.discrepancies} discrepancies).`
-                : 'Not yet run.'}
-            </p>
+            {isHqAdmin && (
+              <p className="text-xs text-gray-500 mt-0.5">
+                Reconciliation compares loaded batch amounts against platform ledger records.{' '}
+                {overview?.lastReconciledAt
+                  ? `Last run: ${new Date(overview.lastReconciledAt).toLocaleString()} (${overview.summary.discrepancies} discrepancies).`
+                  : 'Not yet run.'}
+              </p>
+            )}
           </div>
 
-          <button
-            type="button"
-            disabled={reconciling}
-            onClick={handleReconcile}
-            className="px-3.5 py-1.5 bg-white border border-gray-300 hover:bg-gray-50 rounded-lg text-xs font-semibold text-gray-700 disabled:opacity-50"
-          >
-            {reconciling ? 'Reconciling...' : 'Run reconciliation'}
-          </button>
+          {isHqAdmin && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={reconciling}
+              onClick={handleReconcile}
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${reconciling ? 'animate-spin' : ''}`} />
+              {reconciling ? 'Reconciling...' : 'Run reconciliation'}
+            </Button>
+          )}
         </div>
 
         {loading ? (
           <div className="h-20 bg-gray-100 animate-pulse rounded-xl" />
         ) : !overview || overview.batches.length === 0 ? (
           <div className="bg-gray-50 border border-gray-200 rounded-xl p-5 text-xs text-gray-500 text-center">
-            No card load batches yet. Upload a CSV schedule or submit a single card above to start.
+            {roleMeta.emptyText}
           </div>
         ) : (
           <div className="space-y-3">
-            {overview.batches.slice(0, 10).map((b) => {
-              const badge = STATUS_BADGE[b.status];
+            {overview.batches.slice(0, 15).map((b) => {
+              const badge =
+                viewerRole === 'INITIATOR' &&
+                (b.status === 'PENDING_REVIEW' || b.status === 'PENDING_APPROVAL')
+                  ? {
+                      label: 'Submitted — In Approval Pipeline',
+                      cls: 'bg-slate-100 text-slate-700 border-slate-200',
+                    }
+                  : STATUS_BADGE[b.status];
+              const isHighlighted = deepLinkBatchId === b.id;
               const isExpanded = expandedBatchId === b.id;
+              const rowSearch = (rowSearchMap[b.id] || '').trim().toLowerCase();
+              const filteredItems = rowSearch
+                ? b.items.filter(
+                    (it) =>
+                      (it.plateNumber || '').toLowerCase().includes(rowSearch) ||
+                      (it.cardReference || '').toLowerCase().includes(rowSearch) ||
+                      (it.lastFour || '').toLowerCase().includes(rowSearch)
+                  )
+                : b.items;
               return (
-                <div key={b.id} className="border border-gray-200 rounded-xl p-4 space-y-3">
+                <div
+                  key={b.id}
+                  className={`border rounded-xl p-4 space-y-3 ${
+                    isHighlighted ? 'border-orange-400 ring-2 ring-orange-100' : 'border-gray-200'
+                  }`}
+                >
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -479,12 +784,12 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-gray-100 text-gray-600">
                           {b.source === 'BATCH_CSV' ? `CSV • ${b.fileName || 'schedule.csv'}` : 'One Card'}
                         </span>
-                        {b.reconciliationStatus === 'MATCHED' && (
+                        {isHqAdmin && b.reconciliationStatus === 'MATCHED' && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
                             Reconciled
                           </span>
                         )}
-                        {b.reconciliationStatus === 'DISCREPANCY' && (
+                        {isHqAdmin && b.reconciliationStatus === 'DISCREPANCY' && (
                           <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-50 text-red-700 border border-red-200">
                             Discrepancy
                           </span>
@@ -492,43 +797,60 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                       </div>
                       <p className="text-xs text-gray-500 mt-1">
                         <strong>₦{Number(b.totalAmount).toLocaleString()}</strong> across <strong>{b.totalCards}</strong> card(s)
-                        {' • '}Initiated by {b.initiatedByEmail || 'User'} on{' '}
+                        {' • '}Initiated by {b.initiatedByEmail || 'Initiator'} on{' '}
                         {new Date(b.createdAt).toLocaleString()}
+                        {b.reviewedByEmail && viewerRole !== 'INITIATOR' && (
+                          <>
+                            {' • '}Reviewed by <strong>{b.reviewedByEmail}</strong>
+                          </>
+                        )}
                       </p>
-                      {b.reviewNotes && (
+                      {b.reviewNotes && viewerRole !== 'INITIATOR' && (
                         <div className="mt-1.5 text-xs text-gray-700 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5 whitespace-pre-line">
                           {b.reviewNotes}
                         </div>
                       )}
                       {b.rejectionReason && (
-                        <p className="text-xs text-red-600 mt-1 font-medium">Reason: {b.rejectionReason}</p>
+                        <p className="text-xs text-red-600 mt-1 font-medium">Rejection Reason: {b.rejectionReason}</p>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <Button
                         type="button"
-                        onClick={() => downloadBatchCsv(b)}
-                        className="text-xs font-semibold text-gray-700 hover:text-gray-900 bg-white px-2.5 py-1 border border-gray-300 rounded-lg hover:bg-gray-50"
+                        variant="soft"
+                        size="sm"
+                        onClick={() => setModalBatch(b)}
                       >
-                        Download CSV
-                      </button>
-                      <button
+                        <Eye className="h-3.5 w-3.5" />
+                        View Full Schedule ({b.items.length})
+                      </Button>
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
                         onClick={() => setExpandedBatchId(isExpanded ? null : b.id)}
-                        className="text-xs font-semibold text-gray-600 hover:text-gray-900 px-2.5 py-1 border border-gray-200 rounded-lg"
                       >
-                        {isExpanded ? 'Hide Rows' : `View Rows (${b.items.length})`}
-                      </button>
+                        {isExpanded ? 'Hide Table' : 'Preview Inline'}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => downloadBatchCsv(b)}
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        CSV
+                      </Button>
                     </div>
                   </div>
 
-                  {/* Level 2 Reviewer Controls */}
-                  {b.status === 'PENDING_REVIEW' && (
+                  {/* Level 2 Reviewer Controls (Reviewer & HQ Admin only) */}
+                  {canReview && b.status === 'PENDING_REVIEW' && (
                     <div className="bg-amber-50/60 border border-amber-200 rounded-xl p-3 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
                         <span>
-                          <strong>Level 2 Review:</strong> Download the CSV to inspect, optionally upload a revised sheet, and leave notes.
+                          <strong>Level 2 Review:</strong> Inspect the schedule directly below on-site (or download CSV), optionally upload a revised sheet, then approve to Level 3 or reject.
                         </span>
                         <label className="cursor-pointer px-2.5 py-1 bg-white border border-amber-300 text-amber-900 hover:bg-amber-100 rounded-lg text-xs font-semibold">
                           Upload Revised CSV
@@ -544,48 +866,45 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                       <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                         <input
                           type="text"
-                          placeholder="Reviewer notes (optional)..."
+                          placeholder="Reviewer notes for Approver (optional)..."
                           value={reviewNotesMap[b.id] || ''}
                           onChange={(e) => setReviewNotesMap((prev) => ({ ...prev, [b.id]: e.target.value }))}
                           className="flex-1 px-3 py-1.5 bg-white border border-amber-200 rounded-lg text-xs"
                         />
                         <div className="flex items-center gap-2 shrink-0">
-                          <button
+                          <Button
                             type="button"
+                            variant="dark"
+                            size="sm"
                             disabled={busyBatchId === b.id}
                             onClick={() => handleReview(b.id, 'APPROVE')}
-                            className="px-3 py-1.5 bg-gray-900 hover:bg-gray-800 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
                           >
-                            {busyBatchId === b.id ? 'Processing...' : 'Approve to Level 3'}
-                          </button>
-                          <button
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            {busyBatchId === b.id ? 'Processing...' : 'Approve & Notify Approver'}
+                          </Button>
+                          <Button
                             type="button"
+                            variant="destructiveOutline"
+                            size="sm"
                             disabled={busyBatchId === b.id}
                             onClick={() => handleReview(b.id, 'REJECT')}
-                            className="px-3 py-1.5 bg-white border border-red-200 text-red-700 hover:bg-red-50 rounded-lg text-xs font-semibold disabled:opacity-50"
                           >
+                            <XCircle className="h-3.5 w-3.5" />
                             Reject
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     </div>
                   )}
 
-                  {/* Level 3 Approver Controls */}
-                  {b.status === 'PENDING_APPROVAL' && (
+                  {/* Level 3 Approver Controls (Approver & HQ Admin only) */}
+                  {canApprove && b.status === 'PENDING_APPROVAL' && (
                     <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
                         <span>
-                          <strong>Level 3 Final Approval:</strong> Download the CSV to review, upload a revised sheet if needed, add notes, and approve.
+                          <strong>Level 3 Final Approval:</strong> Inspect the Reviewer-approved schedule on-site below, add notes if needed, and sign off. The approved schedule link will be emailed to the Initiator.
                         </span>
                         <div className="flex items-center gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => downloadBatchCsv(b, 'for-approval')}
-                            className="px-2.5 py-1 bg-white border border-blue-300 text-blue-800 hover:bg-blue-100 rounded-lg text-xs font-semibold"
-                          >
-                            Download CSV
-                          </button>
                           <label className="cursor-pointer px-2.5 py-1 bg-white border border-blue-300 text-blue-800 hover:bg-blue-100 rounded-lg text-xs font-semibold">
                             Upload Revised CSV
                             <input
@@ -601,114 +920,141 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
                       <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                         <input
                           type="text"
-                          placeholder="Approver notes (optional)..."
+                          placeholder="Final approval notes (optional)..."
                           value={approvalCodeMap[b.id] || ''}
                           onChange={(e) => setApprovalCodeMap((prev) => ({ ...prev, [b.id]: e.target.value }))}
                           className="flex-1 px-3 py-1.5 bg-white border border-blue-300 rounded-lg text-xs"
                         />
                         <div className="flex items-center gap-2 shrink-0">
-                          <button
+                          <Button
                             type="button"
+                            size="sm"
                             disabled={busyBatchId === b.id}
                             onClick={() => handleApprove(b.id, 'APPROVE')}
-                            className="px-3.5 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-xs font-semibold disabled:opacity-50"
                           >
-                            {busyBatchId === b.id ? 'Approving...' : 'Approve Batch'}
-                          </button>
-                          <button
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            {busyBatchId === b.id ? 'Approving...' : 'Final Approve & Notify Initiator'}
+                          </Button>
+                          <Button
                             type="button"
+                            variant="destructiveOutline"
+                            size="sm"
                             disabled={busyBatchId === b.id}
                             onClick={() => handleApprove(b.id, 'REJECT')}
-                            className="px-3 py-1.5 bg-white border border-red-200 text-red-700 hover:bg-red-50 rounded-lg text-xs font-semibold disabled:opacity-50"
                           >
+                            <XCircle className="h-3.5 w-3.5" />
                             Reject
-                          </button>
+                          </Button>
                         </div>
                       </div>
                     </div>
                   )}
 
-                  {/* Approved Batch Actions */}
-                  {b.status === 'COMPLETED' && (
+                  {/* Approved Batch Actions (EXCLUSIVELY for Initiator & HQ Admin — NEVER shown to Approver/Reviewer) */}
+                  {canSeeApprovedExecutionLink && b.status === 'COMPLETED' && (
                     <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2.5">
                       <div className="text-xs text-emerald-900">
-                        <strong>Approved</strong>
-                        {b.approvedByEmail ? ` by ${b.approvedByEmail}` : ''}
-                        {b.approvedAt ? ` on ${new Date(b.approvedAt).toLocaleString()}` : ''}. Ready for card platform loading.
+                        <strong>Final Approved — Action for Initiator</strong>
+                        {b.approvedAt ? ` (${new Date(b.approvedAt).toLocaleString()})` : ''}. Download the approved CSV and proceed to the Card Load Portal to execute.
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <button
+                        <Button
                           type="button"
-                          onClick={() => {
-                            const csv = [
-                              'Vehicle,CID,Last Four Digit,Amount',
-                              ...b.items.map((it) => `${it.plateNumber},${it.cardReference},${it.lastFour},${it.amount}`),
-                            ].join('\n');
-                            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-                            const url = URL.createObjectURL(blob);
-                            const a = document.createElement('a');
-                            a.href = url;
-                            a.download = `${b.batchReference}-approved.csv`;
-                            document.body.appendChild(a);
-                            a.click();
-                            document.body.removeChild(a);
-                            URL.revokeObjectURL(url);
-                          }}
-                          className="px-3 py-1.5 bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 rounded-lg text-xs font-semibold"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => downloadBatchCsv(b, 'approved')}
+                          className="border-emerald-300 text-emerald-800 hover:bg-emerald-100"
                         >
+                          <Download className="h-3.5 w-3.5" />
                           Download Approved CSV
-                        </button>
-                        <a
-                          href="https://cards.onafriqpartners.com/Visa/MerchantLite/UserLogin.aspx?ReturnUrl=%2fVisa%2fMerchantLite%2fLoadAuthApprove.aspx"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="px-3 py-1.5 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-xs font-semibold"
-                        >
-                          Open Card Load Portal ↗
-                        </a>
+                        </Button>
+                        <Button asChild size="sm">
+                          <a
+                            href="https://cards.onafriqpartners.com/Visa/MerchantLite/UserLogin.aspx?ReturnUrl=%2fVisa%2fMerchantLite%2fLoadAuthApprove.aspx"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Open Card Load Portal
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        </Button>
                       </div>
                     </div>
                   )}
 
-                  {/* Expanded Row Details */}
+                  {/* Inline On-Site Schedule Viewer */}
                   {isExpanded && (
-                    <div className="border-t border-gray-100 pt-3 overflow-x-auto">
-                      <table className="w-full text-xs text-left">
-                        <thead className="text-[10px] uppercase text-gray-400 border-b border-gray-100">
-                          <tr>
-                            <th className="py-1.5 pr-3">Vehicle</th>
-                            <th className="py-1.5 pr-3">Card Ref</th>
-                            <th className="py-1.5 pr-3 text-right">Amount</th>
-                            <th className="py-1.5 pr-3">Status</th>
-                            <th className="py-1.5">Reference / Note</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-50">
-                          {b.items.map((item, idx) => (
-                            <tr key={idx}>
-                              <td className="py-1.5 pr-3 font-semibold text-gray-900">{item.plateNumber}</td>
-                              <td className="py-1.5 pr-3 text-gray-600">{item.cardReference} (••{item.lastFour})</td>
-                              <td className="py-1.5 pr-3 text-right font-bold text-gray-900">
-                                ₦{Number(item.amount).toLocaleString()}
-                              </td>
-                              <td className="py-1.5 pr-3">
-                                <span
-                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                    item.status === 'LOADED'
-                                      ? 'bg-emerald-50 text-emerald-700'
-                                      : item.status === 'FAILED'
-                                        ? 'bg-red-50 text-red-700'
-                                        : 'bg-gray-100 text-gray-600'
-                                  }`}
-                                >
-                                  {item.status === 'LOADED' ? 'APPROVED' : item.status}
-                                </span>
-                              </td>
-                              <td className="py-1.5 text-gray-500">{item.reference || item.error || '—'}</td>
+                    <div className="border-t border-gray-100 pt-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-gray-600">
+                          On-Site Schedule Preview ({filteredItems.length} of {b.items.length} row{b.items.length === 1 ? '' : 's'})
+                        </span>
+                        {b.items.length > 5 && (
+                          <div className="relative w-60">
+                            <Search className="h-3.5 w-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <Input
+                              type="text"
+                              placeholder="Filter by plate, CID, or last 4..."
+                              value={rowSearchMap[b.id] || ''}
+                              onChange={(e) =>
+                                setRowSearchMap((prev) => ({ ...prev, [b.id]: e.target.value }))
+                              }
+                              className="h-8 pl-8 text-xs"
+                            />
+                          </div>
+                        )}
+                      </div>
+                      <div className="overflow-x-auto max-h-80 overflow-y-auto border border-gray-100 rounded-lg">
+                        <table className="w-full text-xs text-left">
+                          <thead className="text-[10px] uppercase text-gray-500 bg-gray-50 border-b border-gray-100 sticky top-0">
+                            <tr>
+                              <th className="py-2 px-3">#</th>
+                              <th className="py-2 px-3">Vehicle</th>
+                              <th className="py-2 px-3">Card Ref / Last 4</th>
+                              <th className="py-2 px-3 text-right">Amount (₦)</th>
+                              <th className="py-2 px-3">Status</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                          </thead>
+                          <tbody className="divide-y divide-gray-50">
+                            {filteredItems.map((item, idx) => (
+                              <tr key={idx} className="hover:bg-gray-50/70">
+                                <td className="py-1.5 px-3 text-gray-400">{item.rowNumber || idx + 1}</td>
+                                <td className="py-1.5 px-3 font-semibold text-gray-900">{item.plateNumber}</td>
+                                <td className="py-1.5 px-3 text-gray-600">
+                                  {item.cardReference} <span className="text-gray-400">(••{item.lastFour})</span>
+                                </td>
+                                <td className="py-1.5 px-3 text-right font-bold text-gray-900">
+                                  ₦{Number(item.amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                </td>
+                                <td className="py-1.5 px-3">
+                                  <span
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                      item.status === 'LOADED'
+                                        ? 'bg-emerald-50 text-emerald-700'
+                                        : item.status === 'FAILED'
+                                          ? 'bg-red-50 text-red-700'
+                                          : 'bg-gray-100 text-gray-600'
+                                    }`}
+                                  >
+                                    {item.status === 'LOADED' ? 'APPROVED' : item.status}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                          <tfoot className="bg-gray-50 border-t border-gray-200 font-bold text-gray-900">
+                            <tr>
+                              <td colSpan={3} className="py-2 px-3 text-right text-[11px] uppercase text-gray-500">
+                                Total ({b.totalCards} cards)
+                              </td>
+                              <td className="py-2 px-3 text-right">
+                                ₦{Number(b.totalAmount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              </td>
+                              <td />
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -717,6 +1063,94 @@ const CardLoadApprovalPanel: React.FC<CardLoadApprovalPanelProps> = ({
           </div>
         )}
       </div>
+
+      {/* Full-Screen On-Site Schedule Viewer Modal (shadcn/ui Dialog) */}
+      <Dialog open={Boolean(modalBatch)} onOpenChange={(open) => { if (!open) setModalBatch(null); }}>
+        <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col p-0 overflow-hidden">
+          {modalBatch && (
+            <>
+              <div className="px-6 py-4 pr-12 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-2">
+                    <span>Schedule Preview — {modalBatch.batchReference}</span>
+                    <Badge variant="secondary">{modalBatch.totalCards} cards</Badge>
+                  </DialogTitle>
+                  <DialogDescription>
+                    Total{' '}
+                    <strong className="text-slate-900">
+                      ₦{Number(modalBatch.totalAmount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </strong>
+                    {modalBatch.fileName ? ` • ${modalBatch.fileName}` : ''}
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => downloadBatchCsv(modalBatch)}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download CSV
+                  </Button>
+                </div>
+              </div>
+              <div className="p-5 overflow-y-auto flex-1">
+                <table className="w-full text-xs text-left border border-slate-200 rounded-lg overflow-hidden">
+                  <thead className="text-[10px] uppercase text-slate-500 bg-slate-50 border-b border-slate-200">
+                    <tr>
+                      <th className="py-2.5 px-3">#</th>
+                      <th className="py-2.5 px-3">Vehicle Plate</th>
+                      <th className="py-2.5 px-3">Card Reference (CID)</th>
+                      <th className="py-2.5 px-3">Last 4</th>
+                      <th className="py-2.5 px-3 text-right">Amount (₦)</th>
+                      <th className="py-2.5 px-3">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {modalBatch.items.map((item, idx) => (
+                      <tr key={idx} className="hover:bg-slate-50">
+                        <td className="py-2 px-3 text-slate-400">{item.rowNumber || idx + 1}</td>
+                        <td className="py-2 px-3 font-semibold text-slate-900">{item.plateNumber}</td>
+                        <td className="py-2 px-3 text-slate-700">{item.cardReference}</td>
+                        <td className="py-2 px-3 text-slate-600">••{item.lastFour}</td>
+                        <td className="py-2 px-3 text-right font-bold text-slate-900">
+                          ₦{Number(item.amount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </td>
+                        <td className="py-2 px-3">
+                          <Badge
+                            variant={
+                              item.status === 'LOADED'
+                                ? 'success'
+                                : item.status === 'FAILED'
+                                  ? 'destructive'
+                                  : 'secondary'
+                            }
+                            className="text-[10px]"
+                          >
+                            {item.status === 'LOADED' ? 'APPROVED' : item.status}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot className="bg-slate-50 border-t border-slate-200 font-bold text-slate-900">
+                    <tr>
+                      <td colSpan={4} className="py-2.5 px-3 text-right uppercase text-[11px] text-slate-500">
+                        Grand Total ({modalBatch.totalCards} cards)
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-sm text-emerald-700">
+                        ₦{Number(modalBatch.totalAmount).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </td>
+                      <td />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

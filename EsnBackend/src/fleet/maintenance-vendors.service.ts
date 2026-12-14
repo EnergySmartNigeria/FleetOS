@@ -10,7 +10,7 @@ import { DataSource, Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import { extname } from 'path';
 import { MaintenanceVendor } from './entities/maintenance-vendor.entity';
-import { WorkOrder, WorkOrderStatus } from './entities/work-order.entity';
+import { WorkOrder, WorkOrderStatus, WorkOrderType } from './entities/work-order.entity';
 import { Company } from '../users/entities/company.entity';
 import { SupabaseStorageService } from '../common/services/supabase-storage.service';
 import { EmailService } from '../email/email.service';
@@ -38,7 +38,15 @@ export interface DispatchWorkOrderDto {
 }
 
 export interface VendorJobResponseDto {
-  action: 'ACCEPT' | 'START' | 'COMPLETE' | 'DECLINE';
+  action:
+    | 'ACCEPT'
+    | 'START'
+    | 'COMPLETE'
+    | 'DECLINE'
+    | 'TOW_EN_ROUTE'
+    | 'TOW_ARRIVED'
+    | 'TOW_LOADED'
+    | 'TOW_DELIVERED';
   quotedCost?: number;
   finalCost?: number;
   invoiceRef?: string;
@@ -205,6 +213,15 @@ export class MaintenanceVendorsService implements OnModuleInit {
     `);
 
     await this.dataSource.query(`
+      DO $$
+      BEGIN
+        ALTER TYPE "work_orders_type_enum" ADD VALUE IF NOT EXISTS 'BREAKDOWN';
+      EXCEPTION
+        WHEN undefined_object THEN NULL;
+      END $$;
+    `);
+
+    await this.dataSource.query(`
       ALTER TABLE work_orders
         ADD COLUMN IF NOT EXISTS "vendorToken" varchar(96),
         ADD COLUMN IF NOT EXISTS "vendorTokenExpiresAt" timestamp,
@@ -215,7 +232,19 @@ export class MaintenanceVendorsService implements OnModuleInit {
         ADD COLUMN IF NOT EXISTS "vendorNotes" text,
         ADD COLUMN IF NOT EXISTS "vendorInvoiceRef" varchar(120),
         ADD COLUMN IF NOT EXISTS "vendorDispatchedAt" timestamp,
-        ADD COLUMN IF NOT EXISTS "vendorRespondedAt" timestamp;
+        ADD COLUMN IF NOT EXISTS "vendorRespondedAt" timestamp,
+        ADD COLUMN IF NOT EXISTS "isBreakdown" boolean NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS "breakdownCategory" varchar(64),
+        ADD COLUMN IF NOT EXISTS "breakdownLat" double precision,
+        ADD COLUMN IF NOT EXISTS "breakdownLng" double precision,
+        ADD COLUMN IF NOT EXISTS "breakdownAddress" text,
+        ADD COLUMN IF NOT EXISTS "requiresTowing" boolean NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS "towStatus" varchar(32),
+        ADD COLUMN IF NOT EXISTS "dropoffWorkshop" varchar(180),
+        ADD COLUMN IF NOT EXISTS "dropoffAddress" text,
+        ADD COLUMN IF NOT EXISTS "driverPhone" varchar(64),
+        ADD COLUMN IF NOT EXISTS "towDeliveredAt" timestamp,
+        ADD COLUMN IF NOT EXISTS "linkedRepairWorkOrderId" uuid;
     `);
 
     await this.dataSource.query(`
@@ -581,6 +610,13 @@ export class MaintenanceVendorsService implements OnModuleInit {
     const isExpired = Boolean(wo.vendorTokenExpiresAt && wo.vendorTokenExpiresAt < new Date());
     const company = await this.companyRepo.findOne({ where: { id: wo.companyId } });
 
+    const pickupLat = wo.breakdownLat ?? (wo.vehicle?.lastLatitude != null ? Number(wo.vehicle.lastLatitude) : null);
+    const pickupLng = wo.breakdownLng ?? (wo.vehicle?.lastLongitude != null ? Number(wo.vehicle.lastLongitude) : null);
+    const googleMapsPickupUrl =
+      pickupLat != null && pickupLng != null
+        ? `https://www.google.com/maps/dir/?api=1&destination=${pickupLat},${pickupLng}`
+        : null;
+
     return {
       id: wo.id,
       title: wo.title,
@@ -598,6 +634,19 @@ export class MaintenanceVendorsService implements OnModuleInit {
       vendorInvoiceRef: wo.vendorInvoiceRef,
       vendorDispatchedAt: wo.vendorDispatchedAt,
       vendorRespondedAt: wo.vendorRespondedAt,
+      isBreakdown: Boolean(wo.isBreakdown || wo.type === WorkOrderType.BREAKDOWN),
+      breakdownCategory: wo.breakdownCategory || null,
+      breakdownLat: pickupLat,
+      breakdownLng: pickupLng,
+      breakdownAddress: wo.breakdownAddress || (wo.vehicle as any)?.lastLocation || null,
+      googleMapsPickupUrl,
+      requiresTowing: Boolean(wo.requiresTowing),
+      towStatus: wo.towStatus || null,
+      dropoffWorkshop: wo.dropoffWorkshop || null,
+      dropoffAddress: wo.dropoffAddress || null,
+      driverPhone: wo.driverPhone || null,
+      towDeliveredAt: wo.towDeliveredAt || null,
+      linkedRepairWorkOrderId: wo.linkedRepairWorkOrderId || null,
       isExpired,
       expiresAt: wo.vendorTokenExpiresAt,
       vehicle: wo.vehicle
@@ -631,8 +680,20 @@ export class MaintenanceVendorsService implements OnModuleInit {
     }
 
     const action = dto?.action;
-    if (!['ACCEPT', 'START', 'COMPLETE', 'DECLINE'].includes(action)) {
-      throw new BadRequestException('Invalid action. Must be ACCEPT, START, COMPLETE, or DECLINE.');
+    const allowedActions = [
+      'ACCEPT',
+      'START',
+      'COMPLETE',
+      'DECLINE',
+      'TOW_EN_ROUTE',
+      'TOW_ARRIVED',
+      'TOW_LOADED',
+      'TOW_DELIVERED',
+    ];
+    if (!allowedActions.includes(action)) {
+      throw new BadRequestException(
+        'Invalid action. Must be ACCEPT, START, COMPLETE, DECLINE, TOW_EN_ROUTE, TOW_ARRIVED, TOW_LOADED, or TOW_DELIVERED.',
+      );
     }
 
     const now = new Date();
@@ -650,6 +711,9 @@ export class MaintenanceVendorsService implements OnModuleInit {
 
     if (action === 'ACCEPT') {
       wo.vendorStatus = 'ACCEPTED';
+      if (wo.requiresTowing && (!wo.towStatus || wo.towStatus === 'REQUESTED' || wo.towStatus === 'DISPATCHED')) {
+        wo.towStatus = 'DISPATCHED';
+      }
       if (wo.status === WorkOrderStatus.PENDING) {
         wo.status = WorkOrderStatus.IN_PROGRESS;
       }
@@ -659,6 +723,55 @@ export class MaintenanceVendorsService implements OnModuleInit {
     } else if (action === 'START') {
       wo.vendorStatus = 'IN_PROGRESS';
       wo.status = WorkOrderStatus.IN_PROGRESS;
+    } else if (action === 'TOW_EN_ROUTE') {
+      wo.towStatus = 'EN_ROUTE';
+      wo.vendorStatus = 'IN_PROGRESS';
+      wo.status = WorkOrderStatus.IN_PROGRESS;
+    } else if (action === 'TOW_ARRIVED') {
+      wo.towStatus = 'ARRIVED';
+      wo.vendorStatus = 'IN_PROGRESS';
+      wo.status = WorkOrderStatus.IN_PROGRESS;
+    } else if (action === 'TOW_LOADED') {
+      wo.towStatus = 'LOADED';
+      wo.vendorStatus = 'IN_PROGRESS';
+      wo.status = WorkOrderStatus.IN_PROGRESS;
+    } else if (action === 'TOW_DELIVERED') {
+      wo.towStatus = 'DELIVERED';
+      wo.towDeliveredAt = now;
+      wo.vendorStatus = 'COMPLETED';
+      wo.status = WorkOrderStatus.COMPLETED;
+      wo.completedDate = now;
+      if (dto.finalCost !== undefined && dto.finalCost !== null && !Number.isNaN(Number(dto.finalCost))) {
+        wo.cost = Number(dto.finalCost);
+      } else if (wo.vendorQuotedCost && !wo.cost) {
+        wo.cost = wo.vendorQuotedCost;
+      }
+
+      // Auto-handoff: open a linked CORRECTIVE repair work order at the drop-off workshop
+      if (wo.dropoffWorkshop && !wo.linkedRepairWorkOrderId) {
+        try {
+          const repairWo = this.workOrderRepo.create({
+            vehicleId: wo.vehicleId,
+            companyId: wo.companyId,
+            type: WorkOrderType.CORRECTIVE,
+            status: WorkOrderStatus.PENDING,
+            title: `Post-Tow Repair: ${wo.breakdownCategory || wo.title}`,
+            description: `Vehicle delivered via tow truck (${wo.serviceCenter || 'Tow Partner'}) on ${now.toLocaleString()}.\nBreakdown location: ${wo.breakdownAddress || 'GPS logged'}.\nOriginal report: ${wo.description || wo.title}`,
+            serviceCenter: wo.dropoffWorkshop,
+            scheduledDate: now,
+            odometer: wo.odometer,
+            isBreakdown: true,
+            breakdownCategory: wo.breakdownCategory,
+            breakdownLat: wo.breakdownLat,
+            breakdownLng: wo.breakdownLng,
+            breakdownAddress: wo.breakdownAddress,
+          });
+          const savedRepair = await this.workOrderRepo.save(repairWo);
+          wo.linkedRepairWorkOrderId = savedRepair.id;
+        } catch (handoffErr: any) {
+          this.logger.warn(`Auto-handoff repair work order creation warning: ${handoffErr?.message}`);
+        }
+      }
     } else if (action === 'COMPLETE') {
       wo.vendorStatus = 'COMPLETED';
       wo.status = WorkOrderStatus.COMPLETED;
@@ -670,6 +783,7 @@ export class MaintenanceVendorsService implements OnModuleInit {
       }
     } else if (action === 'DECLINE') {
       wo.vendorStatus = 'DECLINED';
+      if (wo.requiresTowing) wo.towStatus = 'CANCELLED';
       wo.status = WorkOrderStatus.PENDING;
     }
 
@@ -683,6 +797,10 @@ export class MaintenanceVendorsService implements OnModuleInit {
         START: 'Started Maintenance Work',
         COMPLETE: 'Marked Work Order Completed',
         DECLINE: 'Declined Work Order',
+        TOW_EN_ROUTE: 'Tow Truck En Route to Breakdown',
+        TOW_ARRIVED: 'Tow Truck Arrived at Vehicle',
+        TOW_LOADED: 'Vehicle Loaded on Tow Truck',
+        TOW_DELIVERED: 'Vehicle Delivered to Workshop',
       };
       const plate = wo.vehicle?.plateNumber || 'Fleet Vehicle';
       const costLine = wo.cost ? `<p style="margin: 4px 0;"><strong>Cost / Quote:</strong> ₦${Number(wo.cost).toLocaleString()}</p>` : '';

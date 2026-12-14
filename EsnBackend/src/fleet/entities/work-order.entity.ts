@@ -9,6 +9,7 @@ export enum WorkOrderType {
     PREVENTIVE = 'PREVENTIVE',
     CORRECTIVE = 'CORRECTIVE',
     INSPECTION = 'INSPECTION',
+    BREAKDOWN = 'BREAKDOWN',
 }
 
 export enum WorkOrderStatus {
@@ -176,6 +177,43 @@ export class WorkOrder {
         details?: string;
         amount?: number | null;
     }> | null;
+
+    // ── Breakdown & Tow Truck Dispatch Fields ────────────────────────────────
+    @Column({ type: 'boolean', default: false })
+    isBreakdown: boolean;
+
+    @Column({ type: 'varchar', length: 64, nullable: true })
+    breakdownCategory: string | null;
+
+    @Column('float', { nullable: true })
+    breakdownLat: number | null;
+
+    @Column('float', { nullable: true })
+    breakdownLng: number | null;
+
+    @Column({ type: 'text', nullable: true })
+    breakdownAddress: string | null;
+
+    @Column({ type: 'boolean', default: false })
+    requiresTowing: boolean;
+
+    @Column({ type: 'varchar', length: 32, nullable: true })
+    towStatus: string | null;
+
+    @Column({ type: 'varchar', length: 180, nullable: true })
+    dropoffWorkshop: string | null;
+
+    @Column({ type: 'text', nullable: true })
+    dropoffAddress: string | null;
+
+    @Column({ type: 'varchar', length: 64, nullable: true })
+    driverPhone: string | null;
+
+    @Column({ type: 'timestamp', nullable: true })
+    towDeliveredAt: Date | null;
+
+    @Column({ type: 'uuid', nullable: true })
+    linkedRepairWorkOrderId: string | null;
 
     @ApiProperty()
     @CreateDateColumn()

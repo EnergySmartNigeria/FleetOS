@@ -2849,10 +2849,27 @@ export class FleetService implements OnModuleInit {
         });
         if (!vehicle) throw new NotFoundException('Vehicle not found or does not belong to your company');
 
+        const isBreakdown = dto.type === WorkOrderType.BREAKDOWN || Boolean(dto.isBreakdown);
+        const requiresTowing = Boolean(dto.requiresTowing);
+        const liveLat = dto.breakdownLat ?? (vehicle.lastLatitude != null ? Number(vehicle.lastLatitude) : null);
+        const liveLng = dto.breakdownLng ?? (vehicle.lastLongitude != null ? Number(vehicle.lastLongitude) : null);
+        const liveAddr = dto.breakdownAddress || (vehicle as any).lastLocation || null;
+
         const wo = this.workOrderRepository.create({
             ...dto,
             companyId,
-            scheduledDate: dto.scheduledDate ? new Date(dto.scheduledDate) : null,
+            scheduledDate: dto.scheduledDate ? new Date(dto.scheduledDate) : isBreakdown ? new Date() : null,
+            isBreakdown,
+            breakdownCategory: dto.breakdownCategory || null,
+            breakdownLat: isBreakdown ? liveLat : null,
+            breakdownLng: isBreakdown ? liveLng : null,
+            breakdownAddress: isBreakdown ? liveAddr : null,
+            requiresTowing: isBreakdown ? requiresTowing : false,
+            towStatus: isBreakdown && requiresTowing ? (dto.serviceCenter ? 'DISPATCHED' : 'REQUESTED') : null,
+            dropoffWorkshop: dto.dropoffWorkshop || null,
+            dropoffAddress: dto.dropoffAddress || null,
+            driverPhone: dto.driverPhone || null,
+            odometer: dto.odometer ?? (vehicle.currentMileage ? Number(vehicle.currentMileage) : null),
         });
         const saved = await this.workOrderRepository.save(wo);
         // Automatically alert assigned vendor via SMS & Email to Accept or Reject on Vendor Portal

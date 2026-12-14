@@ -781,7 +781,7 @@ export interface WorkOrder {
     id: string;
     vehicleId: string;
     companyId: string;
-    type: 'PREVENTIVE' | 'CORRECTIVE';
+    type: 'PREVENTIVE' | 'CORRECTIVE' | 'INSPECTION' | 'BREAKDOWN';
     status: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
     title: string;
     description: string;
@@ -802,6 +802,18 @@ export interface WorkOrder {
     vendorInvoiceRef?: string | null;
     vendorDispatchedAt?: string | null;
     vendorRespondedAt?: string | null;
+    isBreakdown?: boolean;
+    breakdownCategory?: string | null;
+    breakdownLat?: number | null;
+    breakdownLng?: number | null;
+    breakdownAddress?: string | null;
+    requiresTowing?: boolean;
+    towStatus?: string | null;
+    dropoffWorkshop?: string | null;
+    dropoffAddress?: string | null;
+    driverPhone?: string | null;
+    towDeliveredAt?: string | null;
+    linkedRepairWorkOrderId?: string | null;
 }
 
 export interface DispatchWorkOrderPayload {
@@ -841,13 +853,24 @@ export const getWorkOrders = async (): Promise<WorkOrder[]> => {
 
 export interface CreateWorkOrderDto {
     vehicleId: string;
-    type: 'PREVENTIVE' | 'CORRECTIVE' | 'INSPECTION';
+    type: 'PREVENTIVE' | 'CORRECTIVE' | 'INSPECTION' | 'BREAKDOWN';
     title: string;
     description?: string;
     serviceCenter?: string;
     scheduledDate?: string;
     cost?: number;
     odometer?: number;
+    isBreakdown?: boolean;
+    breakdownCategory?: string;
+    breakdownLat?: number;
+    breakdownLng?: number;
+    breakdownAddress?: string;
+    requiresTowing?: boolean;
+    dropoffWorkshop?: string;
+    dropoffAddress?: string;
+    driverPhone?: string;
+    vendorEmail?: string;
+    vendorPhone?: string;
 }
 
 /**

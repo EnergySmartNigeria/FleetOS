@@ -2,6 +2,9 @@ import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { LATEST_RELEASE_NOTES } from '@/config/releaseNotes';
 import type { ReleaseHighlight } from '@/config/releaseNotes';
 import esnLogo from '@/assets/esn.jpeg';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/shadcn-button';
+import { Badge } from '@/components/ui/badge';
 
 declare const __APP_BUILD_ID__: string | undefined;
 
@@ -205,73 +208,51 @@ const AppUpdateBanner: React.FC = () => {
 
   return (
     <>
-      {/* FleetOS-themed "What's new on FleetOS" modal after update/refresh */}
-      {showWhatsNew && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="fleetos-whats-new-title"
-          className="fixed inset-0 z-[10000] flex items-center justify-center bg-gray-900/55 backdrop-blur-[2px] p-4"
-        >
-          <div className="relative w-full max-w-[520px] rounded-[28px] bg-white border border-orange-100 text-gray-900 shadow-2xl overflow-hidden">
-            {/* Subtle warm orange top bar */}
-            <div className="h-1.5 w-full bg-gradient-to-r from-orange-500 via-orange-400 to-amber-500" />
+      {/* FleetOS-themed "What's new on FleetOS" modal (shadcn/ui Dialog) */}
+      <Dialog open={showWhatsNew} onOpenChange={(open) => { if (!open) dismissWhatsNew(); }}>
+        <DialogContent className="max-w-[520px] rounded-[24px] border-orange-100 p-0 overflow-hidden">
+          <div className="h-1.5 w-full bg-gradient-to-r from-orange-500 via-orange-400 to-amber-500" />
+          <div className="px-7 sm:px-9 py-8">
+            <div className="flex flex-col items-center text-center">
+              <div className="p-2.5 rounded-2xl bg-orange-50/70 border border-orange-100 mb-4 shadow-sm">
+                <img
+                  src={esnLogo}
+                  alt="Energy Smart Nigeria"
+                  className="h-12 w-auto object-contain rounded-lg"
+                />
+              </div>
+              <DialogTitle className="text-[22px] font-bold tracking-tight text-slate-900">
+                {LATEST_RELEASE_NOTES.title}
+              </DialogTitle>
+              <Badge variant="default" className="mt-2 px-3 py-0.5">
+                Release {LATEST_RELEASE_NOTES.version}
+              </Badge>
+            </div>
 
-            <div className="px-7 sm:px-9 py-8">
-              <button
+            <ul className="mt-7 space-y-4">
+              {LATEST_RELEASE_NOTES.highlights.map((item) => (
+                <li key={item.id} className="flex items-start gap-3.5">
+                  <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-100 flex items-center justify-center shrink-0 mt-0.5">
+                    <HighlightIcon icon={item.icon} />
+                  </div>
+                  <p className="text-[14px] leading-relaxed text-slate-700 pt-0.5">{item.text}</p>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-8 flex justify-center">
+              <Button
                 type="button"
-                aria-label="Close what's new dialog"
+                size="lg"
                 onClick={dismissWhatsNew}
-                className="absolute top-5 right-5 w-8 h-8 rounded-full flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-orange-50 transition-colors cursor-pointer"
+                className="rounded-full px-10 shadow-md shadow-orange-500/20"
               >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-
-              {/* ESN Brand Logo & Heading */}
-              <div className="flex flex-col items-center text-center">
-                <div className="p-2.5 rounded-2xl bg-orange-50/70 border border-orange-100 mb-4 shadow-sm">
-                  <img
-                    src={esnLogo}
-                    alt="Energy Smart Nigeria"
-                    className="h-12 w-auto object-contain rounded-lg"
-                  />
-                </div>
-                <h2 id="fleetos-whats-new-title" className="text-[22px] font-bold tracking-tight text-gray-900">
-                  {LATEST_RELEASE_NOTES.title}
-                </h2>
-                <span className="mt-1.5 inline-flex items-center px-3 py-0.5 rounded-full text-[11px] font-bold tracking-wide bg-orange-50 text-orange-600 border border-orange-200">
-                  Release {LATEST_RELEASE_NOTES.version}
-                </span>
-              </div>
-
-              {/* Feature Highlights */}
-              <ul className="mt-7 space-y-4">
-                {LATEST_RELEASE_NOTES.highlights.map((item) => (
-                  <li key={item.id} className="flex items-start gap-3.5">
-                    <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-100 flex items-center justify-center shrink-0 mt-0.5">
-                      <HighlightIcon icon={item.icon} />
-                    </div>
-                    <p className="text-[14px] leading-relaxed text-gray-700 pt-0.5">{item.text}</p>
-                  </li>
-                ))}
-              </ul>
-
-              {/* Continue CTA */}
-              <div className="mt-8 flex justify-center">
-                <button
-                  type="button"
-                  onClick={dismissWhatsNew}
-                  className="px-10 py-2.5 rounded-full bg-orange-500 hover:bg-orange-600 text-white text-[14px] font-semibold shadow-md shadow-orange-500/25 transition-colors cursor-pointer"
-                >
-                  Continue
-                </button>
-              </div>
+                Continue
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
 
       {/* Bottom-left FleetOS-themed "Refresh to update" banner */}
       {showBanner && (

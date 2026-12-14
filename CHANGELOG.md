@@ -4,14 +4,16 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
-## [v1.21.24] — 2026-12-13 *(Production)*
-### Restore "What's New" Update Popup, Personalized User Greeting & Automated Production SSL Renewal
-- **Client Portal (`releaseNotes.ts`, `PageHeader.tsx`, `authSlice.ts`):**
-  - Bumped `LATEST_RELEASE_NOTES.version` from `v1.18.3` to `v1.21.24` with current FleetOS highlights so the **"What's new on FleetOS"** popup displays once per user after release updates.
-  - Updated `PageHeader` greeting from generic `Welcome back, Company Admin` to **`Welcome, [Signed-in User's Name]`** (falling back cleanly to formatted email name when no personal name is set).
-  - Preserved `accessRole`, `firstName`, `lastName`, and `region` on Redux `auth.user` mapping in `authSlice.ts`.
-- **Infrastructure (VPS SSL):**
-  - Renewed Production Let's Encrypt certificate (`client.energysmartng.com`, `admin.energysmartng.com`, `api.energysmartng.com`) through March 13, 2027, updated `/opt/apps/certbot/renew-and-reload.sh` to run one-shot Docker `certbot/certbot`, and installed a daily `03:15 UTC` root cron job for automatic renewal and `nginx` reload.
+## [v1.21.24] — 2026-12-13 *(Staging & Production)*
+### 3-Level Card Load Authentication: Distinct Logins, Stage Isolation, On-Site Schedule Viewer & Stage Email Notifications
+- **Backend (`card-load.service.ts`, `card-load.controller.ts`, `client-onboarding.service.ts`):**
+  - Added 3 dedicated `accessRole` values (`CARD_LOAD_INITIATOR`, `CARD_LOAD_REVIEWER`, `CARD_LOAD_APPROVER`) plus HQ Admin team-login endpoints (`GET/POST/DELETE /api/v1/client/card-loads/team`) that create distinct logins and email credentials automatically.
+  - Enforced strict role-based guards on every stage (`submitOneCard`/`submitBatchCsv` → Initiator, `reviewBatch` → Reviewer, `approveAndExecuteBatch` → Approver) and stage-isolated `getOverview()` so each person sees ONLY their own stage.
+  - Added stage-by-stage HTML email notifications: Initiator submits → emails Reviewer(s) with deep link `/cards?batch=<id>`; Reviewer approves → emails Approver(s); Approver gives Final Approval → emails the **Initiator** (not the Approver) with the direct link to open the approved schedule and Onafriq Card Load Portal; rejections email the Initiator with the reason.
+- **Client Portal (`CardLoadApprovalPanel.tsx`, `cardLoadApi.ts`, `DashboardLayout.tsx`, `ProfilePage.tsx`):**
+  - Scoped sidebar & auto-routing for `CARD_LOAD_INITIATOR`, `CARD_LOAD_REVIEWER`, and `CARD_LOAD_APPROVER` logins straight to `/cards`, and updated `ProfilePage` to display the user's actual role badge.
+  - Built strict stage-isolated UI: Initiator sees submission form + their own schedules + exclusive Approved Onafriq execution link; Reviewer sees only `PENDING_REVIEW` queue; Approver sees only `PENDING_APPROVAL` queue (no Onafriq link); HQ Admin gets an inline **Manage 3-Level Logins** panel.
+  - Added an **On-Site Schedule Viewer** (auto-expanded searchable inline table + full-screen Schedule Modal + `?batch=<id>` email deep-link highlight) so Reviewers and Approvers can inspect every row and decide immediately without downloading CSV files.
 
 ## [v1.21.23] — 2026-12-10 *(Production & Staging)*
 ### Fix Newly Installed Device Odometer Leaking Into Weekly & Monthly Mileage

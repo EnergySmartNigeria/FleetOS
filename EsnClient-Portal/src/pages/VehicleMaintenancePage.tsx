@@ -11,6 +11,7 @@ import { fetchMaintenanceOverview, fetchAnalyticsSummary, fetchPredictiveAnalyti
 import { fetchVehicles, fetchVehicleDashboard } from '@/store/slices/vehiclesSlice';
 import VehicleDashboardModal from '@/components/VehicleDashboardModal';
 import CreateWorkOrderModal from '@/components/CreateWorkOrderModal';
+import ReportBreakdownModal from '@/components/ReportBreakdownModal';
 import UpdateWorkOrderStatusModal from '@/components/UpdateWorkOrderStatusModal';
 import WorkOrderDetailsModal from '@/components/WorkOrderDetailsModal';
 import MaintenanceVendorsTab from '@/components/MaintenanceVendorsTab';
@@ -77,6 +78,7 @@ const VehicleMaintenancePage: React.FC = () => {
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
   const [showDashboardModal, setShowDashboardModal] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isBreakdownModalOpen, setIsBreakdownModalOpen] = useState(false);
   
   const [selectedWorkOrderForUpdate, setSelectedWorkOrderForUpdate] = useState<WorkOrder | null>(null);
   const [selectedWorkOrderForDetails, setSelectedWorkOrderForDetails] = useState<WorkOrder | null>(null);
@@ -427,6 +429,16 @@ const VehicleMaintenancePage: React.FC = () => {
                   </svg>
                   Analytics
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setIsBreakdownModalOpen(true)}
+                  className="px-4 py-2 bg-red-600 text-white text-sm font-semibold rounded-lg hover:bg-red-700 flex items-center gap-2 shadow-sm"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                  </svg>
+                  Report Breakdown / Tow
+                </button>
                 <button 
                   onClick={() => setIsCreateModalOpen(true)}
                   className="px-4 py-2 bg-orange-500 text-white text-sm font-medium rounded-lg hover:bg-orange-600 flex items-center gap-2"
@@ -439,6 +451,93 @@ const VehicleMaintenancePage: React.FC = () => {
               </div>
             </div>
           </div>
+
+          {/* Active Breakdowns & Tow Tracking Banner */}
+          {(() => {
+            const activeBreakdowns = (realWorkOrders || []).filter(
+              (wo: any) => (wo?.type === 'BREAKDOWN' || wo?.isBreakdown) && wo?.status !== 'COMPLETED' && wo?.status !== 'CANCELLED'
+            );
+            if (activeBreakdowns.length === 0) return null;
+            return (
+              <div className="bg-red-50/80 border border-red-200 rounded-xl p-4 mb-6 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex h-2.5 w-2.5 rounded-full bg-red-600 animate-pulse" />
+                    <h3 className="text-sm font-bold text-red-950">
+                      Active Breakdowns &amp; Tow Dispatches ({activeBreakdowns.length})
+                    </h3>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  {activeBreakdowns.map((wo: any) => {
+                    const plate = wo?.vehicle?.plateNumber || wo?.vehiclePlate || 'Fleet Vehicle';
+                    const mapsLink =
+                      wo?.breakdownLat != null && wo?.breakdownLng != null
+                        ? `https://www.google.com/maps/dir/?api=1&destination=${wo.breakdownLat},${wo.breakdownLng}`
+                        : null;
+                    const jobCardUrl = wo?.vendorToken
+                      ? `${window.location.origin}/vendor-job/${wo.vendorToken}`
+                      : null;
+                    const elapsedMins = wo?.createdAt
+                      ? Math.max(1, Math.round((Date.now() - new Date(wo.createdAt).getTime()) / 60000))
+                      : null;
+                    return (
+                      <div
+                        key={wo.id}
+                        className="bg-white border border-red-200/80 rounded-lg px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-gray-900">{plate}</span>
+                            <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-800 font-semibold text-[10px]">
+                              {wo.breakdownCategory || 'Breakdown'}
+                            </span>
+                            {wo.requiresTowing && (
+                              <span className="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 font-semibold text-[10px]">
+                                Tow: {(wo.towStatus || 'DISPATCHED').replace('_', ' ')}
+                              </span>
+                            )}
+                            {elapsedMins != null && (
+                              <span className="text-[11px] text-gray-500">
+                                Downtime: {elapsedMins >= 60 ? `${Math.floor(elapsedMins / 60)}h ${elapsedMins % 60}m` : `${elapsedMins}m`}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-gray-600">
+                            {wo.serviceCenter ? `Tow / Vendor: ${wo.serviceCenter}` : 'Awaiting tow assignment'}
+                            {wo.dropoffWorkshop ? ` → Drop-off: ${wo.dropoffWorkshop}` : ''}
+                            {wo.breakdownAddress ? ` • ${wo.breakdownAddress}` : ''}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {mapsLink && (
+                            <a
+                              href={mapsLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2.5 py-1.5 rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 font-semibold"
+                            >
+                              GPS Pin ↗
+                            </a>
+                          )}
+                          {jobCardUrl && (
+                            <a
+                              href={jobCardUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="px-2.5 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-600 text-white font-semibold"
+                            >
+                              Tow Job Card ↗
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Alert Banner */}
           {overview && overview.overdueCount > 0 && (
@@ -1706,6 +1805,16 @@ const VehicleMaintenancePage: React.FC = () => {
         onClose={() => {
           setShowDashboardModal(false);
           setSelectedVehicleId(null);
+        }}
+      />
+      <ReportBreakdownModal
+        isOpen={isBreakdownModalOpen}
+        onClose={() => setIsBreakdownModalOpen(false)}
+        vehicles={fleetVehicles}
+        vendors={[...approvedVendors, ...recommendedVendors]}
+        onCreated={() => {
+          dispatch(fetchWorkOrders());
+          dispatch(fetchMaintenanceOverview());
         }}
       />
       <CreateWorkOrderModal

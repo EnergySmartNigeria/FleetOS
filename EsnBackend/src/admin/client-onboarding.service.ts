@@ -20,7 +20,10 @@ export type StakeholderAccessRole =
     | 'FINANCE'
     | 'COMPLIANCE_SAFETY'
     | 'OPERATIONS'
-    | 'EXECUTIVE_VIEWER';
+    | 'EXECUTIVE_VIEWER'
+    | 'CARD_LOAD_INITIATOR'
+    | 'CARD_LOAD_REVIEWER'
+    | 'CARD_LOAD_APPROVER';
 
 export interface OnboardingStakeholderInput {
     fullName: string;
@@ -418,7 +421,17 @@ export class ClientOnboardingService implements OnModuleInit {
 
         // 2b. Create Client Stakeholders (up to 6 max) with Role-Based Access
         let stakeholdersCreated = 0;
-        const allowedRoles = new Set(['HQ_ADMIN', 'REGIONAL_MANAGER', 'FINANCE', 'COMPLIANCE_SAFETY', 'OPERATIONS', 'EXECUTIVE_VIEWER']);
+        const allowedRoles = new Set([
+            'HQ_ADMIN',
+            'REGIONAL_MANAGER',
+            'FINANCE',
+            'COMPLIANCE_SAFETY',
+            'OPERATIONS',
+            'EXECUTIVE_VIEWER',
+            'CARD_LOAD_INITIATOR',
+            'CARD_LOAD_REVIEWER',
+            'CARD_LOAD_APPROVER',
+        ]);
         for (const s of stakeholders) {
             const email = String(s.email || '').trim().toLowerCase();
             if (!email || createdEmails.has(email)) continue;
