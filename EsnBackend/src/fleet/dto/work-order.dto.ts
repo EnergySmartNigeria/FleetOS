@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEnum, IsNotEmpty, IsOptional, IsString, IsNumber, IsDateString } from 'class-validator';
+import { IsEnum, IsNotEmpty, IsOptional, IsString, IsNumber, IsDateString, IsBoolean } from 'class-validator';
 import { WorkOrderType, WorkOrderStatus } from '../entities/work-order.entity';
 
 export class CreateWorkOrderDto {
@@ -41,6 +41,61 @@ export class CreateWorkOrderDto {
     @IsOptional()
     @IsNumber()
     odometer?: number;
+
+    @ApiProperty({ required: false })
+    @IsOptional()
+    @IsBoolean()
+    isBreakdown?: boolean;
+
+    @ApiProperty({ required: false, example: 'Engine Failure' })
+    @IsOptional()
+    @IsString()
+    breakdownCategory?: string;
+
+    @ApiProperty({ required: false })
+    @IsOptional()
+    @IsNumber()
+    breakdownLat?: number;
+
+    @ApiProperty({ required: false })
+    @IsOptional()
+    @IsNumber()
+    breakdownLng?: number;
+
+    @ApiProperty({ required: false })
+    @IsOptional()
+    @IsString()
+    breakdownAddress?: string;
+
+    @ApiProperty({ required: false })
+    @IsOptional()
+    @IsBoolean()
+    requiresTowing?: boolean;
+
+    @ApiProperty({ required: false })
+    @IsOptional()
+    @IsString()
+    dropoffWorkshop?: string;
+
+    @ApiProperty({ required: false })
+    @IsOptional()
+    @IsString()
+    dropoffAddress?: string;
+
+    @ApiProperty({ required: false })
+    @IsOptional()
+    @IsString()
+    driverPhone?: string;
+
+    @ApiProperty({ required: false })
+    @IsOptional()
+    @IsString()
+    vendorEmail?: string;
+
+    @ApiProperty({ required: false })
+    @IsOptional()
+    @IsString()
+    vendorPhone?: string;
 }
 
 export class UpdateWorkOrderDto {
@@ -68,4 +123,9 @@ export class UpdateWorkOrderDto {
     @IsOptional()
     @IsNumber()
     odometer?: number;
+
+    @ApiProperty({ required: false })
+    @IsOptional()
+    @IsString()
+    towStatus?: string;
 }

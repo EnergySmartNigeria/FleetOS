@@ -20,6 +20,19 @@ interface PublicVendorJob {
   vendorRespondedAt: string | null;
   isExpired: boolean;
   expiresAt: string | null;
+  isBreakdown?: boolean;
+  breakdownCategory?: string | null;
+  breakdownLat?: number | null;
+  breakdownLng?: number | null;
+  breakdownAddress?: string | null;
+  googleMapsPickupUrl?: string | null;
+  requiresTowing?: boolean;
+  towStatus?: string | null;
+  dropoffWorkshop?: string | null;
+  dropoffAddress?: string | null;
+  driverPhone?: string | null;
+  towDeliveredAt?: string | null;
+  linkedRepairWorkOrderId?: string | null;
   vehicle: {
     plateNumber: string;
     make?: string;
@@ -52,7 +65,7 @@ const VendorJobCardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [activeAction, setActiveAction] = useState<'ACCEPT' | 'COMPLETE' | 'DECLINE' | null>(null);
+  const [activeAction, setActiveAction] = useState<'ACCEPT' | 'COMPLETE' | 'DECLINE' | 'TOW_DELIVERED' | null>(null);
   const [quotedCost, setQuotedCost] = useState('');
   const [finalCost, setFinalCost] = useState('');
   const [invoiceRef, setInvoiceRef] = useState('');
@@ -92,7 +105,7 @@ const VendorJobCardPage: React.FC = () => {
   }, [token]);
 
   const submitAction = async (
-    action: 'ACCEPT' | 'START' | 'COMPLETE' | 'DECLINE',
+    action: 'ACCEPT' | 'START' | 'COMPLETE' | 'DECLINE' | 'TOW_EN_ROUTE' | 'TOW_ARRIVED' | 'TOW_LOADED' | 'TOW_DELIVERED',
     e?: React.FormEvent
   ) => {
     if (e) e.preventDefault();
@@ -102,14 +115,14 @@ const VendorJobCardPage: React.FC = () => {
       setError(null);
       setSuccessMsg(null);
       const body: {
-        action: 'ACCEPT' | 'START' | 'COMPLETE' | 'DECLINE';
+        action: 'ACCEPT' | 'START' | 'COMPLETE' | 'DECLINE' | 'TOW_EN_ROUTE' | 'TOW_ARRIVED' | 'TOW_LOADED' | 'TOW_DELIVERED';
         quotedCost?: number;
         finalCost?: number;
         invoiceRef?: string;
         notes?: string;
       } = { action };
       if (action === 'ACCEPT' && quotedCost.trim()) body.quotedCost = Number(quotedCost);
-      if (action === 'COMPLETE' && finalCost.trim()) body.finalCost = Number(finalCost);
+      if ((action === 'COMPLETE' || action === 'TOW_DELIVERED') && finalCost.trim()) body.finalCost = Number(finalCost);
       if (invoiceRef.trim()) body.invoiceRef = invoiceRef.trim();
       if (notes.trim()) body.notes = notes.trim();
 
@@ -131,6 +144,10 @@ const VendorJobCardPage: React.FC = () => {
         START: 'Work order marked as In Progress.',
         COMPLETE: 'Work order marked as Completed! The client has been notified.',
         DECLINE: 'Work order declined. The fleet manager has been notified.',
+        TOW_EN_ROUTE: 'Status updated: Tow Truck En Route to breakdown.',
+        TOW_ARRIVED: 'Status updated: Tow Truck Arrived at vehicle location.',
+        TOW_LOADED: 'Status updated: Vehicle Loaded on Tow Truck.',
+        TOW_DELIVERED: 'Vehicle Delivered to Workshop! Repair handoff logged & fleet manager notified.',
       };
       setSuccessMsg(labels[action] || 'Updated successfully.');
     } catch (err: any) {
@@ -329,6 +346,56 @@ const VendorJobCardPage: React.FC = () => {
                   )}
                 </div>
 
+                {job.isBreakdown && (
+                  <div className="rounded-xl border border-red-200 bg-red-50/70 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[11px] font-bold uppercase tracking-wider text-red-700">
+                          {job.requiresTowing ? 'Emergency Tow Dispatch' : 'Roadside Breakdown'}
+                        </div>
+                        <div className="text-sm font-bold text-slate-900 mt-0.5">
+                          {job.breakdownAddress ||
+                            (job.breakdownLat != null
+                              ? `GPS: ${job.breakdownLat.toFixed(5)}, ${job.breakdownLng?.toFixed(5)}`
+                              : 'Location provided by fleet manager')}
+                        </div>
+                      </div>
+                      {job.towStatus && (
+                        <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-red-600 text-white">
+                          Tow: {job.towStatus.replace('_', ' ')}
+                        </span>
+                      )}
+                    </div>
+
+                    {job.dropoffWorkshop && (
+                      <div className="rounded-lg bg-white border border-red-200/70 px-3 py-2 text-xs text-slate-700">
+                        <strong className="text-slate-900">Drop-off Workshop:</strong> {job.dropoffWorkshop}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-2">
+                      {job.googleMapsPickupUrl && (
+                        <a
+                          href={job.googleMapsPickupUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-sm"
+                        >
+                          Navigate to Breakdown (Google Maps) ↗
+                        </a>
+                      )}
+                      {job.driverPhone && (
+                        <a
+                          href={`tel:${job.driverPhone}`}
+                          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-bold"
+                        >
+                          Call Driver ({job.driverPhone})
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+
                 {job.description && (
                   <div className="border-t border-slate-100 pt-4">
                     <div className="text-xs font-semibold text-slate-500 mb-1">Work Scope & Instructions</div>
@@ -351,34 +418,78 @@ const VendorJobCardPage: React.FC = () => {
                     </div>
 
                     <div className="flex flex-wrap gap-2.5">
-                      {(job.vendorStatus === 'DISPATCHED' || job.vendorStatus === 'DECLINED') && (
-                        <button
-                          type="button"
-                          onClick={() => setActiveAction(activeAction === 'ACCEPT' ? null : 'ACCEPT')}
-                          className="px-4 py-2.5 rounded-xl bg-orange-600 text-white text-sm font-semibold hover:bg-orange-700 transition-colors"
-                        >
-                          Accept & Quote Job
-                        </button>
-                      )}
+                      {job.requiresTowing ? (
+                        <>
+                          {(!job.towStatus || job.towStatus === 'REQUESTED' || job.towStatus === 'DISPATCHED') && (
+                            <button
+                              type="button"
+                              disabled={submitting}
+                              onClick={() => submitAction('TOW_EN_ROUTE')}
+                              className="px-4 py-2.5 rounded-xl bg-orange-600 text-white text-sm font-semibold hover:bg-orange-700 transition-colors disabled:opacity-50"
+                            >
+                              1. En Route to Vehicle
+                            </button>
+                          )}
+                          {job.towStatus === 'EN_ROUTE' && (
+                            <button
+                              type="button"
+                              disabled={submitting}
+                              onClick={() => submitAction('TOW_ARRIVED')}
+                              className="px-4 py-2.5 rounded-xl bg-amber-600 text-white text-sm font-semibold hover:bg-amber-700 transition-colors disabled:opacity-50"
+                            >
+                              2. Arrived at Breakdown
+                            </button>
+                          )}
+                          {job.towStatus === 'ARRIVED' && (
+                            <button
+                              type="button"
+                              disabled={submitting}
+                              onClick={() => submitAction('TOW_LOADED')}
+                              className="px-4 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50"
+                            >
+                              3. Vehicle Loaded on Flatbed
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setActiveAction(activeAction === 'TOW_DELIVERED' ? null : 'TOW_DELIVERED')}
+                            className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition-colors"
+                          >
+                            4. Delivered to Workshop
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          {(job.vendorStatus === 'DISPATCHED' || job.vendorStatus === 'DECLINED') && (
+                            <button
+                              type="button"
+                              onClick={() => setActiveAction(activeAction === 'ACCEPT' ? null : 'ACCEPT')}
+                              className="px-4 py-2.5 rounded-xl bg-orange-600 text-white text-sm font-semibold hover:bg-orange-700 transition-colors"
+                            >
+                              Accept &amp; Quote Job
+                            </button>
+                          )}
 
-                      {(job.vendorStatus === 'DISPATCHED' || job.vendorStatus === 'ACCEPTED') && (
-                        <button
-                          type="button"
-                          disabled={submitting}
-                          onClick={() => submitAction('START')}
-                          className="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors disabled:opacity-50"
-                        >
-                          Mark In Progress
-                        </button>
-                      )}
+                          {(job.vendorStatus === 'DISPATCHED' || job.vendorStatus === 'ACCEPTED') && (
+                            <button
+                              type="button"
+                              disabled={submitting}
+                              onClick={() => submitAction('START')}
+                              className="px-4 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 transition-colors disabled:opacity-50"
+                            >
+                              Mark In Progress
+                            </button>
+                          )}
 
-                      <button
-                        type="button"
-                        onClick={() => setActiveAction(activeAction === 'COMPLETE' ? null : 'COMPLETE')}
-                        className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition-colors"
-                      >
-                        Mark Completed
-                      </button>
+                          <button
+                            type="button"
+                            onClick={() => setActiveAction(activeAction === 'COMPLETE' ? null : 'COMPLETE')}
+                            className="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition-colors"
+                          >
+                            Mark Completed
+                          </button>
+                        </>
+                      )}
 
                       {job.vendorStatus !== 'DECLINED' && (
                         <button
@@ -443,13 +554,17 @@ const VendorJobCardPage: React.FC = () => {
                       </form>
                     )}
 
-                    {/* Complete Form */}
-                    {activeAction === 'COMPLETE' && (
+                    {/* Complete / Tow Delivered Form */}
+                    {(activeAction === 'COMPLETE' || activeAction === 'TOW_DELIVERED') && (
                       <form
-                        onSubmit={(e) => submitAction('COMPLETE', e)}
+                        onSubmit={(e) => submitAction(activeAction === 'TOW_DELIVERED' ? 'TOW_DELIVERED' : 'COMPLETE', e)}
                         className="bg-emerald-50/60 border border-emerald-200 rounded-xl p-4 space-y-3"
                       >
-                        <div className="text-sm font-bold text-emerald-950">Complete Work Order</div>
+                        <div className="text-sm font-bold text-emerald-950">
+                          {activeAction === 'TOW_DELIVERED'
+                            ? 'Confirm Tow Delivery to Workshop'
+                            : 'Complete Work Order'}
+                        </div>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
                             <label className="block text-xs font-semibold text-slate-700 mb-1">Final Cost (₦)</label>
