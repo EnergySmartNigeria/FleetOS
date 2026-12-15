@@ -4,6 +4,10 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.44] — 2026-12-15 *(Production & Staging)*
+### FleetOS Lite Fraud Center (Physical Theft & Tracksolid Dashcam Mode)
+- **Client Portal (`EsnClient-Portal/src/pages/FraudCenterPage.tsx`):** Adapted **Fraud Center** for **FleetOS Lite** by stripping out card freezing, filling stations & receipts, card audit checklists, and Naira card-spend KPIs, leaving only physical theft cases (fuel siphoning / parked tank drains, tracker power-cut / tamper, unauthorized movement), physical theft playbooks, and **Tracksolid dashcam evidence clips**. Full Suite Fraud Center remains unchanged.
+
 ## [v1.21.43] — 2026-12-14 *(Production & Staging)*
 ### FleetOS Lite Telemetry Modules: Fuel Sensor Monitor, Utilization & Idling, and Live Alerts
 - **Client Portal (`FuelSensorMonitorPage.tsx`, `UtilizationIdlingPage.tsx`, `LiveAlertsFeedPage.tsx`):**
