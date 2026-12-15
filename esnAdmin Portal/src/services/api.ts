@@ -141,6 +141,13 @@ export interface AdminVehicleRecord {
   useVirtualFuelTracking?: boolean;
   iccid?: string;
   trackerModel?: string;
+  lastLocationUpdate?: string | null;
+  fuelLevel?: number | null;
+  remainingFuelPercentage?: number | null;
+  remainingFuel?: number | null;
+  batteryVoltage?: number | null;
+  currentMileage?: number | null;
+  currentSpeed?: number | null;
   companyId: string;
   /** Direct card fields — populated from cards[0] on the backend */
   cardId?: string;

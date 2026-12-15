@@ -4,6 +4,11 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.54] — 2026-12-15 *(Production & Staging)*
+### Telemetry & Sensor Pipeline Health in FleetOS Full Suite (Fuel Activity) & ESN Admin Portal
+- **FleetOS Full Suite (`FuelActivityPage.tsx`):** Mounted `<SensorPipelineAndCurveCard />` (Data Engineering: **Telemetry Pipeline Health** + Data Science: **Smoothed Tank Curve & Anomaly Detection**) directly inside **Fuel Activity** (`/fuel-activity` → Live Fuel Status tab).
+- **ESN Admin Portal (`AdminDeviceHealthPanel.tsx`, `VehicleManagementPage.tsx`, `ApiMonitorPage.tsx`, `services/api.ts`):** Added **Fleet-Wide Device & Telemetry Data Quality** monitor across all clients (Data Quality Score `%`, Fresh `<24h` vs. Silent `>24h` vs. Unbound IMEI stacked bar chart per client company, Fuel Telemetry coverage, Low Voltage `<11.8V` alerts, and filterable watchlist) in both **Vehicle Management** and **API & System Monitor → Device & Data Quality**.
+
 ## [v1.21.53] — 2026-12-15 *(Production & Staging)*
 ### Data Engineering & Data Science Analytics Suite (5 Interactive Charts across FleetOS & FleetOS Lite)
 - **Data Engineering (`SensorPipelineAndCurveCard.tsx`, `FuelSensorMonitorPage.tsx`):** Added **Telemetry & Sensor Pipeline Health** chart tracking live ingestion coverage (active GPS/OBD trackers, hardware fuel probes, stale/silent devices >24h, and overall Data Quality Score `%`).

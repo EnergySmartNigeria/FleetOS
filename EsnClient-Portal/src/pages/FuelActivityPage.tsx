@@ -13,6 +13,7 @@ import {
   executeCardLockPlaybook,
   type FuelSecurityFlagItem,
 } from '@/services/securityApi';
+import SensorPipelineAndCurveCard from '@/components/analytics/SensorPipelineAndCurveCard';
 
 type FuelActivityTab = 'live' | 'logs' | 'fraud';
 type VehicleFuelFilter = 'all' | 'low' | 'online';
@@ -295,6 +296,39 @@ const FuelActivityPage: React.FC = () => {
 
   const flaggedLogs = useMemo(() => logs.filter((l) => l.isFraud), [logs]);
   const totalAnomalies = fraudAlertsCount + fuelSecurityFlags.length;
+
+  const pipelineVehicles = useMemo(() => {
+    if (!statusVehicles) return [];
+    return statusVehicles.map((v) => {
+      const pct =
+        v.fuelLevel != null
+          ? Number(v.fuelLevel)
+          : v.remainingFuelPercentage != null
+            ? Number(v.remainingFuelPercentage)
+            : null;
+      return {
+        plateNumber: v.plateNumber || 'N/A',
+        isOnline: Boolean(v.isOnline),
+        hasHardwareSensor:
+          pct != null ||
+          v.remainingFuel != null ||
+          Boolean((v as any).useVirtualFuelTracking) ||
+          Boolean((v as any).isVirtualFuelTracking),
+        pct,
+        tankCap: v.tankCapacity != null && Number(v.tankCapacity) > 0 ? Number(v.tankCapacity) : 65,
+      };
+    });
+  }, [statusVehicles]);
+
+  const pipelineEvents = useMemo(() => {
+    return (logs || []).slice(0, 60).map((l, idx) => ({
+      id: String(l.id || idx),
+      plateNumber: l.plateNumber || '',
+      type: (l.isFraud ? 'DRAIN' : 'REFUEL') as 'REFUEL' | 'DRAIN',
+      deltaLiters: Number((l as any).liters ?? (l as any).litres ?? 0),
+      timestamp: String(l.dateTime || ''),
+    }));
+  }, [logs]);
   const activeFilterVehicle = useMemo(
     () => fleetSummary.find((v) => v.vehicleId === params.vehicleId),
     [fleetSummary, params.vehicleId]
@@ -577,6 +611,9 @@ const FuelActivityPage: React.FC = () => {
                       ))}
                   </div>
                 )}
+
+                {/* Data Engineering & Data Science: Telemetry Pipeline Health + Smoothed Tank Curve */}
+                <SensorPipelineAndCurveCard vehicles={pipelineVehicles} sensorEvents={pipelineEvents} />
 
                 {/* Vehicle Tank Table Header & Quick Filters */}
                 <div className="flex flex-wrap items-center justify-between gap-3">

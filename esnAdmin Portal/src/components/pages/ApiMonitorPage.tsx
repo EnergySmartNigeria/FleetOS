@@ -13,8 +13,10 @@ import {
   CheckCircle2,
   XCircle,
   Play,
+  Cpu,
 } from 'lucide-react';
-import apiService from '../../services/api';
+import apiService, { type AdminVehicleRecord } from '../../services/api';
+import AdminDeviceHealthPanel from '../dashboard/AdminDeviceHealthPanel';
 
 interface QaCheckItem {
   name: string;
@@ -92,7 +94,9 @@ const PROVIDER_LABELS: Record<string, string> = {
 };
 
 const ApiMonitorPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'traffic' | 'qa'>('traffic');
+  const [activeTab, setActiveTab] = useState<'traffic' | 'qa' | 'devices'>('traffic');
+  const [deviceVehicles, setDeviceVehicles] = useState<AdminVehicleRecord[]>([]);
+  const [devicesLoading, setDevicesLoading] = useState(false);
   const [overview, setOverview] = useState<MonitorOverview | null>(null);
   const [logsRes, setLogsRes] = useState<LogsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -116,6 +120,18 @@ const ApiMonitorPage: React.FC = () => {
       setQaHistory(res?.history || []);
     } catch {
       // ignore initial empty QA state
+    }
+  }, []);
+
+  const loadDevices = useCallback(async () => {
+    try {
+      setDevicesLoading(true);
+      const list = await apiService.getAdminVehicles();
+      setDeviceVehicles(Array.isArray(list) ? list : []);
+    } catch {
+      // non-blocking
+    } finally {
+      setDevicesLoading(false);
     }
   }, []);
 
@@ -160,7 +176,8 @@ const ApiMonitorPage: React.FC = () => {
   useEffect(() => {
     loadData();
     loadQa();
-  }, [loadData, loadQa]);
+    loadDevices();
+  }, [loadData, loadQa, loadDevices]);
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -296,9 +313,49 @@ const ApiMonitorPage: React.FC = () => {
             </span>
           )}
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('devices')}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '8px 16px',
+            borderRadius: 10,
+            fontSize: 13,
+            fontWeight: 700,
+            cursor: 'pointer',
+            border: activeTab === 'devices' ? '1px solid #0d9488' : '1px solid #e2e8f0',
+            background: activeTab === 'devices' ? '#f0fdfa' : '#fff',
+            color: activeTab === 'devices' ? '#0f766e' : '#475569',
+          }}
+        >
+          <Cpu size={14} />
+          Device &amp; Data Quality
+          <span
+            style={{
+              padding: '1px 7px',
+              borderRadius: 999,
+              fontSize: 11,
+              fontWeight: 700,
+              background: '#f1f5f9',
+              color: '#334155',
+            }}
+          >
+            {deviceVehicles.length}
+          </span>
+        </button>
       </div>
 
-      {activeTab === 'qa' ? (
+      {activeTab === 'devices' ? (
+        devicesLoading && deviceVehicles.length === 0 ? (
+          <div style={{ padding: 32, textAlign: 'center', color: '#64748b', fontSize: 13 }}>
+            Loading fleet-wide device telemetry health…
+          </div>
+        ) : (
+          <AdminDeviceHealthPanel vehicles={deviceVehicles} />
+        )
+      ) : activeTab === 'qa' ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
           {/* QA Action Header */}
           <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 18, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { apiService, type AdminVehicleRecord, type CreateAdminVehicleRequest, type AdminCardRecord, type AdminCompanyRecord } from '../../services/api';
 import Modal from '../ui/Modal';
+import AdminDeviceHealthPanel from '../dashboard/AdminDeviceHealthPanel';
 import './VehicleManagementPage.css';
 
 // ---------- Car manufacturers (simplified list, mirrors client portal) ----------
@@ -832,6 +833,11 @@ const VehicleManagementPage: React.FC = () => {
           </div>
         ))}
       </div>
+
+      {/* Data Engineering: Fleet-Wide Device & Telemetry Data Quality */}
+      {!isLoading && vehicles.length > 0 && (
+        <AdminDeviceHealthPanel vehicles={vehicles} compact />
+      )}
 
       {/* Filters */}
       <div className="vehicle-filters">
