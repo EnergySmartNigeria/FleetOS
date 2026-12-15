@@ -37,6 +37,7 @@ import {
 import { useAppSelector } from '@/store';
 import { isFleetOsLiteMode } from '@/utils/platformMode';
 import NotificationsDrawer, { useNotificationsFeed } from '@/components/NotificationsDrawer';
+import { openSupportPortalSso } from '@/utils/supportSso';
 import esnLogo from '@/assets/esn.jpeg';
 
 interface DashboardLayoutProps {
@@ -176,7 +177,15 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
     }
   });
   const [notificationsOpen, setNotificationsOpen] = React.useState(false);
-  const { items: notifItems, unreadCount, readIds, markRead, markAllRead } = useNotificationsFeed();
+  const {
+    items: notifItems,
+    unreadCount,
+    readIds,
+    supportCategories,
+    refresh: refreshNotifications,
+    markRead,
+    markAllRead,
+  } = useNotificationsFeed(isFleetOsLite);
 
   React.useEffect(() => {
     const openHandler = () => setNotificationsOpen(true);
@@ -481,12 +490,11 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
                 </button>
               </div>
 
-              {/* Support Link */}
-              <a
-                href="https://support.energysmartng.com/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`w-full flex items-center gap-2 px-3 py-2 rounded-full text-xs font-medium transition-colors ${
+              {/* 1-Click SSO Support Portal Link */}
+              <button
+                type="button"
+                onClick={() => openSupportPortalSso(isFleetOsLite, 'index.php')}
+                className={`w-full flex items-center gap-2 px-3 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer ${
                   isBrandDark
                     ? 'bg-white/12 text-white hover:bg-white/20 border border-white/15'
                     : isFleetOsLite
@@ -497,7 +505,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
                 <LifeBuoy className="h-3.5 w-3.5 shrink-0" />
                 <span className="truncate">Client Support</span>
                 <ExternalLink className="h-3 w-3 ml-auto opacity-60 shrink-0" />
-              </a>
+              </button>
             </>
           )}
         </div>
@@ -514,6 +522,8 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
         onClose={() => setNotificationsOpen(false)}
         items={notifItems}
         readIds={readIds}
+        supportCategories={supportCategories}
+        onRefresh={refreshNotifications}
         onMarkRead={markRead}
         onMarkAllRead={markAllRead}
         isLite={isFleetOsLite}

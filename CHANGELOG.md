@@ -4,6 +4,15 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.52] — 2026-12-15 *(Production & Staging)*
+### FleetOS & FleetOS Lite <-> ESN Support Portal Full Sync (1-Click SSO, Tier Tagging & Notifications Center)
+- **ESN Support Portal (`C:\xampp\htdocs\ESN-support\sso.php`, `api/tickets.php`, `submit-ticket.php`):**
+  - Added 1-click POST SSO (`sso.php`) validating FleetOS JWTs against `/api/v1/client/auth/me` with real name/company JIT provisioning and `FLEETOS` / `FLEETOS_LITE` session tier awareness.
+  - Added JWT-authenticated JSON API (`api/tickets.php`) for live ticket sync + in-app ticket creation, auto-tagging `[FleetOS]` / `[FleetOS Lite]` and hiding card-only categories for Lite clients.
+- **Client Portal (`supportSso.ts`, `NotificationsDrawer.tsx`, `DashboardLayout.tsx`):**
+  - Sidebar **Client Support** button now performs seamless 1-click SSO into `support.energysmartng.com` (zero re-login).
+  - **Notifications Center** now syncs live ESN Support ticket updates under a dedicated **`Support`** filter pill + includes an inline **New Ticket** composer right inside FleetOS & FleetOS Lite.
+
 ## [v1.21.51] — 2026-12-15 *(Production & Staging)*
 ### Fleet Operations Heatmap (7d × 24h) Replacing Overview Nigeria Map on Both Full Suite & Lite
 - **Client Portal (`FleetActivityHeatmapCard.tsx`, `DashboardPage.tsx`, `FleetOsLiteOverview.tsx`):** Replaced the Overview Nigeria Map with an interactive **7d × 24h Fleet Operations Heatmap** (`Mon–Sun` × 4-hour blocks with after-hours/weekend indicators, **Activity / Refuels / Alerts** layer tabs, hover shift details, and **Peak Window / After-Hours / Busiest Day** takeaways) on both **FleetOS Full Suite** and **FleetOS Lite**.
