@@ -50,6 +50,10 @@ const LITE_FLEET_URL_RE =
 
 const sanitizeForEmptyLiteWorkspace = (url: string, data: any): any => {
     if (!data) return data;
+    // Keep static report template catalog in Lite preview (strip only Full Suite lastGenerated dates)
+    if (/\/reports\/templates(\?|$)/i.test(url) && Array.isArray(data)) {
+        return data.map((t: any) => ({ ...t, lastGenerated: null }));
+    }
     if (Array.isArray(data)) return [];
     if (typeof data !== 'object') return data;
 

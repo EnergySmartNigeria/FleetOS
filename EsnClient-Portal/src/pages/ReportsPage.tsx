@@ -24,9 +24,17 @@ import type {
   CreateReportScheduleDto
 } from '@/services/reportService';
 import { exportReportByFormat } from '@/utils/reportExporter';
+import { isFleetOsLiteMode } from '@/utils/platformMode';
+
+const LITE_EXCLUDED_REPORT_IDS = new Set([
+  'transaction-history',
+  'fuel-forecast',
+  'fuel-cards',
+]);
 
 const ReportsPage: React.FC = () => {
   const authUser = useAppSelector((state) => state.auth.user) as any;
+  const isLite = isFleetOsLiteMode(authUser);
   const lockedUserRegion: string | null = authUser?.region || null;
   const regionOptions: string[] = Array.isArray(authUser?.companyRegions) && authUser.companyRegions.length > 0
     ? authUser.companyRegions
@@ -85,21 +93,36 @@ const ReportsPage: React.FC = () => {
     
     setTemplatesLoading(true);
     getReportTemplates()
-      .then(setTemplates)
+      .then((list) => {
+        const filtered = isLite
+          ? (list || [])
+              .filter((t) => !LITE_EXCLUDED_REPORT_IDS.has(t.id))
+              .map((t) =>
+                t.id === 'fuel-consumption'
+                  ? { ...t, description: 'Hardware fuel sensor usage, refuels & efficiency metrics' }
+                  : t
+              )
+          : list;
+        setTemplates(filtered);
+      })
       .catch((err) => console.error('Failed to load templates:', err))
       .finally(() => setTemplatesLoading(false));
-  }, []);
+  }, [isLite]);
 
   useEffect(() => {
     if (activeTab === 'report-history') {
       setHistoryLoading(true);
       setHistoryError(null);
       getReports()
-        .then(setReportHistory)
+        .then((list) =>
+          setReportHistory(
+            isLite ? (list || []).filter((r) => !LITE_EXCLUDED_REPORT_IDS.has(r.type)) : list
+          )
+        )
         .catch(() => setHistoryError('Failed to load reports.'))
         .finally(() => setHistoryLoading(false));
     }
-  }, [activeTab]);
+  }, [activeTab, isLite]);
 
   useEffect(() => {
     if (activeTab === 'scheduled-reports') {
@@ -111,7 +134,11 @@ const ReportsPage: React.FC = () => {
     setHistoryLoading(true);
     setHistoryError(null);
     getReports()
-      .then(setReportHistory)
+      .then((list) =>
+        setReportHistory(
+          isLite ? (list || []).filter((r) => !LITE_EXCLUDED_REPORT_IDS.has(r.type)) : list
+        )
+      )
       .catch(() => setHistoryError('Failed to load reports.'))
       .finally(() => setHistoryLoading(false));
   };
@@ -120,7 +147,11 @@ const ReportsPage: React.FC = () => {
     setScheduledLoading(true);
     setScheduledError(null);
     getScheduledReports()
-      .then(setScheduledReportsList)
+      .then((list) =>
+        setScheduledReportsList(
+          isLite ? (list || []).filter((s) => !LITE_EXCLUDED_REPORT_IDS.has(s.templateId)) : list
+        )
+      )
       .catch(() => setScheduledError('Failed to load scheduled reports.'))
       .finally(() => setScheduledLoading(false));
   };

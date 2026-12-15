@@ -4,6 +4,10 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.45] — 2026-12-15 *(Production & Staging)*
+### FleetOS Lite Reports Filtering (Hide Onafriq / Card-Only Templates)
+- **Client Portal (`ReportsPage.tsx`, `api.ts`):** Filtered out Onafriq/card-only report templates (`Transaction History`, `Fuel Forecast`, `Fuel Cards`) in **FleetOS Lite**, leaving the 6 telemetry & operations reports (`Fleet Overview`, `Fuel Consumption` updated for hardware sensors, `Vehicle Performance`, `Trip Management`, `Maintenance`, and `Driver Behaviour & Alerts`) while preserving strict report-history isolation. Full Suite keeps all 9 reports.
+
 ## [v1.21.44] — 2026-12-15 *(Production & Staging)*
 ### FleetOS Lite Fraud Center (Physical Theft & Tracksolid Dashcam Mode)
 - **Client Portal (`EsnClient-Portal/src/pages/FraudCenterPage.tsx`):** Adapted **Fraud Center** for **FleetOS Lite** by stripping out card freezing, filling stations & receipts, card audit checklists, and Naira card-spend KPIs, leaving only physical theft cases (fuel siphoning / parked tank drains, tracker power-cut / tamper, unauthorized movement), physical theft playbooks, and **Tracksolid dashcam evidence clips**. Full Suite Fraud Center remains unchanged.
