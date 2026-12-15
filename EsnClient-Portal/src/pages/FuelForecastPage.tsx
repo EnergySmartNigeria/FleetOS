@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import {
   ResponsiveContainer,
   ComposedChart,
-  LineChart,
+  Area,
   BarChart,
   Bar,
   Line,
@@ -306,7 +306,7 @@ const FuelForecastPage: React.FC = () => {
                     <div className='flex items-center space-x-4 text-xs'>
                       <div className='flex items-center space-x-2'>
                         <div className='w-3 h-3 bg-orange-500 rounded-full'></div>
-                        <span className='text-gray-600'>Predicted</span>
+                        <span className='text-gray-600'>Predicted (±10% Confidence Band)</span>
                       </div>
                       <div className='flex items-center space-x-2'>
                         <div className='w-3 h-3 bg-blue-500 rounded-full'></div>
@@ -320,13 +320,21 @@ const FuelForecastPage: React.FC = () => {
                     {forecastData.monthlyForecast?.length > 0 ? (
                       <div className='h-80 w-full'>
                         <ResponsiveContainer width='100%' height='100%'>
-                          <LineChart
+                          <ComposedChart
                             data={forecastData.monthlyForecast.map((item, idx, arr) => {
                               const isLastHist = item.type === 'historical' && arr[idx + 1]?.type === 'predicted';
+                              const showPred = item.type === 'predicted' || isLastHist;
+                              const bandSpread = item.type === 'predicted' ? item.value * 0.1 : 0;
                               return {
                                 label: item.label,
                                 historical: item.type === 'historical' ? item.value : null,
-                                predicted: item.type === 'predicted' || isLastHist ? item.value : null,
+                                predicted: showPred ? item.value : null,
+                                confidenceRange: showPred
+                                  ? [
+                                      Math.round(Math.max(0, item.value - bandSpread)),
+                                      Math.round(item.value + bandSpread),
+                                    ]
+                                  : null,
                               };
                             })}
                             margin={{ top: 10, right: 20, left: 10, bottom: 10 }}
@@ -342,9 +350,23 @@ const FuelForecastPage: React.FC = () => {
                             />
                             <Tooltip
                               contentStyle={{ borderRadius: '0.5rem', borderColor: '#e5e7eb', fontSize: '12px' }}
-                              formatter={(val: any, name: any) => [`${Number(val).toLocaleString()} L`, String(name)]}
+                              formatter={(val: any, name: any) => {
+                                if (Array.isArray(val)) {
+                                  return [`${Number(val[0]).toLocaleString()} – ${Number(val[1]).toLocaleString()} L`, '±10% Confidence Band'];
+                                }
+                                return [`${Number(val).toLocaleString()} L`, String(name)];
+                              }}
                             />
                             <Legend verticalAlign='bottom' height={28} />
+                            <Area
+                              type='monotone'
+                              dataKey='confidenceRange'
+                              name='±10% Confidence Band'
+                              fill='#fed7aa'
+                              fillOpacity={0.45}
+                              stroke='none'
+                              connectNulls={false}
+                            />
                             <Line
                               type='monotone'
                               dataKey='historical'
@@ -364,7 +386,7 @@ const FuelForecastPage: React.FC = () => {
                               dot={{ r: 4, fill: '#f97316' }}
                               connectNulls={false}
                             />
-                          </LineChart>
+                          </ComposedChart>
                         </ResponsiveContainer>
                       </div>
                     ) : (

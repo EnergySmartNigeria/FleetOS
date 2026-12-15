@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
+import SensorPipelineAndCurveCard from '@/components/analytics/SensorPipelineAndCurveCard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchFleetSummary } from '@/store/slices/vehiclesSlice';
 import api from '@/services/api';
@@ -296,6 +297,12 @@ const FuelSensorMonitorPage: React.FC = () => {
               <p className="mt-1 text-[11px] text-zinc-400">Sensor-detected fills vs. siphoning drops</p>
             </div>
           </div>
+
+          {/* Data Engineering Pipeline Health + Data Science Smoothed Tank Curve */}
+          <SensorPipelineAndCurveCard
+            vehicles={enrichedVehicles}
+            sensorEvents={sensorEvents}
+          />
 
           {/* Tabs + Filters */}
           <div className="rounded-xl border border-zinc-200/80 bg-white shadow-xs overflow-hidden">

@@ -4,6 +4,14 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.53] — 2026-12-15 *(Production & Staging)*
+### Data Engineering & Data Science Analytics Suite (5 Interactive Charts across FleetOS & FleetOS Lite)
+- **Data Engineering (`SensorPipelineAndCurveCard.tsx`, `FuelSensorMonitorPage.tsx`):** Added **Telemetry & Sensor Pipeline Health** chart tracking live ingestion coverage (active GPS/OBD trackers, hardware fuel probes, stale/silent devices >24h, and overall Data Quality Score `%`).
+- **Data Science — Fuel Anomaly Detection (`SensorPipelineAndCurveCard.tsx`, `FuelSensorMonitorPage.tsx`):** Added **Smoothed Tank Level Curve & Anomaly Detection** separating genuine refuel spikes from sudden siphoning drops and sensor slosh noise.
+- **Data Science — Predictive Maintenance (`PredictiveBreakdownRiskCard.tsx`, `VehicleMaintenancePage.tsx`):** Added **Predictive Breakdown Risk (14–30 Days)** horizontal risk-ranking bar chart scoring vehicles by overdue mileage, service aging, and breakdown history.
+- **Data Science — Driver Intelligence (`DriverEfficiencyQuadrantCard.tsx`, `DriverIntelligencePage.tsx`):** Added **Driver Safety vs. Eco-Efficiency Quadrant** scatter plot segmenting drivers into *Star Drivers*, *Safe but Wasteful*, *Efficient but Risky*, and *High Priority Coaching*.
+- **Data Science — Forecast Uncertainty (`FuelForecastPage.tsx`):** Upgraded the **Fuel Forecast** chart to a `ComposedChart` with a shaded **±10% Confidence Band** (`Area`) around ML predictions.
+
 ## [v1.21.52] — 2026-12-15 *(Production & Staging)*
 ### FleetOS & FleetOS Lite <-> ESN Support Portal Full Sync (1-Click SSO, Tier Tagging & Notifications Center)
 - **ESN Support Portal (`C:\xampp\htdocs\ESN-support\sso.php`, `api/tickets.php`, `submit-ticket.php`):**

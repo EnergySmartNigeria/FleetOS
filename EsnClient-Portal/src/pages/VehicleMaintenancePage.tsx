@@ -15,6 +15,7 @@ import ReportBreakdownModal from '@/components/ReportBreakdownModal';
 import UpdateWorkOrderStatusModal from '@/components/UpdateWorkOrderStatusModal';
 import WorkOrderDetailsModal from '@/components/WorkOrderDetailsModal';
 import MaintenanceVendorsTab from '@/components/MaintenanceVendorsTab';
+import PredictiveBreakdownRiskCard from '@/components/analytics/PredictiveBreakdownRiskCard';
 import {
   getMaintenanceVendors,
   addMaintenanceVendor,
@@ -726,6 +727,12 @@ const VehicleMaintenancePage: React.FC = () => {
               ))}
             </div>
           )}
+
+          {/* Data Science: Predictive Breakdown Risk Chart */}
+          <PredictiveBreakdownRiskCard
+            vehicles={fleetVehicles}
+            workOrders={realWorkOrders}
+          />
 
           {/* Tabs */}
           <div className="bg-white border border-gray-200 rounded-lg mb-6">

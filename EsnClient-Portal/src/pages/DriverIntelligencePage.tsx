@@ -5,6 +5,7 @@ import { getFleetIncidents, getFleetAlarms } from '@/services/vehicleService';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import DriverEnrollmentModal from '@/components/modals/DriverEnrollmentModal';
+import DriverEfficiencyQuadrantCard from '@/components/analytics/DriverEfficiencyQuadrantCard';
 
 const DriverIntelligencePage: React.FC = () => {
   const dispatch = useAppDispatch();
@@ -265,8 +266,10 @@ const DriverIntelligencePage: React.FC = () => {
         </div>
 
         {activeTab === 'performance' ? (
-          /* Filters and Table Container */
-          <div className="bg-white border border-gray-100 rounded-xl shadow-sm">
+          <>
+            <DriverEfficiencyQuadrantCard drivers={data?.drivers || []} />
+            {/* Filters and Table Container */}
+            <div className="bg-white border border-gray-100 rounded-xl shadow-sm">
             {/* Filters */}
             <div className="p-4 border-b border-gray-100 flex gap-6">
               <div className="flex-1 max-w-xs">
@@ -418,7 +421,8 @@ const DriverIntelligencePage: React.FC = () => {
                 </tbody>
               </table>
             </div>
-          </div>
+            </div>
+          </>
         ) : (
           /* Driver Alerts & Alarms Tab */
           <div className="bg-white border border-gray-100 rounded-xl shadow-sm">
