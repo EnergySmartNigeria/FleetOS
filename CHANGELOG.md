@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.55] — 2026-12-15 *(Production & Staging)*
+### ESN Admin Portal Product Switcher (`All Products` | `FleetOS Full Suite` | `FleetOS Lite`)
+- **Admin Login & Persistent Sidebar (`AdminProductContext.tsx`, `AuthPage.tsx`, `Sidebar.tsx`, `Dashboard.tsx`):**
+  - Added the **All Products | FleetOS | FleetOS Lite** pill switcher on the **Admin Login Page** (dynamically adapting brand copy, feature list, and Emerald vs. ESN Orange styling) and persisted the active workspace inside the **Admin Sidebar** so HQ admins can switch tiers in 1 click without signing out.
+  - In **FleetOS Lite** mode, card-only admin menus (`Card Management`, `Card Activity`, `Regional Fuel Prices`) are automatically hidden and active styling shifts to Emerald.
+  - Added **`API & Device Health`** directly into the Admin sidebar under **System**, giving 1-click access to Live API Traffic, Automated QA Health Checks, and the new **Device & Data Quality** dashboard.
+
 ## [v1.21.54] — 2026-12-15 *(Production & Staging)*
 ### Telemetry & Sensor Pipeline Health in FleetOS Full Suite (Fuel Activity) & ESN Admin Portal
 - **FleetOS Full Suite (`FuelActivityPage.tsx`):** Mounted `<SensorPipelineAndCurveCard />` (Data Engineering: **Telemetry Pipeline Health** + Data Science: **Smoothed Tank Curve & Anomaly Detection**) directly inside **Fuel Activity** (`/fuel-activity` → Live Fuel Status tab).

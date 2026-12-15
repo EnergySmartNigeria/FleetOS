@@ -28,11 +28,14 @@ import FraudOversightPage from '../components/pages/FraudOversightPage';
 import UserAuditTrailPage from '../components/pages/UserAuditTrailPage';
 import ClientOnboardingPage from '../components/pages/ClientOnboardingPage';
 import AnalyticsPage from '../components/pages/AnalyticsPage';
+import ApiMonitorPage from '../components/pages/ApiMonitorPage';
+import { useAdminProduct } from '../context/AdminProductContext';
 import { apiService, type AdminDashboardSummary, type AdminDashboardAnalytics } from '../services/api';
 import '../components/dashboard/DashboardStyles.css';
 
 const Dashboard: React.FC = () => {
   const { user, logout } = useAuth();
+  const { isLiteMode, productMode } = useAdminProduct();
   const [activeMenuItem, setActiveMenuItem] = useState('overview');
   const [showDashboard, setShowDashboard] = useState(true);
   const [summary, setSummary] = useState<AdminDashboardSummary | null>(null);
@@ -75,6 +78,14 @@ const Dashboard: React.FC = () => {
     };
   }, []);
 
+  // If switching to FleetOS Lite while on a Full-Suite-only card page, jump back to Overview
+  useEffect(() => {
+    if (isLiteMode && ['card-management', 'card-activity', 'fuel-prices'].includes(activeMenuItem)) {
+      setActiveMenuItem('overview');
+      setShowDashboard(true);
+    }
+  }, [isLiteMode, activeMenuItem]);
+
   const handleLogout = async () => {
     try {
       await logout();
@@ -107,8 +118,47 @@ const Dashboard: React.FC = () => {
               <div className="dashboard-grid-container">
                 {/* Welcome Section */}
                 <div className="dashboard-welcome-premium">
-                  <h1>Welcome back, {user?.firstName || 'admin'}</h1>
-                  <p>Here's what's happening with your fuel card operations today.</p>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+                    <h1>Welcome back, {user?.firstName || 'admin'}</h1>
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        padding: '3px 10px',
+                        borderRadius: 999,
+                        background:
+                          productMode === 'FLEETOS_LITE'
+                            ? '#ecfdf5'
+                            : productMode === 'FLEETOS'
+                              ? '#fff7ed'
+                              : '#f1f5f9',
+                        color:
+                          productMode === 'FLEETOS_LITE'
+                            ? '#047857'
+                            : productMode === 'FLEETOS'
+                              ? '#c2410c'
+                              : '#334155',
+                        border: `1px solid ${
+                          productMode === 'FLEETOS_LITE'
+                            ? '#a7f3d0'
+                            : productMode === 'FLEETOS'
+                              ? '#fed7aa'
+                              : '#cbd5e1'
+                        }`,
+                      }}
+                    >
+                      {productMode === 'FLEETOS_LITE'
+                        ? 'FleetOS Lite Workspace'
+                        : productMode === 'FLEETOS'
+                          ? 'FleetOS Full Suite Workspace'
+                          : 'Unified HQ · All Products'}
+                    </span>
+                  </div>
+                  <p>
+                    {isLiteMode
+                      ? 'Monitoring FleetOS Lite telemetry, fuel sensors, and device data quality.'
+                      : "Here's what's happening with your fuel card & fleet operations today."}
+                  </p>
                 </div>
 
                 {/* Stats Row */}
@@ -222,6 +272,8 @@ const Dashboard: React.FC = () => {
               <ReportsPage />
             ) : activeMenuItem === 'analytics' ? (
               <AnalyticsPage />
+            ) : activeMenuItem === 'api-monitor' ? (
+              <ApiMonitorPage />
             ) : activeMenuItem === 'fraud-oversight' ? (
               <FraudOversightPage />
             ) : activeMenuItem === 'user-audit-trail' ? (

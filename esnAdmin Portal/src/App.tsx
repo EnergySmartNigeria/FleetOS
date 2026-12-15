@@ -5,6 +5,7 @@ import { store, persistor } from './store';
 import AppRouter from './routes/AppRouter';
 import ErrorBoundary from './components/ErrorBoundary';
 import AppUpdateBanner from './components/AppUpdateBanner';
+import { AdminProductProvider } from './context/AdminProductContext';
 import { useAuth } from './hooks/useAuth';
 import './App.css';
 
@@ -30,7 +31,9 @@ function App() {
   return (
     <Provider store={store}>
       <PersistGate loading={null} persistor={persistor}>
-        <AppContent />
+        <AdminProductProvider>
+          <AppContent />
+        </AdminProductProvider>
       </PersistGate>
     </Provider>
   );
