@@ -4,6 +4,10 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.49] — 2026-12-15 *(Staging Preview)*
+### FleetOS Lite Hover-to-Expand Sidebar (Zero Horizontal Scrollbar)
+- **Client Portal (`DashboardLayout.tsx`):** Converted the **FleetOS Lite** sidebar to auto-collapse to a crisp `70px` icon rail and smoothly expand to `252px` whenever you hover over any icon (with an optional Pin toggle to lock open), and eliminated horizontal scrollbars via `overflow-x-hidden`.
+
 ## [v1.21.48] — 2026-12-15 *(Staging Preview)*
 ### FleetOS Lite Single Unified Collapsible Sidebar (Option B)
 - **Client Portal (`DashboardLayout.tsx`):** Replaced the dual-rail sidebar in **FleetOS Lite** with a clean single unified collapsible sidebar (`252px` expanded ↔ `70px` icon-only rail with floating hover tooltips), single logo header, rounded pill active items, and a compact bottom utility dock (`Light / Emerald` toggle, Notifications bell, Client Support) — eliminating all duplicate nav icons and logos.

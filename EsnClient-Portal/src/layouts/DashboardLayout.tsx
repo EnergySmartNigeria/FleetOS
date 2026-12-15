@@ -154,14 +154,19 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
 
   const isActive = (path: string) => location.pathname === path;
 
-  // FleetOS Lite dual-rail & collapsible sidebar state + Notifications Center
-  const [sidebarCollapsed, setSidebarCollapsed] = React.useState<boolean>(() => {
+  // FleetOS Lite collapsible + hover-to-expand sidebar state + Notifications Center
+  // Default: auto-collapse to icon rail & smoothly expand entire sidebar on mouse hover (optional Pin button locks it open)
+  const [sidebarPinned, setSidebarPinned] = React.useState<boolean>(() => {
     try {
-      return localStorage.getItem('fleetos_lite_sidebar_collapsed') === 'true';
+      return localStorage.getItem('fleetos_lite_sidebar_pinned') === 'true';
     } catch {
       return false;
     }
   });
+  const [sidebarHovered, setSidebarHovered] = React.useState<boolean>(false);
+  const sidebarExpanded = sidebarPinned || sidebarHovered;
+  const sidebarCollapsed = !sidebarExpanded;
+
   const [sidebarTheme, setSidebarTheme] = React.useState<'light' | 'emerald'>(() => {
     try {
       return localStorage.getItem('fleetos_lite_sidebar_theme') === 'emerald' ? 'emerald' : 'light';
@@ -178,11 +183,11 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
     return () => window.removeEventListener('fleetos:open-notifications', openHandler);
   }, []);
 
-  const toggleCollapsed = () => {
-    setSidebarCollapsed((prev) => {
+  const togglePinned = () => {
+    setSidebarPinned((prev) => {
       const next = !prev;
       try {
-        localStorage.setItem('fleetos_lite_sidebar_collapsed', String(next));
+        localStorage.setItem('fleetos_lite_sidebar_pinned', String(next));
       } catch {
         // ignore
       }
@@ -204,9 +209,11 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
   return (
     <div className="flex h-screen bg-zinc-50 text-zinc-950">
       {isFleetOsLite ? (
-        /* FleetOS Lite — Option B: Single Unified Collapsible Sidebar (White / Deep Emerald) */
+        /* FleetOS Lite — Hover-to-Expand Unified Sidebar (White / Deep Emerald, zero horizontal scrollbar) */
         <aside
-          className={`shrink-0 flex flex-col h-full border-r transition-all duration-200 ${
+          onMouseEnter={() => setSidebarHovered(true)}
+          onMouseLeave={() => setSidebarHovered(false)}
+          className={`shrink-0 flex flex-col h-full border-r overflow-hidden transition-[width] duration-200 ease-out ${
             sidebarCollapsed ? 'w-[70px]' : 'w-[252px]'
           } ${
             isEmerald
@@ -214,18 +221,15 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
               : 'bg-white border-zinc-200/80 text-zinc-900'
           }`}
         >
-          {/* Single Clean Brand Header + Collapse Toggle */}
+          {/* Single Clean Brand Header + Pin Toggle */}
           <div
-            className={`h-[65px] shrink-0 border-b flex items-center ${
+            className={`h-[65px] shrink-0 border-b flex items-center overflow-hidden ${
               sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-4 gap-2'
             } ${isEmerald ? 'border-white/15' : 'border-zinc-200/80'}`}
           >
             {sidebarCollapsed ? (
-              <button
-                type="button"
-                onClick={toggleCollapsed}
-                title="Expand Sidebar"
-                className={`h-10 w-10 rounded-xl flex items-center justify-center border transition-transform hover:scale-105 cursor-pointer ${
+              <div
+                className={`h-10 w-10 rounded-xl flex items-center justify-center border ${
                   isEmerald
                     ? 'border-white/25 bg-white p-1'
                     : 'border-teal-200 bg-teal-50 p-1'
@@ -236,7 +240,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
                   alt={user?.companyName || 'Company Logo'}
                   className="h-full w-full object-contain rounded-lg"
                 />
-              </button>
+              </div>
             ) : (
               <>
                 <div className="flex items-center gap-2 min-w-0">
@@ -257,23 +261,31 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
                 </div>
                 <button
                   type="button"
-                  onClick={toggleCollapsed}
-                  title="Collapse Sidebar"
+                  onClick={togglePinned}
+                  title={sidebarPinned ? 'Unpin Sidebar (Auto-expand on hover)' : 'Pin Sidebar Open'}
                   className={`h-7 w-7 rounded-lg flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
-                    isEmerald
+                    sidebarPinned
+                      ? isEmerald
+                        ? 'bg-white/20 text-white'
+                        : 'bg-teal-50 text-[#1f7a5a]'
+                      : isEmerald
                       ? 'text-emerald-100 hover:bg-white/15 hover:text-white'
                       : 'text-zinc-400 hover:bg-zinc-100 hover:text-zinc-900'
                   }`}
                 >
-                  <PanelLeftClose className="h-4 w-4" />
+                  {sidebarPinned ? (
+                    <PanelLeftClose className="h-4 w-4" />
+                  ) : (
+                    <PanelLeftOpen className="h-4 w-4" />
+                  )}
                 </button>
               </>
             )}
           </div>
 
-          {/* Unified Navigation (Expanded Pills / Collapsed Icon Rail with Hover Tooltips) */}
+          {/* Unified Navigation (Zero horizontal overflow; expands entire sidebar on hover) */}
           <nav
-            className={`flex-1 overflow-y-auto py-4 ${
+            className={`flex-1 overflow-y-auto overflow-x-hidden py-4 ${
               sidebarCollapsed ? 'px-2.5 space-y-3' : 'px-3 space-y-5'
             }`}
           >
@@ -281,7 +293,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
               <div key={sectionName} className="space-y-1">
                 {!sidebarCollapsed ? (
                   <div
-                    className={`px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider ${
+                    className={`px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider whitespace-nowrap ${
                       isEmerald ? 'text-emerald-100/65' : 'text-zinc-400'
                     }`}
                   >
@@ -303,12 +315,11 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
                     <button
                       key={item.id}
                       type="button"
-                      title={sidebarCollapsed ? item.label : undefined}
                       onClick={() => navigate(item.path)}
-                      className={`group relative w-full flex items-center transition-all cursor-pointer ${
+                      className={`flex items-center transition-colors cursor-pointer ${
                         sidebarCollapsed
                           ? 'justify-center h-10 w-10 mx-auto rounded-full'
-                          : 'gap-2.5 px-3 py-2 text-left rounded-full text-[13px]'
+                          : 'w-full gap-2.5 px-3 py-2 text-left rounded-full text-[13px]'
                       } ${
                         active
                           ? isEmerald
@@ -330,12 +341,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
                             : 'text-zinc-400'
                         }`}
                       />
-                      {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
-                      {sidebarCollapsed && (
-                        <span className="pointer-events-none absolute left-14 z-40 whitespace-nowrap rounded-lg bg-zinc-950 px-2.5 py-1 text-[11px] font-medium text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
-                          {item.label}
-                        </span>
-                      )}
+                      {!sidebarCollapsed && <span className="truncate whitespace-nowrap">{item.label}</span>}
                     </button>
                   );
                 })}
@@ -343,26 +349,14 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
             ))}
           </nav>
 
-          {/* Compact Bottom Utility Dock (Theme, Notifications, Support, Expand) */}
+          {/* Compact Bottom Utility Dock (Theme, Notifications, Support) */}
           <div
-            className={`shrink-0 border-t ${
+            className={`shrink-0 border-t overflow-hidden ${
               sidebarCollapsed ? 'p-2.5 flex flex-col items-center gap-2' : 'p-3 space-y-2.5'
             } ${isEmerald ? 'border-white/15' : 'border-zinc-200/80'}`}
           >
             {sidebarCollapsed ? (
               <>
-                <button
-                  type="button"
-                  onClick={toggleCollapsed}
-                  title="Expand Sidebar"
-                  className={`h-9 w-9 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
-                    isEmerald
-                      ? 'text-emerald-100 hover:bg-white/15 hover:text-white'
-                      : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900'
-                  }`}
-                >
-                  <PanelLeftOpen className="h-4 w-4" />
-                </button>
                 <button
                   type="button"
                   onClick={() => setNotificationsOpen(true)}
