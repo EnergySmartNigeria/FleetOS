@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
-import NigeriaFleetMapCard from '@/components/NigeriaFleetMapCard';
+import FleetActivityHeatmapCard from '@/components/FleetActivityHeatmapCard';
 import FleetStatusDonutCard from '@/components/FleetStatusDonutCard';
 
 interface FleetOsLiteOverviewProps {
@@ -307,13 +307,14 @@ const FleetOsLiteOverview: React.FC<FleetOsLiteOverviewProps> = ({
             </div>
           )}
 
-          {/* Executive Visual Row: Nigeria Fleet Distribution Map + Fleet Status Donut */}
+          {/* Executive Visual Row: Fleet Operations Heatmap + Fleet Status Donut */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-7">
-              <NigeriaFleetMapCard
+              <FleetActivityHeatmapCard
                 vehicles={vehicles}
                 isLoading={isVehiclesLoading}
                 accent="teal"
+                isLite={true}
               />
             </div>
             <div className="lg:col-span-5">

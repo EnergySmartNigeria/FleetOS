@@ -4,6 +4,10 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.51] — 2026-12-15 *(Production & Staging)*
+### Fleet Operations Heatmap (7d × 24h) Replacing Overview Nigeria Map on Both Full Suite & Lite
+- **Client Portal (`FleetActivityHeatmapCard.tsx`, `DashboardPage.tsx`, `FleetOsLiteOverview.tsx`):** Replaced the Overview Nigeria Map with an interactive **7d × 24h Fleet Operations Heatmap** (`Mon–Sun` × 4-hour blocks with after-hours/weekend indicators, **Activity / Refuels / Alerts** layer tabs, hover shift details, and **Peak Window / After-Hours / Busiest Day** takeaways) on both **FleetOS Full Suite** and **FleetOS Lite**.
+
 ## [v1.21.50] — 2026-12-15 *(Production & Staging)*
 ### Unified Hover-to-Expand Sidebar, Notifications Center, Official Nigeria Map & Status Donut for Both FleetOS Full Suite & FleetOS Lite
 - **Client Portal (`DashboardLayout.tsx`, `PageHeader.tsx`, `DashboardPage.tsx`):**

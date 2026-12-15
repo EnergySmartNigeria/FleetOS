@@ -17,7 +17,7 @@ import { fetchVehicles, deleteVehicle } from '@/store/slices/vehiclesSlice';
 import { fetchDriverIntelligence } from '@/store/slices/driverIntelligenceSlice';
 import DriverEnrollmentModal from '@/components/modals/DriverEnrollmentModal';
 import FleetOsLiteOverview from '@/components/FleetOsLiteOverview';
-import NigeriaFleetMapCard from '@/components/NigeriaFleetMapCard';
+import FleetActivityHeatmapCard from '@/components/FleetActivityHeatmapCard';
 import FleetStatusDonutCard from '@/components/FleetStatusDonutCard';
 import { isFleetOsLiteMode } from '@/utils/platformMode';
 
@@ -299,13 +299,15 @@ const DashboardPage: React.FC = () => {
           </div>
         )}
 
-        {/* ── Executive Row: Nigeria Fleet Distribution Map + Fleet Status Donut ── */}
+        {/* ── Executive Row: Fleet Operations Heatmap + Fleet Status Donut ── */}
         <div className='grid grid-cols-1 lg:grid-cols-12 gap-4 mb-6'>
           <div className='lg:col-span-7'>
-            <NigeriaFleetMapCard
+            <FleetActivityHeatmapCard
               vehicles={vehicles}
+              recentTransactions={data?.recentTransactions ?? []}
               isLoading={isVehiclesLoading}
               accent="orange"
+              isLite={false}
             />
           </div>
           <div className='lg:col-span-5'>
