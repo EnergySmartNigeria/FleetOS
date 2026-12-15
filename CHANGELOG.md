@@ -4,6 +4,13 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.50] — 2026-12-15 *(Production & Staging)*
+### Unified Hover-to-Expand Sidebar, Notifications Center, Official Nigeria Map & Status Donut for Both FleetOS Full Suite & FleetOS Lite
+- **Client Portal (`DashboardLayout.tsx`, `PageHeader.tsx`, `DashboardPage.tsx`):**
+  - Rolled out the unified **Hover-to-Expand Sidebar** (`70px` icon rail → smooth `252px` expand on hover, optional Pin toggle, zero horizontal scrollbar, Light ↔ Dark/Emerald theme pill) to **both FleetOS Full Suite** (ESN Orange + Dark Navy accents) and **FleetOS Lite** (Emerald/Teal accents).
+  - Enabled the **Notifications Center** bell + slide-over drawer across both Full Suite and Lite.
+  - Added the official **Nigeria 36 States + FCT Choropleth Map** and **Fleet Status / Tank Health Donut Chart** to **FleetOS Full Suite Overview** (`DashboardPage.tsx`) alongside **FleetOS Lite Overview** (`FleetOsLiteOverview.tsx`).
+
 ## [v1.21.49] — 2026-12-15 *(Staging Preview)*
 ### FleetOS Lite Hover-to-Expand Sidebar (Zero Horizontal Scrollbar)
 - **Client Portal (`DashboardLayout.tsx`):** Converted the **FleetOS Lite** sidebar to auto-collapse to a crisp `70px` icon rail and smoothly expand to `252px` whenever you hover over any icon (with an optional Pin toggle to lock open), and eliminated horizontal scrollbars via `overflow-x-hidden`.

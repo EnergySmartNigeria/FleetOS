@@ -73,16 +73,18 @@ const PageHeader: React.FC = () => {
             </span>
           </div>
 
-          {isFleetOsLiteMode(user) && (
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent('fleetos:open-notifications'))}
-              title="Notifications Center"
-              className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 hover:bg-teal-50 hover:text-teal-700 hover:border-teal-200 transition-colors cursor-pointer"
-            >
-              <Bell className="h-4 w-4" />
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('fleetos:open-notifications'))}
+            title="Notifications Center"
+            className={`relative inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition-colors cursor-pointer ${
+              isFleetOsLiteMode(user)
+                ? 'hover:bg-teal-50 hover:text-teal-700 hover:border-teal-200'
+                : 'hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200'
+            }`}
+          >
+            <Bell className="h-4 w-4" />
+          </button>
 
           {user?.companyName && (
             <Badge variant="outline" className="hidden sm:inline-flex h-8 rounded-lg px-2.5 text-xs font-medium text-zinc-700 border-zinc-200 bg-white">
