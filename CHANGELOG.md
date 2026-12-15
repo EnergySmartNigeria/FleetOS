@@ -4,6 +4,10 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.48] — 2026-12-15 *(Staging Preview)*
+### FleetOS Lite Single Unified Collapsible Sidebar (Option B)
+- **Client Portal (`DashboardLayout.tsx`):** Replaced the dual-rail sidebar in **FleetOS Lite** with a clean single unified collapsible sidebar (`252px` expanded ↔ `70px` icon-only rail with floating hover tooltips), single logo header, rounded pill active items, and a compact bottom utility dock (`Light / Emerald` toggle, Notifications bell, Client Support) — eliminating all duplicate nav icons and logos.
+
 ## [v1.21.47] — 2026-12-15 *(Staging Preview)*
 ### Official Nigeria 36 States + FCT Choropleth Map
 - **Client Portal (`nigeriaStatesPaths.ts`, `NigeriaFleetMapCard.tsx`):** Replaced simplified outline with official geoBoundaries ADM1 administrative polygons for all **36 Nigerian states + FCT**, with per-state choropleth shading, hover highlighting, live count badges, and interactive state tooltips.
