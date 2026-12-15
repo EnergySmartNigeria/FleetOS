@@ -4,6 +4,14 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.46] — 2026-12-15 *(Staging Preview)*
+### FleetOS Lite Dual-Rail Collapsible Sidebar, Notifications Center, Nigeria Fleet Map & Status Donut
+- **Client Portal (`DashboardLayout.tsx`, `PageHeader.tsx`, `NotificationsDrawer.tsx`, `NigeriaFleetMapCard.tsx`, `FleetStatusDonutCard.tsx`, `FleetOsLiteOverview.tsx`):**
+  - Upgraded **FleetOS Lite** to a dual-rail collapsible sidebar (slim icon rail with hover tooltips, rounded pill active items, one-click Collapse/Expand, and Light White ↔ Deep Emerald theme switch).
+  - Added **Notifications Center** (bell icon in sidebar rail & top header with unread badge + slide-over drawer with category filters, mark-read persistence, and vehicle/alert drilldowns).
+  - Added interactive **Nigeria Fleet Distribution Map** (36 States + FCT SVG map with Vehicles / Moving / Alerts layers and ranked top states) and **Fleet Status / Tank Health Donut Chart** to the **FleetOS Lite** Overview page.
+  - Full Suite sidebar & overview remain untouched pending user sign-off on Staging.
+
 ## [v1.21.45] — 2026-12-15 *(Production & Staging)*
 ### FleetOS Lite Reports Filtering (Hide Onafriq / Card-Only Templates)
 - **Client Portal (`ReportsPage.tsx`, `api.ts`):** Filtered out Onafriq/card-only report templates (`Transaction History`, `Fuel Forecast`, `Fuel Cards`) in **FleetOS Lite**, leaving the 6 telemetry & operations reports (`Fleet Overview`, `Fuel Consumption` updated for hardware sensors, `Vehicle Performance`, `Trip Management`, `Maintenance`, and `Driver Behaviour & Alerts`) while preserving strict report-history isolation. Full Suite keeps all 9 reports.

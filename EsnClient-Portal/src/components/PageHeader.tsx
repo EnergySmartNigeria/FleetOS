@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, Clock, LogOut } from 'lucide-react';
+import { Bell, Building2, Clock, LogOut } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { logoutUser } from '@/store/slices/authSlice';
 import { isFleetOsLiteMode } from '@/utils/platformMode';
@@ -72,6 +72,17 @@ const PageHeader: React.FC = () => {
               {formattedDate} &bull; {formattedTime}
             </span>
           </div>
+
+          {isFleetOsLiteMode(user) && (
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('fleetos:open-notifications'))}
+              title="Notifications Center"
+              className="relative inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 hover:bg-teal-50 hover:text-teal-700 hover:border-teal-200 transition-colors cursor-pointer"
+            >
+              <Bell className="h-4 w-4" />
+            </button>
+          )}
 
           {user?.companyName && (
             <Badge variant="outline" className="hidden sm:inline-flex h-8 rounded-lg px-2.5 text-xs font-medium text-zinc-700 border-zinc-200 bg-white">
