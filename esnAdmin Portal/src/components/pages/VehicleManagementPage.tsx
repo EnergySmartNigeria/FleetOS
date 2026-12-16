@@ -204,8 +204,7 @@ const VehicleManagementPage: React.FC = () => {
     return true;
   });
   const allowedCompanyIds = new Set(tierCompanies.map((c) => c.id));
-  const tierVehicles =
-    productMode === 'ALL' ? vehicles : vehicles.filter((v) => allowedCompanyIds.has(v.companyId));
+  const tierVehicles = vehicles.filter((v) => allowedCompanyIds.has(v.companyId));
 
   // ---- Filtering & Pagination ----
   const q = searchQuery.toLowerCase();

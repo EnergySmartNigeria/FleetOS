@@ -1260,7 +1260,7 @@ const CompanyPage: React.FC = () => {
               ? formatNumber(tierCompanies.length)
               : isLoadingSummary
                 ? '...'
-                : formatNumber(productMode === 'ALL' ? (summary?.totalCompanies || tierCompanies.length) : tierCompanies.length)
+                : formatNumber(tierCompanies.length)
           }
           icon={<Building2 size={20} />}
           color="blue"

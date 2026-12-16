@@ -133,20 +133,16 @@ const ApiMonitorPage: React.FC = () => {
         apiService.getAdminCompanies(),
       ]);
       const vehList = Array.isArray(list) ? list : [];
-      if (productMode === 'ALL') {
-        setDeviceVehicles(vehList);
-      } else {
-        const compList: AdminCompanyRecord[] = Array.isArray(companies) ? companies : [];
-        const allowedIds = new Set(
-          compList
-            .filter((c) => {
-              const tier = (c.preferences as any)?.productTier === 'FLEETOS_LITE' ? 'FLEETOS_LITE' : 'FLEETOS';
-              return tier === productMode;
-            })
-            .map((c) => c.id)
-        );
-        setDeviceVehicles(vehList.filter((v) => allowedIds.has(v.companyId)));
-      }
+      const compList: AdminCompanyRecord[] = Array.isArray(companies) ? companies : [];
+      const allowedIds = new Set(
+        compList
+          .filter((c) => {
+            const tier = (c.preferences as any)?.productTier === 'FLEETOS_LITE' ? 'FLEETOS_LITE' : 'FLEETOS';
+            return tier === productMode;
+          })
+          .map((c) => c.id)
+      );
+      setDeviceVehicles(vehList.filter((v) => allowedIds.has(v.companyId)));
     } catch {
       // non-blocking
     } finally {

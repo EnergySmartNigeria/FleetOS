@@ -127,7 +127,7 @@ const AuthPage: React.FC = () => {
           <div className="auth-brand-inner">
             <div className="auth-brand-copy">
               <span className={`auth-eyebrow ${isTeal ? 'eyebrow-teal' : 'eyebrow-orange'}`}>
-                {productMode === 'ALL' ? 'FleetOS Unified HQ Admin' : platform.name}
+                {platform.name}
               </span>
               <h1>{platform.headline}</h1>
               <p>{platform.description}</p>
@@ -172,13 +172,6 @@ const AuthPage: React.FC = () => {
             <div className="auth-platform-block">
               <div className="auth-platform-header">
                 <span className="auth-platform-label">Choose Platform</span>
-                <button
-                  type="button"
-                  onClick={() => handleSelect('ALL')}
-                  className={`auth-all-link ${productMode === 'ALL' ? 'active' : ''}`}
-                >
-                  All Products
-                </button>
               </div>
               <div className="auth-platform-grid">
                 {(['FLEETOS', 'FLEETOS_LITE'] as const).map((mode) => {
@@ -204,11 +197,7 @@ const AuthPage: React.FC = () => {
 
             <div className="form-header">
               <h2>Sign in</h2>
-              <p>
-                Sign in to{' '}
-                {productMode === 'ALL' ? 'Unified HQ Admin' : platform.name} with your operator
-                credentials
-              </p>
+              <p>Sign in to {platform.name} with your operator credentials</p>
             </div>
 
             <div className="form-content">

@@ -88,13 +88,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeItem, onItemClick }) => {
           <img src="/esn.png" alt="ESN Logo" className="sidebar-logo-img" />
           <div className="sidebar-title">
             <h2>{isLiteMode ? 'FleetOS Lite Admin' : 'FleetOS Admin'}</h2>
-            <p>
-              {productMode === 'FLEETOS_LITE'
-                ? 'Telemetry Tier'
-                : productMode === 'FLEETOS'
-                  ? 'Full Suite Tier'
-                  : 'All Products · HQ'}
-            </p>
+            <p>{isLiteMode ? 'Telemetry Tier' : 'Full Suite Tier'}</p>
           </div>
         </div>
 
@@ -112,14 +106,12 @@ const Sidebar: React.FC<SidebarProps> = ({ activeItem, onItemClick }) => {
         >
           {(
             [
-              { id: 'ALL', label: 'All' },
-              { id: 'FLEETOS', label: 'Full Suite' },
-              { id: 'FLEETOS_LITE', label: 'Lite' },
+              { id: 'FLEETOS', label: 'FleetOS' },
+              { id: 'FLEETOS_LITE', label: 'FleetOS Lite' },
             ] as { id: AdminProductMode; label: string }[]
           ).map((tab) => {
             const active = productMode === tab.id;
-            const activeColor =
-              tab.id === 'FLEETOS_LITE' ? '#0f766e' : tab.id === 'FLEETOS' ? '#ea580c' : '#0f172a';
+            const activeColor = tab.id === 'FLEETOS_LITE' ? '#0f766e' : '#ea580c';
             return (
               <button
                 key={tab.id}

@@ -42,7 +42,7 @@ import '../components/dashboard/DashboardStyles.css';
 
 const Dashboard: React.FC = () => {
   const { user, logout } = useAuth();
-  const { isLiteMode, productMode } = useAdminProduct();
+  const { isLiteMode } = useAdminProduct();
   const [activeMenuItem, setActiveMenuItem] = useState('overview');
   const [showDashboard, setShowDashboard] = useState(true);
   const [summary, setSummary] = useState<AdminDashboardSummary | null>(null);
@@ -167,20 +167,11 @@ const Dashboard: React.FC = () => {
                       fontWeight: 700,
                       textTransform: 'uppercase',
                       letterSpacing: '0.08em',
-                      color:
-                        productMode === 'FLEETOS_LITE'
-                          ? '#0f766e'
-                          : productMode === 'FLEETOS'
-                            ? '#ea580c'
-                            : '#64748b',
+                      color: isLiteMode ? '#0f766e' : '#ea580c',
                       marginBottom: 4,
                     }}
                   >
-                    {productMode === 'FLEETOS_LITE'
-                      ? 'FleetOS Lite Admin · Telemetry Only'
-                      : productMode === 'FLEETOS'
-                        ? 'FleetOS Full Suite Admin'
-                        : 'Unified HQ Admin · All Products'}
+                    {isLiteMode ? 'FleetOS Lite Admin · Telemetry Only' : 'FleetOS Full Suite Admin'}
                   </div>
                   <h1>Welcome back, {user?.firstName || 'admin'}</h1>
                   <p>

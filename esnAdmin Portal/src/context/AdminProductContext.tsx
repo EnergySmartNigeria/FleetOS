@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
-export type AdminProductMode = 'ALL' | 'FLEETOS' | 'FLEETOS_LITE';
+export type AdminProductMode = 'FLEETOS' | 'FLEETOS_LITE';
 
 const STORAGE_KEY = 'esn_admin_product_mode';
 
@@ -9,7 +9,6 @@ interface AdminProductContextValue {
   setProductMode: (mode: AdminProductMode) => void;
   isLiteMode: boolean;
   isFullMode: boolean;
-  isAllMode: boolean;
 }
 
 const AdminProductContext = createContext<AdminProductContextValue | undefined>(undefined);
@@ -17,13 +16,11 @@ const AdminProductContext = createContext<AdminProductContextValue | undefined>(
 const readStoredMode = (): AdminProductMode => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw === 'FLEETOS' || raw === 'FLEETOS_LITE' || raw === 'ALL') {
-      return raw;
-    }
+    if (raw === 'FLEETOS_LITE') return 'FLEETOS_LITE';
   } catch {
     // ignore storage errors
   }
-  return 'ALL';
+  return 'FLEETOS';
 };
 
 export const AdminProductProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -48,7 +45,6 @@ export const AdminProductProvider: React.FC<{ children: React.ReactNode }> = ({ 
       setProductMode,
       isLiteMode: productMode === 'FLEETOS_LITE',
       isFullMode: productMode === 'FLEETOS',
-      isAllMode: productMode === 'ALL',
     }),
     [productMode]
   );
