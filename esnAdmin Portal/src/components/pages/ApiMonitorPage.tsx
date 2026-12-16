@@ -15,8 +15,9 @@ import {
   Play,
   Cpu,
 } from 'lucide-react';
-import apiService, { type AdminVehicleRecord } from '../../services/api';
+import apiService, { type AdminVehicleRecord, type AdminCompanyRecord } from '../../services/api';
 import AdminDeviceHealthPanel from '../dashboard/AdminDeviceHealthPanel';
+import { useAdminProduct } from '../../context/AdminProductContext';
 
 interface QaCheckItem {
   name: string;
@@ -94,6 +95,7 @@ const PROVIDER_LABELS: Record<string, string> = {
 };
 
 const ApiMonitorPage: React.FC = () => {
+  const { productMode } = useAdminProduct();
   const [activeTab, setActiveTab] = useState<'traffic' | 'qa' | 'devices'>('traffic');
   const [deviceVehicles, setDeviceVehicles] = useState<AdminVehicleRecord[]>([]);
   const [devicesLoading, setDevicesLoading] = useState(false);
@@ -126,14 +128,31 @@ const ApiMonitorPage: React.FC = () => {
   const loadDevices = useCallback(async () => {
     try {
       setDevicesLoading(true);
-      const list = await apiService.getAdminVehicles();
-      setDeviceVehicles(Array.isArray(list) ? list : []);
+      const [list, companies] = await Promise.all([
+        apiService.getAdminVehicles(),
+        apiService.getAdminCompanies(),
+      ]);
+      const vehList = Array.isArray(list) ? list : [];
+      if (productMode === 'ALL') {
+        setDeviceVehicles(vehList);
+      } else {
+        const compList: AdminCompanyRecord[] = Array.isArray(companies) ? companies : [];
+        const allowedIds = new Set(
+          compList
+            .filter((c) => {
+              const tier = (c.preferences as any)?.productTier === 'FLEETOS_LITE' ? 'FLEETOS_LITE' : 'FLEETOS';
+              return tier === productMode;
+            })
+            .map((c) => c.id)
+        );
+        setDeviceVehicles(vehList.filter((v) => allowedIds.has(v.companyId)));
+      }
     } catch {
       // non-blocking
     } finally {
       setDevicesLoading(false);
     }
-  }, []);
+  }, [productMode]);
 
   const handleRunQa = async () => {
     try {

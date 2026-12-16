@@ -98,31 +98,28 @@ const Sidebar: React.FC<SidebarProps> = ({ activeItem, onItemClick }) => {
           </div>
         </div>
 
-        {/* Persistent Product Switcher */}
+        {/* Plain Text Product Switcher (No Pills) */}
         <div
           role="tablist"
           aria-label="Admin Product Workspace"
           style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gap: 3,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 14,
             marginTop: 12,
-            padding: 3,
-            borderRadius: 9,
-            background: '#f1f5f9',
-            border: '1px solid #e2e8f0',
+            borderBottom: '1px solid #e2e8f0',
           }}
         >
           {(
             [
               { id: 'ALL', label: 'All' },
-              { id: 'FLEETOS', label: 'Full' },
+              { id: 'FLEETOS', label: 'Full Suite' },
               { id: 'FLEETOS_LITE', label: 'Lite' },
             ] as { id: AdminProductMode; label: string }[]
           ).map((tab) => {
             const active = productMode === tab.id;
-            const activeBg =
-              tab.id === 'FLEETOS_LITE' ? '#059669' : tab.id === 'FLEETOS' ? '#ff6b35' : '#0f172a';
+            const activeColor =
+              tab.id === 'FLEETOS_LITE' ? '#0f766e' : tab.id === 'FLEETOS' ? '#ea580c' : '#0f172a';
             return (
               <button
                 key={tab.id}
@@ -131,15 +128,16 @@ const Sidebar: React.FC<SidebarProps> = ({ activeItem, onItemClick }) => {
                 aria-selected={active}
                 onClick={() => setProductMode(tab.id)}
                 style={{
-                  padding: '5px 6px',
-                  borderRadius: 7,
+                  padding: '6px 0 7px',
+                  marginBottom: -1,
                   border: 'none',
+                  borderBottom: active ? `2px solid ${activeColor}` : '2px solid transparent',
+                  background: 'transparent',
                   cursor: 'pointer',
-                  fontSize: 11,
-                  fontWeight: 700,
-                  background: active ? activeBg : 'transparent',
-                  color: active ? '#ffffff' : '#475569',
-                  transition: 'all 0.15s ease',
+                  fontSize: 12,
+                  fontWeight: active ? 700 : 500,
+                  color: active ? activeColor : '#64748b',
+                  transition: 'color 0.15s ease, border-color 0.15s ease',
                 }}
               >
                 {tab.label}

@@ -15,6 +15,7 @@ import {
 import { apiService, type AdminVehicleRecord, type CreateAdminVehicleRequest, type AdminCardRecord, type AdminCompanyRecord } from '../../services/api';
 import Modal from '../ui/Modal';
 import AdminDeviceHealthPanel from '../dashboard/AdminDeviceHealthPanel';
+import { useAdminProduct } from '../../context/AdminProductContext';
 import './VehicleManagementPage.css';
 
 // ---------- Car manufacturers (simplified list, mirrors client portal) ----------
@@ -123,6 +124,7 @@ const ActionDropdown: React.FC<ActionDropdownProps> = ({ vehicle, onEdit, onDele
 
 // ---------- Main Component ----------
 const VehicleManagementPage: React.FC = () => {
+  const { isLiteMode, productMode } = useAdminProduct();
   const [vehicles, setVehicles] = useState<AdminVehicleRecord[]>([]);
   const [companies, setCompanies] = useState<AdminCompanyRecord[]>([]);
   const [unassignedCards, setUnassignedCards] = useState<AdminCardRecord[]>([]);
@@ -180,13 +182,13 @@ const VehicleManagementPage: React.FC = () => {
     loadCompanies();
   }, [loadVehicles, loadCompanies]);
 
-  // Load unassigned cards when companyId changes in the form
+  // Load unassigned cards when companyId changes in the form (Full Suite only)
   useEffect(() => {
-    if (!form.companyId) { setUnassignedCards([]); return; }
+    if (isLiteMode || !form.companyId) { setUnassignedCards([]); return; }
     apiService.getUnassignedCardsForCompany(form.companyId)
       .then(cards => setUnassignedCards(cards))
       .catch(() => setUnassignedCards([]));
-  }, [form.companyId]);
+  }, [form.companyId, isLiteMode]);
 
   // Re-filter vehicles when company filter changes
   useEffect(() => {
@@ -194,9 +196,20 @@ const VehicleManagementPage: React.FC = () => {
     setPage(1);
   }, [filterCompanyId, loadVehicles]);
 
+  // ---- Tier-scoped companies & vehicles (FleetOS Lite shows ONLY Lite clients; empty until onboarded) ----
+  const tierCompanies = companies.filter((c) => {
+    const tier = (c.preferences as any)?.productTier === 'FLEETOS_LITE' ? 'FLEETOS_LITE' : 'FLEETOS';
+    if (productMode === 'FLEETOS_LITE') return tier === 'FLEETOS_LITE';
+    if (productMode === 'FLEETOS') return tier === 'FLEETOS';
+    return true;
+  });
+  const allowedCompanyIds = new Set(tierCompanies.map((c) => c.id));
+  const tierVehicles =
+    productMode === 'ALL' ? vehicles : vehicles.filter((v) => allowedCompanyIds.has(v.companyId));
+
   // ---- Filtering & Pagination ----
   const q = searchQuery.toLowerCase();
-  const filtered = vehicles.filter(v =>
+  const filtered = tierVehicles.filter(v =>
     !q ||
     (v.plateNumber || '').toLowerCase().includes(q) ||
     (v.make || '').toLowerCase().includes(q) ||
@@ -204,7 +217,7 @@ const VehicleManagementPage: React.FC = () => {
     (v.assignedDriver || '').toLowerCase().includes(q) ||
     (v.vin || '').toLowerCase().includes(q) ||
     (v.imei || '').toLowerCase().includes(q) ||
-    (v.company?.legalName || companies.find(c => c.id === v.companyId)?.legalName || '').toLowerCase().includes(q)
+    (v.company?.legalName || tierCompanies.find(c => c.id === v.companyId)?.legalName || '').toLowerCase().includes(q)
   );
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
@@ -370,7 +383,7 @@ const VehicleManagementPage: React.FC = () => {
       onSubmit={isEdit ? handleEditSubmit : handleAddSubmit}
       className="veh-form"
     >
-      <div className="veh-form-section-title">Company &amp; Card</div>
+      <div className="veh-form-section-title">{isLiteMode ? 'Company' : 'Company & Card'}</div>
       <div className="veh-form-grid">
         {/* Company selector — only show on Add (edit keeps existing companyId) */}
         {!isEdit && (
@@ -391,34 +404,36 @@ const VehicleManagementPage: React.FC = () => {
           </div>
         )}
 
-        {/* Card selector */}
-        <div className="veh-form-group">
-          <label className="veh-form-label">Fuel Card <span className="required">*</span></label>
-          <select
-            id="veh-card-select"
-            className="veh-form-select"
-            value={form.cardId}
-            onChange={e => setField('cardId', e.target.value)}
-            required={!isEdit}
-            disabled={!isEdit && !form.companyId}
-          >
-            <option value="">— Select card —</option>
-            {unassignedCards.map(c => (
-              <option key={c.id} value={c.id}>
-                {c.cardReference} {c.maskedCardNumber ? `(${c.maskedCardNumber})` : ''}
-              </option>
-            ))}
-            {isEdit && form.cardId && !unassignedCards.find(c => c.id === form.cardId) && (
-              <option value={form.cardId}>
-                {selectedVehicle?.cardReference || (selectedVehicle?.cards && selectedVehicle.cards[0]?.cardReference) || form.cardId}
-                {selectedVehicle?.cards?.[0]?.maskedCardNumber ? ` (${selectedVehicle.cards[0].maskedCardNumber})` : ''} (Currently assigned)
-              </option>
+        {/* Card selector (Full Suite only — stripped for FleetOS Lite) */}
+        {!isLiteMode && (
+          <div className="veh-form-group">
+            <label className="veh-form-label">Fuel Card <span className="required">*</span></label>
+            <select
+              id="veh-card-select"
+              className="veh-form-select"
+              value={form.cardId}
+              onChange={e => setField('cardId', e.target.value)}
+              required={!isEdit}
+              disabled={!isEdit && !form.companyId}
+            >
+              <option value="">— Select card —</option>
+              {unassignedCards.map(c => (
+                <option key={c.id} value={c.id}>
+                  {c.cardReference} {c.maskedCardNumber ? `(${c.maskedCardNumber})` : ''}
+                </option>
+              ))}
+              {isEdit && form.cardId && !unassignedCards.find(c => c.id === form.cardId) && (
+                <option value={form.cardId}>
+                  {selectedVehicle?.cardReference || (selectedVehicle?.cards && selectedVehicle.cards[0]?.cardReference) || form.cardId}
+                  {selectedVehicle?.cards?.[0]?.maskedCardNumber ? ` (${selectedVehicle.cards[0].maskedCardNumber})` : ''} (Currently assigned)
+                </option>
+              )}
+            </select>
+            {!isEdit && !form.companyId && (
+              <p className="veh-form-hint">Select a company first to see available cards.</p>
             )}
-          </select>
-          {!isEdit && !form.companyId && (
-            <p className="veh-form-hint">Select a company first to see available cards.</p>
-          )}
-        </div>
+          </div>
+        )}
       </div>
 
       <div className="veh-form-section-title" style={{ marginTop: 4 }}>Vehicle Info</div>
@@ -816,7 +831,7 @@ const VehicleManagementPage: React.FC = () => {
         {[
           { label: 'Total Vehicles', value: totalVehicles, color: '#374151', bg: '#f9fafb' },
           { label: 'With IoT Device', value: withIot, color: '#1e40af', bg: '#eff6ff' },
-          { label: 'With Fuel Card', value: withCard, color: '#166534', bg: '#f0fdf4' },
+          ...(!isLiteMode ? [{ label: 'With Fuel Card', value: withCard, color: '#166534', bg: '#f0fdf4' }] : []),
           { label: 'Companies', value: companies_count, color: '#7c3aed', bg: '#f5f3ff' },
         ].map(stat => (
           <div
@@ -835,8 +850,8 @@ const VehicleManagementPage: React.FC = () => {
       </div>
 
       {/* Data Engineering: Fleet-Wide Device & Telemetry Data Quality */}
-      {!isLoading && vehicles.length > 0 && (
-        <AdminDeviceHealthPanel vehicles={vehicles} compact />
+      {!isLoading && filtered.length > 0 && (
+        <AdminDeviceHealthPanel vehicles={filtered} compact />
       )}
 
       {/* Filters */}
@@ -895,7 +910,7 @@ const VehicleManagementPage: React.FC = () => {
                   <th>Vehicle / Driver</th>
                   <th>Plate Number</th>
                   <th>Company</th>
-                  <th>Fuel Card</th>
+                  {!isLiteMode && <th>Fuel Card</th>}
                   <th>IoT</th>
                   <th>Dept / Contract</th>
                   <th>Tank</th>
@@ -932,23 +947,25 @@ const VehicleManagementPage: React.FC = () => {
                         </div>
                       )}
                     </td>
-                    <td>
-                      {(() => {
-                        const cardRef = v.cardReference || (v.cards && v.cards[0]?.cardReference);
-                        const maskedNum = v.cards && v.cards[0]?.maskedCardNumber;
-                        if (!cardRef) {
-                          return <span style={{ color: '#d1d5db' }}>Unassigned</span>;
-                        }
-                        return (
-                          <div>
-                            <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 600 }}>{cardRef}</span>
-                            {maskedNum && (
-                              <div style={{ fontSize: 11, color: '#6b7280' }}>{maskedNum}</div>
-                            )}
-                          </div>
-                        );
-                      })()}
-                    </td>
+                    {!isLiteMode && (
+                      <td>
+                        {(() => {
+                          const cardRef = v.cardReference || (v.cards && v.cards[0]?.cardReference);
+                          const maskedNum = v.cards && v.cards[0]?.maskedCardNumber;
+                          if (!cardRef) {
+                            return <span style={{ color: '#d1d5db' }}>Unassigned</span>;
+                          }
+                          return (
+                            <div>
+                              <span style={{ fontFamily: 'monospace', fontSize: 12, fontWeight: 600 }}>{cardRef}</span>
+                              {maskedNum && (
+                                <div style={{ fontSize: 11, color: '#6b7280' }}>{maskedNum}</div>
+                              )}
+                            </div>
+                          );
+                        })()}
+                      </td>
+                    )}
                     <td>
                       {v.imei && v.imei.trim() !== '' ? (
                         <span className="iot-badge connected">

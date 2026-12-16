@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
-import { CreditCard, Wallet, Activity, Building2 } from 'lucide-react';
+import { CreditCard, Wallet, Activity, Building2, Car, Radio, Cpu } from 'lucide-react';
 import {
   Sidebar,
   DashboardHeader,
@@ -29,8 +29,15 @@ import UserAuditTrailPage from '../components/pages/UserAuditTrailPage';
 import ClientOnboardingPage from '../components/pages/ClientOnboardingPage';
 import AnalyticsPage from '../components/pages/AnalyticsPage';
 import ApiMonitorPage from '../components/pages/ApiMonitorPage';
+import AdminDeviceHealthPanel from '../components/dashboard/AdminDeviceHealthPanel';
 import { useAdminProduct } from '../context/AdminProductContext';
-import { apiService, type AdminDashboardSummary, type AdminDashboardAnalytics } from '../services/api';
+import {
+  apiService,
+  type AdminDashboardSummary,
+  type AdminDashboardAnalytics,
+  type AdminVehicleRecord,
+  type AdminCompanyRecord,
+} from '../services/api';
 import '../components/dashboard/DashboardStyles.css';
 
 const Dashboard: React.FC = () => {
@@ -41,6 +48,9 @@ const Dashboard: React.FC = () => {
   const [summary, setSummary] = useState<AdminDashboardSummary | null>(null);
   const [analytics, setAnalytics] = useState<AdminDashboardAnalytics | null>(null);
   const [isLoadingSummary, setIsLoadingSummary] = useState(true);
+  const [liteVehicles, setLiteVehicles] = useState<AdminVehicleRecord[]>([]);
+  const [liteCompaniesCount, setLiteCompaniesCount] = useState(0);
+  const [loadingLite, setLoadingLite] = useState(false);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -65,6 +75,39 @@ const Dashboard: React.FC = () => {
       fetchData();
     }
   }, [showDashboard]);
+
+  // Load FleetOS Lite telemetry-only overview data when in Lite mode
+  useEffect(() => {
+    if (!showDashboard || !isLiteMode) return;
+    let active = true;
+    const loadLiteOverview = async () => {
+      try {
+        setLoadingLite(true);
+        const [allCompanies, allVehicles] = await Promise.all([
+          apiService.getAdminCompanies(),
+          apiService.getAdminVehicles(),
+        ]);
+        if (!active) return;
+        const liteComps = (Array.isArray(allCompanies) ? allCompanies : []).filter(
+          (c: AdminCompanyRecord) => (c.preferences as any)?.productTier === 'FLEETOS_LITE'
+        );
+        const liteCompIds = new Set(liteComps.map((c) => c.id));
+        const filteredVehs = (Array.isArray(allVehicles) ? allVehicles : []).filter((v) =>
+          liteCompIds.has(v.companyId)
+        );
+        setLiteCompaniesCount(liteComps.length);
+        setLiteVehicles(filteredVehs);
+      } catch {
+        // non-blocking
+      } finally {
+        if (active) setLoadingLite(false);
+      }
+    };
+    loadLiteOverview();
+    return () => {
+      active = false;
+    };
+  }, [showDashboard, isLiteMode]);
 
   useEffect(() => {
     const handleNavigate = ((e: CustomEvent<string>) => {
@@ -118,49 +161,98 @@ const Dashboard: React.FC = () => {
               <div className="dashboard-grid-container">
                 {/* Welcome Section */}
                 <div className="dashboard-welcome-premium">
-                  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
-                    <h1>Welcome back, {user?.firstName || 'admin'}</h1>
-                    <span
-                      style={{
-                        fontSize: 11,
-                        fontWeight: 700,
-                        padding: '3px 10px',
-                        borderRadius: 999,
-                        background:
-                          productMode === 'FLEETOS_LITE'
-                            ? '#ecfdf5'
-                            : productMode === 'FLEETOS'
-                              ? '#fff7ed'
-                              : '#f1f5f9',
-                        color:
-                          productMode === 'FLEETOS_LITE'
-                            ? '#047857'
-                            : productMode === 'FLEETOS'
-                              ? '#c2410c'
-                              : '#334155',
-                        border: `1px solid ${
-                          productMode === 'FLEETOS_LITE'
-                            ? '#a7f3d0'
-                            : productMode === 'FLEETOS'
-                              ? '#fed7aa'
-                              : '#cbd5e1'
-                        }`,
-                      }}
-                    >
-                      {productMode === 'FLEETOS_LITE'
-                        ? 'FleetOS Lite Workspace'
-                        : productMode === 'FLEETOS'
-                          ? 'FleetOS Full Suite Workspace'
-                          : 'Unified HQ · All Products'}
-                    </span>
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      letterSpacing: '0.08em',
+                      color:
+                        productMode === 'FLEETOS_LITE'
+                          ? '#0f766e'
+                          : productMode === 'FLEETOS'
+                            ? '#ea580c'
+                            : '#64748b',
+                      marginBottom: 4,
+                    }}
+                  >
+                    {productMode === 'FLEETOS_LITE'
+                      ? 'FleetOS Lite Admin · Telemetry Only'
+                      : productMode === 'FLEETOS'
+                        ? 'FleetOS Full Suite Admin'
+                        : 'Unified HQ Admin · All Products'}
                   </div>
+                  <h1>Welcome back, {user?.firstName || 'admin'}</h1>
                   <p>
                     {isLiteMode
-                      ? 'Monitoring FleetOS Lite telemetry, fuel sensors, and device data quality.'
+                      ? 'Monitoring FleetOS Lite clients, GPS trackers, hardware fuel probes, and device data quality.'
                       : "Here's what's happening with your fuel card & fleet operations today."}
                   </p>
                 </div>
 
+                {isLiteMode ? (
+                  <>
+                    {/* FleetOS Lite Overview — Telemetry & Sensor KPIs only (zero card logic) */}
+                    <div className="dashboard-stats-row">
+                      <StatsCard
+                        title="Lite Companies"
+                        value={loadingLite ? '...' : liteCompaniesCount.toLocaleString()}
+                        icon={<Building2 size={20} />}
+                        color="green"
+                        trend={{ label: 'FleetOS Lite Tier', type: 'neutral' }}
+                      />
+                      <StatsCard
+                        title="Lite Vehicles"
+                        value={loadingLite ? '...' : liteVehicles.length.toLocaleString()}
+                        icon={<Car size={20} />}
+                        color="blue"
+                        trend={{ label: 'Telemetry Fleet', type: 'neutral' }}
+                      />
+                      <StatsCard
+                        title="Fresh Trackers (<24h)"
+                        value={
+                          loadingLite
+                            ? '...'
+                            : liteVehicles
+                                .filter((v) => {
+                                  if (!v.imei || !v.lastLocationUpdate) return false;
+                                  const t = new Date(v.lastLocationUpdate).getTime();
+                                  return !Number.isNaN(t) && Date.now() - t <= 24 * 60 * 60 * 1000;
+                                })
+                                .length.toLocaleString()
+                        }
+                        icon={<Radio size={20} />}
+                        color="green"
+                        trend={{ label: 'Live Heartbeat', type: 'neutral' }}
+                      />
+                      <StatsCard
+                        title="Fuel Sensor Coverage"
+                        value={
+                          loadingLite
+                            ? '...'
+                            : liteVehicles.length > 0
+                              ? `${Math.round(
+                                  (liteVehicles.filter(
+                                    (v) =>
+                                      v.fuelLevel != null ||
+                                      v.remainingFuelPercentage != null ||
+                                      v.remainingFuel != null
+                                  ).length /
+                                    liteVehicles.length) *
+                                    100
+                                )}%`
+                              : '0%'
+                        }
+                        icon={<Cpu size={20} />}
+                        color="purple"
+                        trend={{ label: 'Hardware Probes', type: 'neutral' }}
+                      />
+                    </div>
+
+                    <AdminDeviceHealthPanel vehicles={liteVehicles} />
+                  </>
+                ) : (
+                  <>
                 {/* Stats Row */}
                 <div className="dashboard-stats-row">
                   <StatsCard
@@ -245,6 +337,8 @@ const Dashboard: React.FC = () => {
                     <RecentAlerts data={analytics?.recentAlerts} />
                   </aside>
                 </div>
+                  </>
+                )}
               </div>
             ) : activeMenuItem === 'companies' ? (
               <CompanyPage />

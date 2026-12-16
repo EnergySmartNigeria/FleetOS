@@ -4,6 +4,18 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.59] — 2026-12-16 *(Production & Staging)*
+### Admin Login Editorial Redesign (Matching Client Portal), Zero-Pill Typography & True Empty FleetOS Lite Admin Workspace
+- **Admin Login (`AuthPage.tsx`, `AuthPage.css`):** Mirrored the Client Portal's warm-stone (`#f6f5f2`) left editorial panel + crisp white right sign-in workspace, hairline feature dividers, and 2-box `Choose Platform` selector (`FleetOS Admin` vs. `FleetOS Lite Admin` + plain-text `All Products` toggle).
+- **Zero-Pill Cleanup (`Sidebar.tsx`, `Dashboard.tsx`, `AdminDeviceHealthPanel.tsx`, `CompanyPage.tsx`):** Replaced all rounded pill badges/tabs with clean text & minimal underline tabs.
+- **Strict FleetOS Lite Isolation & Card Stripping (`Dashboard.tsx`, `VehicleManagementPage.tsx`, `CompanyPage.tsx`, `ApiMonitorPage.tsx`):**
+  - Stripped all card-related KPIs, `TransactionTable`, card columns, card dropdowns, and low-balance card thresholds from **FleetOS Lite** mode in Admin Portal.
+  - Strictly scoped **Overview**, **Companies**, **Vehicles & Devices**, and **API & Device Health** to `FLEETOS_LITE` companies only (showing clean empty/0 state until Lite clients are onboarded).
+
+## [v1.21.58] — 2026-12-16 *(Production & Staging)*
+### Calendar Dates Alongside 24h Times on Overview Heatmap & Tank Curve
+- **Client Portal (`FleetActivityHeatmapCard.tsx`, `SensorPipelineAndCurveCard.tsx`):** Added explicit calendar date range badges (`Dec 10 – Dec 16, 2026` in `7D`, `Nov 17 – Dec 16, 2026` in `30D`), per-row dates in `7D` mode, and real local Date + 24h Time X-axis labels on the Smoothed Tank Curve.
+
 ## [v1.21.56] — 2026-12-16 *(Production & Staging)*
 ### Strict FleetOS Full Suite vs. FleetOS Lite Onboarding & Login Isolation
 - **Backend (`auth.service.ts`, `login.dto.ts`, `companies.service.ts`, `create-company.dto.ts`):**

@@ -165,21 +165,17 @@ const AdminDeviceHealthPanel: React.FC<AdminDeviceHealthPanelProps> = ({
             <Cpu size={18} />
           </div>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <h3 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
                 Fleet-Wide Device &amp; Telemetry Data Quality
               </h3>
               <span
                 style={{
-                  fontSize: 10,
-                  fontWeight: 700,
+                  fontSize: 11,
+                  fontWeight: 600,
                   textTransform: 'uppercase',
-                  letterSpacing: '0.04em',
-                  background: '#f0fdfa',
+                  letterSpacing: '0.06em',
                   color: '#0f766e',
-                  border: '1px solid #99f6e4',
-                  padding: '2px 8px',
-                  borderRadius: 999,
                 }}
               >
                 Data Engineering
@@ -321,7 +317,7 @@ const AdminDeviceHealthPanel: React.FC<AdminDeviceHealthPanelProps> = ({
                 Silent SIMs, unbound IMEIs, missing fuel calibration, or low battery
               </div>
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
               {(
                 [
                   { id: 'all', label: 'All Issues' },
@@ -336,14 +332,14 @@ const AdminDeviceHealthPanel: React.FC<AdminDeviceHealthPanelProps> = ({
                   type="button"
                   onClick={() => setIssueFilter(tab.id)}
                   style={{
-                    fontSize: 11,
-                    fontWeight: 600,
-                    padding: '4px 8px',
-                    borderRadius: 6,
+                    fontSize: 11.5,
+                    fontWeight: issueFilter === tab.id ? 700 : 500,
+                    padding: '2px 0 4px',
                     cursor: 'pointer',
-                    border: issueFilter === tab.id ? '1px solid #0d9488' : '1px solid #e2e8f0',
-                    background: issueFilter === tab.id ? '#f0fdfa' : '#fff',
-                    color: issueFilter === tab.id ? '#0f766e' : '#475569',
+                    border: 'none',
+                    borderBottom: issueFilter === tab.id ? '2px solid #0d9488' : '2px solid transparent',
+                    background: 'transparent',
+                    color: issueFilter === tab.id ? '#0f766e' : '#64748b',
                   }}
                 >
                   {tab.label}
@@ -400,16 +396,13 @@ const AdminDeviceHealthPanel: React.FC<AdminDeviceHealthPanelProps> = ({
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: 3,
-                                fontSize: 10,
+                                fontSize: 11,
                                 fontWeight: 600,
-                                padding: '2px 6px',
-                                borderRadius: 999,
-                                background: flag.includes('Missing') || flag.includes('Low Battery') ? '#fef2f2' : '#fff7ed',
                                 color: flag.includes('Missing') || flag.includes('Low Battery') ? '#b91c1c' : '#c2410c',
-                                border: `1px solid ${flag.includes('Missing') || flag.includes('Low Battery') ? '#fecaca' : '#fed7aa'}`,
+                                marginRight: 6,
                               }}
                             >
-                              <AlertTriangle size={10} />
+                              <AlertTriangle size={11} />
                               {flag}
                             </span>
                           ))}

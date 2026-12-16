@@ -1,98 +1,96 @@
 import React from 'react';
 import SignInForm from './SignInForm';
-import { CreditCard, ShieldCheck, BarChart3, Radio, Cpu, Layers } from 'lucide-react';
+import {
+  CreditCard,
+  ShieldCheck,
+  BarChart3,
+  FileBarChart2,
+  Car,
+  Radio,
+  Cpu,
+  Wrench,
+} from 'lucide-react';
 import { useAdminProduct, type AdminProductMode } from '../context/AdminProductContext';
 import './AuthPage.css';
 
-const MODE_META: Record<
-  AdminProductMode,
+const ADMIN_PLATFORMS: Record<
+  'FLEETOS' | 'FLEETOS_LITE',
   {
-    eyebrow: string;
-    title: string;
+    id: 'FLEETOS' | 'FLEETOS_LITE';
+    name: string;
+    shortDesc: string;
     subtitle: string;
-    formTitle: string;
-    formSubtitle: string;
-    accent: string;
-    panelBg?: string;
-    features: { icon: React.ReactNode; title: string; desc: string }[];
+    headline: string;
+    description: string;
+    accent: 'orange' | 'teal';
+    features: Array<{
+      title: string;
+      detail: string;
+      icon: React.ComponentType<{ size?: number }>;
+    }>;
   }
 > = {
-  ALL: {
-    eyebrow: 'Energy Smart NG · Unified HQ',
-    title: 'FleetOS Admin Console',
-    subtitle:
-      'Centralized operations for both FleetOS Full Suite (Fuel Cards + Telematics) and FleetOS Lite (Telemetry-Only) clients.',
-    formTitle: 'Sign in to Admin',
-    formSubtitle: 'Manage FleetOS Full Suite & FleetOS Lite from one console.',
-    accent: '#ff6b35',
-    features: [
-      {
-        icon: <Layers size={18} />,
-        title: 'Dual-Product HQ Control',
-        desc: 'Switch seamlessly between FleetOS Full Suite, FleetOS Lite, or All Clients.',
-      },
-      {
-        icon: <ShieldCheck size={18} />,
-        title: 'Fraud & Anomaly Protection',
-        desc: 'Instant alerts on suspicious refuels, siphoning, card misuse, and tamper events.',
-      },
-      {
-        icon: <Cpu size={18} />,
-        title: 'Device & Telemetry Data Quality',
-        desc: 'Monitor tracker uptime, fuel-probe coverage, and data health across every fleet.',
-      },
-    ],
-  },
   FLEETOS: {
-    eyebrow: 'Energy Smart NG · Full Suite',
-    title: 'FleetOS Full Suite Admin',
-    subtitle:
-      'Centralized operations for corporate fuel cards, fleet telemetry, regional fuel pricing, and real-time fraud monitoring.',
-    formTitle: 'Sign in · FleetOS Full Suite',
-    formSubtitle: 'Enter your operator credentials for Full Suite (Cards + Telematics).',
-    accent: '#ff6b35',
+    id: 'FLEETOS',
+    name: 'FleetOS Admin',
+    shortDesc: 'Cards & Full Suite',
+    subtitle: 'Fuel Card & Fleet Operations Console',
+    headline: 'Corporate fuel cards and fleet operations in one console.',
+    description:
+      'Onboard clients, issue and control corporate fuel cards, monitor regional pump benchmarks, and oversee live fleet telemetry.',
+    accent: 'orange',
     features: [
       {
-        icon: <CreditCard size={18} />,
-        title: 'Card & Wallet Control',
-        desc: 'Issue, fund, lock, and monitor corporate fuel cards in real time.',
+        title: 'Card Management & Issuance',
+        detail: 'Provision, fund, lock, and audit corporate fuel cards across all clients.',
+        icon: CreditCard,
       },
       {
-        icon: <ShieldCheck size={18} />,
-        title: 'Fraud & Anomaly Protection',
-        desc: 'Instant alerts on suspicious refuels, card misuse, and tamper events.',
+        title: 'Fraud & KYB Oversight',
+        detail: 'Real-time alerts on suspicious refuels, card misuse, and station variance.',
+        icon: ShieldCheck,
       },
       {
-        icon: <BarChart3 size={18} />,
-        title: 'Enterprise Fleet Analytics',
-        desc: 'Track company spend, regional pump prices, and ERP integrations.',
+        title: 'Enterprise Spend Analytics',
+        detail: 'Portfolio health, regional fuel prices, and multi-company reporting.',
+        icon: BarChart3,
+      },
+      {
+        title: 'Client Onboarding & Audit',
+        detail: 'Provision Full Suite workspaces, roles, and complete user audit trails.',
+        icon: FileBarChart2,
       },
     ],
   },
   FLEETOS_LITE: {
-    eyebrow: 'Energy Smart NG · Telemetry Tier',
-    title: 'FleetOS Lite Admin',
-    subtitle:
-      'Dedicated operations console for GPS tracking, hardware fuel-sensor monitoring, physical theft cases, and dashcam evidence — without fuel cards.',
-    formTitle: 'Sign in · FleetOS Lite',
-    formSubtitle: 'Enter your operator credentials for FleetOS Lite (Telemetry Only).',
-    accent: '#059669',
-    panelBg: 'linear-gradient(155deg, #064e3b 0%, #065f46 52%, #0f766e 100%)',
+    id: 'FLEETOS_LITE',
+    name: 'FleetOS Lite Admin',
+    shortDesc: 'Telemetry & Sensors',
+    subtitle: 'Telemetry-Only Operations Console',
+    headline: 'Focused telemetry and sensor oversight without card clutter.',
+    description:
+      'Manage FleetOS Lite clients, Jimi IoT hardware fuel probes, physical theft alerts, and fleet-wide device data quality.',
+    accent: 'teal',
     features: [
       {
-        icon: <Radio size={18} />,
-        title: 'GPS & Hardware Fuel Probes',
-        desc: 'Track real-time Jimi IoT fuel sensor levels, idling, and route utilization.',
+        title: 'Vehicles & GPS Trackers',
+        detail: 'Onboard vehicles, bind Jimi IoT IMEIs, and monitor live tracker uptime.',
+        icon: Car,
       },
       {
-        icon: <ShieldCheck size={18} />,
-        title: 'Physical Theft & Dashcam Clips',
-        desc: 'Investigate siphoning, power-cut/tamper alerts, and Tracksolid video evidence.',
+        title: 'Hardware Fuel Sensors',
+        detail: 'Track probe calibration, slosh-smoothed tank curves, and siphoning alerts.',
+        icon: Radio,
       },
       {
-        icon: <Cpu size={18} />,
-        title: 'Sensor Pipeline & Data Quality',
-        desc: 'Spot silent trackers, uncalibrated probes, and low-voltage units across Lite fleets.',
+        title: 'Device & Data Quality Monitor',
+        detail: 'Spot silent SIMs, unbound IMEIs, and low-voltage units across Lite fleets.',
+        icon: Cpu,
+      },
+      {
+        title: 'Maintenance & Workshops',
+        detail: 'Manage ESN maintenance partners and predictive breakdown oversight.',
+        icon: Wrench,
       },
     ],
   },
@@ -100,102 +98,117 @@ const MODE_META: Record<
 
 const AuthPage: React.FC = () => {
   const { productMode, setProductMode } = useAdminProduct();
-  const meta = MODE_META[productMode];
+  const activeKey: 'FLEETOS' | 'FLEETOS_LITE' =
+    productMode === 'FLEETOS_LITE' ? 'FLEETOS_LITE' : 'FLEETOS';
+  const platform = ADMIN_PLATFORMS[activeKey];
+  const isTeal = platform.accent === 'teal';
+
+  const handleSelect = (mode: AdminProductMode) => {
+    setProductMode(mode);
+  };
 
   return (
     <div className="auth-page">
       <div className="auth-split">
-        {/* Left brand column */}
-        <section
-          className="auth-brand-panel"
-          style={meta.panelBg ? { background: meta.panelBg } : undefined}
-        >
-          <div className="auth-brand-inner">
+        {/* LEFT PANEL — Clean Editorial Warm-Stone Surface (mirrors Client Portal) */}
+        <section className="auth-brand-panel">
+          {/* Top Brand */}
+          <div className="auth-top-brand">
             <div className="auth-logo-badge">
-              <img src="/esn.png" alt="Energy Smart NG" className="auth-logo-image" />
+              <img src="/esn.png" alt="Energy Smart Nigeria" className="auth-logo-image" />
             </div>
+            <div>
+              <div className="auth-org-name">Energy Smart Nigeria</div>
+              <div className="auth-org-sub">{platform.subtitle}</div>
+            </div>
+          </div>
 
+          {/* Center Editorial Copy & Hairline Feature List */}
+          <div className="auth-brand-inner">
             <div className="auth-brand-copy">
-              <span className="auth-eyebrow">{meta.eyebrow}</span>
-              <h1>{meta.title}</h1>
-              <p>{meta.subtitle}</p>
+              <span className={`auth-eyebrow ${isTeal ? 'eyebrow-teal' : 'eyebrow-orange'}`}>
+                {productMode === 'ALL' ? 'FleetOS Unified HQ Admin' : platform.name}
+              </span>
+              <h1>{platform.headline}</h1>
+              <p>{platform.description}</p>
             </div>
 
             <div className="auth-feature-list">
-              {meta.features.map((f) => (
-                <div key={f.title} className="auth-feature-row">
-                  <div className="auth-feature-icon">{f.icon}</div>
-                  <div>
-                    <strong>{f.title}</strong>
-                    <span>{f.desc}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="auth-brand-footer">
-            © {new Date().getFullYear()} Energy Smart NG. Authorized personnel only.
-          </div>
-        </section>
-
-        {/* Right sign-in panel */}
-        <section className="auth-form-panel">
-          <div className="form-container">
-            {/* Product Switcher Pill (matching Client Portal) */}
-            <div
-              role="tablist"
-              aria-label="Select Admin Product Workspace"
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(3, 1fr)',
-                gap: 4,
-                padding: 4,
-                borderRadius: 12,
-                background: '#f1f5f9',
-                border: '1px solid #e2e8f0',
-                marginBottom: 22,
-              }}
-            >
-              {(
-                [
-                  { id: 'ALL', label: 'All Products' },
-                  { id: 'FLEETOS', label: 'FleetOS' },
-                  { id: 'FLEETOS_LITE', label: 'FleetOS Lite' },
-                ] as { id: AdminProductMode; label: string }[]
-              ).map((tab) => {
-                const active = productMode === tab.id;
-                const activeBg =
-                  tab.id === 'FLEETOS_LITE' ? '#059669' : tab.id === 'FLEETOS' ? '#ff6b35' : '#0f172a';
+              {platform.features.map((feat) => {
+                const Icon = feat.icon;
                 return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setProductMode(tab.id)}
-                    style={{
-                      padding: '8px 10px',
-                      borderRadius: 9,
-                      border: 'none',
-                      cursor: 'pointer',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      transition: 'all 0.15s ease',
-                      background: active ? activeBg : 'transparent',
-                      color: active ? '#ffffff' : '#475569',
-                      boxShadow: active ? '0 1px 3px rgba(15,23,42,0.18)' : 'none',
-                    }}
-                  >
-                    {tab.label}
-                  </button>
+                  <div key={feat.title} className="auth-feature-row">
+                    <div className={`auth-feature-icon ${isTeal ? 'icon-teal' : 'icon-orange'}`}>
+                      <Icon size={16} />
+                    </div>
+                    <div>
+                      <strong>{feat.title}</strong>
+                      <span>{feat.detail}</span>
+                    </div>
+                  </div>
                 );
               })}
             </div>
+          </div>
+
+          {/* Grounded Footer */}
+          <div className="auth-brand-footer">
+            <span>© {new Date().getFullYear()} Energy Smart Nigeria</span>
+            <a
+              href="https://support.energysmartng.com/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="auth-support-link"
+            >
+              Support
+            </a>
+          </div>
+        </section>
+
+        {/* RIGHT PANEL — Crisp White Sign-In Workspace (mirrors Client Portal) */}
+        <section className="auth-form-panel">
+          <div className="form-container">
+            {/* Platform Switcher (matches Client Portal's Choose Platform cards — no pills) */}
+            <div className="auth-platform-block">
+              <div className="auth-platform-header">
+                <span className="auth-platform-label">Choose Platform</span>
+                <button
+                  type="button"
+                  onClick={() => handleSelect('ALL')}
+                  className={`auth-all-link ${productMode === 'ALL' ? 'active' : ''}`}
+                >
+                  All Products
+                </button>
+              </div>
+              <div className="auth-platform-grid">
+                {(['FLEETOS', 'FLEETOS_LITE'] as const).map((mode) => {
+                  const p = ADMIN_PLATFORMS[mode];
+                  const active = productMode === mode;
+                  const tealMode = p.accent === 'teal';
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => handleSelect(mode)}
+                      className={`auth-platform-card ${
+                        active ? (tealMode ? 'active-teal' : 'active-orange') : ''
+                      }`}
+                    >
+                      <div className="auth-platform-title">{p.name}</div>
+                      <div className="auth-platform-sub">{p.shortDesc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             <div className="form-header">
-              <h2>{meta.formTitle}</h2>
-              <p>{meta.formSubtitle}</p>
+              <h2>Sign in</h2>
+              <p>
+                Sign in to{' '}
+                {productMode === 'ALL' ? 'Unified HQ Admin' : platform.name} with your operator
+                credentials
+              </p>
             </div>
 
             <div className="form-content">
@@ -203,7 +216,7 @@ const AuthPage: React.FC = () => {
             </div>
 
             <div className="auth-form-footer">
-              Need access? Contact your Energy Smart NG system administrator.
+              Authorized Energy Smart Nigeria personnel only.
             </div>
           </div>
         </section>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAppDispatch, useAppSelector } from '../../store';
+import { useAdminProduct } from '../../context/AdminProductContext';
 import {
   fetchCompanies,
   createCompany,
@@ -153,6 +154,7 @@ const CompanyPage: React.FC = () => {
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const quickLogoInputRef = useRef<HTMLInputElement>(null);
 
+  const { productMode, isLiteMode } = useAdminProduct();
   const [summary, setSummary] = useState<AdminDashboardSummary | null>(null);
   const [isLoadingSummary, setIsLoadingSummary] = useState(true);
   const [esnVendors, setEsnVendors] = useState<AdminMaintenanceVendorRecord[]>([]);
@@ -412,6 +414,10 @@ const CompanyPage: React.FC = () => {
   };
 
   const filteredCompanies = companies.filter((company) => {
+    const tier = (company.preferences as any)?.productTier === 'FLEETOS_LITE' ? 'FLEETOS_LITE' : 'FLEETOS';
+    if (productMode === 'FLEETOS_LITE' && tier !== 'FLEETOS_LITE') return false;
+    if (productMode === 'FLEETOS' && tier !== 'FLEETOS') return false;
+
     const matchesSearch =
       company.legalName.toLowerCase().includes(searchTerm.toLowerCase()) ||
       company.contactEmail.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -519,18 +525,13 @@ const CompanyPage: React.FC = () => {
                 <div className="company-hero-meta">
                   <div className="company-hero-title-row">
                     <h1>{comp.legalName}</h1>
-                    <span className="status-badge active">Active</span>
                     <span
                       style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        padding: '3px 10px',
-                        borderRadius: 999,
-                        fontSize: 11,
+                        fontSize: 11.5,
                         fontWeight: 700,
-                        background: (comp.preferences as any)?.productTier === 'FLEETOS_LITE' ? '#f0fdfa' : '#fff7ed',
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.06em',
                         color: (comp.preferences as any)?.productTier === 'FLEETOS_LITE' ? '#0f766e' : '#c2410c',
-                        border: (comp.preferences as any)?.productTier === 'FLEETOS_LITE' ? '1px solid #99f6e4' : '1px solid #fed7aa',
                       }}
                     >
                       {(comp.preferences as any)?.productTier === 'FLEETOS_LITE' ? 'FleetOS Lite' : 'FleetOS Full Suite'}
@@ -540,7 +541,9 @@ const CompanyPage: React.FC = () => {
                     <span><Mail size={14} /> {comp.contactEmail}</span>
                     <span><Phone size={14} /> {comp.contactPhone || 'No phone set'}</span>
                     <span><Calendar size={14} /> Joined {new Date(comp.createdAt).toLocaleDateString()}</span>
-                    <span><AlertCircle size={14} /> Low Balance Alert: {formatCurrency(comp.lowBalanceThreshold ?? 5000)}</span>
+                    {!isLiteMode && (comp.preferences as any)?.productTier !== 'FLEETOS_LITE' && (
+                      <span><AlertCircle size={14} /> Low Balance Alert: {formatCurrency(comp.lowBalanceThreshold ?? 5000)}</span>
+                    )}
                     {comp.preferences?.maintenanceSetup && (
                       <span>
                         <Wrench size={14} /> Maintenance:{' '}
@@ -1679,18 +1682,20 @@ const CompanyPage: React.FC = () => {
                 </button>
               </div>
             </div>
-            <div className="form-group full-width">
-              <label><AlertCircle size={15} /> Low Balance Card Threshold (₦)</label>
-              <input
-                type="number"
-                min={0}
-                step={500}
-                required
-                value={newCompanyForm.lowBalanceThreshold ?? 5000}
-                onChange={(e) => setNewCompanyForm({ ...newCompanyForm, lowBalanceThreshold: Number(e.target.value) })}
-                placeholder="e.g. 5000"
-              />
-            </div>
+            {newCompanyForm.productTier !== 'FLEETOS_LITE' && (
+              <div className="form-group full-width">
+                <label><AlertCircle size={15} /> Low Balance Card Threshold (₦)</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={500}
+                  required
+                  value={newCompanyForm.lowBalanceThreshold ?? 5000}
+                  onChange={(e) => setNewCompanyForm({ ...newCompanyForm, lowBalanceThreshold: Number(e.target.value) })}
+                  placeholder="e.g. 5000"
+                />
+              </div>
+            )}
             <div className="form-group full-width">
               <label>Operating Regions / Hubs (Select all regions this client operates in)</label>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
