@@ -679,13 +679,22 @@ export class CardLoadService implements OnModuleInit {
         const items: CardLoadBatchItem[] = [];
         let totalAmount = 0;
 
+        const cleanExcelCell = (val: string): string =>
+            val
+                .trim()
+                .replace(/^=\s*"(.*)"$/, '$1')
+                .replace(/^'+/, '')
+                .replace(/\.0+$/, '')
+                .trim();
+        const stripLeadingZeros = (val: string): string => val.replace(/^0+/, '');
+
         for (let r = 1; r < rows.length; r++) {
             const cols = rows[r];
             const rowNum = r + 1;
-            const rawPlate = idxVehicle >= 0 ? (cols[idxVehicle] || '').trim() : '';
-            const rawCid = idxCid >= 0 ? (cols[idxCid] || '').trim() : '';
-            const rawLast4 = idxLast4 >= 0 ? (cols[idxLast4] || '').trim().replace(/\D/g, '') : '';
-            const rawAmt = (cols[idxAmount] || '').replace(/[₦,\s]/g, '');
+            const rawPlate = idxVehicle >= 0 ? cleanExcelCell(cols[idxVehicle] || '') : '';
+            const rawCid = idxCid >= 0 ? cleanExcelCell(cols[idxCid] || '') : '';
+            const rawLast4 = idxLast4 >= 0 ? cleanExcelCell(cols[idxLast4] || '').replace(/\D/g, '') : '';
+            const rawAmt = (cols[idxAmount] || '').replace(/[₦,\s]|NGN/gi, '');
             const amount = Number(rawAmt);
 
             // Skip trailing summary / total footer rows (e.g. ",,,480,000.00" or "Total,,,480,000.00")
@@ -702,17 +711,20 @@ export class CardLoadService implements OnModuleInit {
             // Strip location suffix like "BDG 166 CW - Lagos" -> "BDG166CW"
             const basePlate = rawPlate.split(/\s*-\s*/)[0] || rawPlate;
             const normPlate = basePlate.toUpperCase().replace(/\s+/g, '');
+            const normCid = stripLeadingZeros(rawCid.replace(/\s+/g, ''));
+            const paddedLast4 = rawLast4 ? rawLast4.padStart(4, '0').slice(-4) : '';
             const matchedCard = cards.find((c) => {
                 const veh = c.vehicleId ? vehicleById.get(c.vehicleId) : null;
                 const cPlate = (veh?.plateNumber || '').toUpperCase().replace(/\s+/g, '');
                 const cRef = String(c.cardReference || c.onafriqAccountId || '').trim();
-                const cLast4 = String(c.maskedCardNumber || c.cardReference || '').slice(-4);
+                const cRefNorm = stripLeadingZeros(cRef.replace(/\s+/g, ''));
+                const cLast4 = String(c.maskedCardNumber || c.cardReference || '').replace(/\D/g, '').slice(-4);
 
                 const plateMatch = !normPlate || cPlate === normPlate;
-                const cidMatch = !rawCid || cRef === rawCid || c.id === rawCid;
-                const last4Match = !rawLast4 || cLast4 === rawLast4;
+                const cidMatch = !rawCid || cRef === rawCid || c.id === rawCid || (Boolean(normCid) && cRefNorm === normCid);
+                const last4Match = !paddedLast4 || cLast4 === paddedLast4 || cLast4.padStart(4, '0') === paddedLast4;
 
-                return plateMatch && cidMatch && last4Match && (Boolean(normPlate) || Boolean(rawCid) || Boolean(rawLast4));
+                return plateMatch && cidMatch && last4Match && (Boolean(normPlate) || Boolean(rawCid) || Boolean(paddedLast4));
             });
 
             if (!matchedCard) {

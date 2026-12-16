@@ -4,6 +4,10 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.63] — 2026-12-16 *(Production & Staging)*
+### Excel-Proof Card Load CSV Matching (Leading Zeros, Currency & Formula Normalization)
+- **Backend (`card-load.service.ts`):** Fixed CSV card-load batch matching when spreadsheets are opened/edited in Microsoft Excel (which automatically strips leading zeros like `0027037112` → `27037112` or `0412` → `412`, or wraps text in `'...` / `="..."`, or adds `NGN` / `.0`). CID and Last4 matching now normalize leading zeros while preserving the full leading-zero `cardReference` on the approved MerchantLite CSV.
+
 ## [v1.21.59] — 2026-12-16 *(Production & Staging)*
 ### Admin Login Editorial Redesign (Matching Client Portal), Zero-Pill Typography & True Empty FleetOS Lite Admin Workspace
 - **Admin Login (`AuthPage.tsx`, `AuthPage.css`):** Mirrored the Client Portal's warm-stone (`#f6f5f2`) left editorial panel + crisp white right sign-in workspace, hairline feature dividers, and 2-box `Choose Platform` selector (`FleetOS Admin` vs. `FleetOS Lite Admin` + plain-text `All Products` toggle).
