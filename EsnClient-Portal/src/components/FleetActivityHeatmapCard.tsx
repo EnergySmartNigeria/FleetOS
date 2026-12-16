@@ -47,6 +47,33 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
   const [loadingRemote, setLoadingRemote] = useState(false);
   const [hoveredCell, setHoveredCell] = useState<CellBucket | null>(null);
 
+  const dateMeta = useMemo(() => {
+    const now = new Date();
+    const fmtShort = (d: Date) =>
+      d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    const fmtFull = (d: Date) =>
+      d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+    const start7 = new Date(now.getTime() - 6 * 24 * 60 * 60 * 1000);
+    const start30 = new Date(now.getTime() - 29 * 24 * 60 * 60 * 1000);
+
+    // Map Mon(0)..Sun(6) to its exact calendar date within the last 7 days
+    const weekdayDate7d: string[] = Array(7).fill('');
+    for (let offset = 0; offset < 7; offset++) {
+      const d = new Date(now.getTime() - offset * 24 * 60 * 60 * 1000);
+      weekdayDate7d[toMonZeroDay(d)] = fmtShort(d);
+    }
+
+    const rangeLabel =
+      windowRange === '7d'
+        ? `${fmtShort(start7)} – ${fmtFull(now)}`
+        : windowRange === '30d'
+        ? `${fmtShort(start30)} – ${fmtFull(now)}`
+        : `All History · thru ${fmtFull(now)}`;
+
+    return { rangeLabel, weekdayDate7d };
+  }, [windowRange]);
+
   useEffect(() => {
     let active = true;
     setLoadingRemote(true);
@@ -279,7 +306,7 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
               Fleet Operations Heatmap
             </h3>
             <span className="inline-flex items-center rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-semibold text-zinc-600">
-              {windowRange === '7d' ? 'Last 7 Days' : windowRange === '30d' ? 'Last 30 Days' : 'All Time'} · 24h
+              {dateMeta.rangeLabel}
             </span>
           </div>
           <p className="text-xs text-zinc-500 mt-0.5">
@@ -349,7 +376,7 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
           <div className="overflow-x-auto">
             <div className="min-w-[420px]">
               {/* Column Headers */}
-              <div className="grid grid-cols-[44px_repeat(6,minmax(0,1fr))] gap-1.5 mb-1.5">
+              <div className={`grid ${windowRange === '7d' ? 'grid-cols-[76px_repeat(6,minmax(0,1fr))]' : 'grid-cols-[44px_repeat(6,minmax(0,1fr))]'} gap-1.5 mb-1.5`}>
                 <div />
                 {TIME_BLOCKS.map((blk) => (
                   <div
@@ -367,14 +394,16 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
                 {matrix.map((row, dIdx) => (
                   <div
                     key={DAYS[dIdx]}
-                    className="grid grid-cols-[44px_repeat(6,minmax(0,1fr))] gap-1.5 items-center"
+                    className={`grid ${windowRange === '7d' ? 'grid-cols-[76px_repeat(6,minmax(0,1fr))]' : 'grid-cols-[44px_repeat(6,minmax(0,1fr))]'} gap-1.5 items-center`}
                   >
                     <span
-                      className={`text-[11px] font-semibold ${
+                      className={`text-[11px] font-semibold whitespace-nowrap ${
                         dIdx >= 5 ? 'text-indigo-500' : 'text-zinc-500'
                       }`}
                     >
-                      {DAYS[dIdx]}
+                      {windowRange === '7d'
+                        ? `${DAYS[dIdx]} ${dateMeta.weekdayDate7d[dIdx] || ''}`
+                        : DAYS[dIdx]}
                     </span>
                     {row.map((cell) => {
                       const isHovered =
@@ -405,7 +434,10 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
             <div className="min-w-0 truncate">
               {hoveredCell ? (
                 <span className="font-medium text-zinc-800">
-                  {DAYS[hoveredCell.dayIdx]} &bull; {TIME_BLOCKS[hoveredCell.blockIdx]!.fullLabel}:{' '}
+                  {windowRange === '7d'
+                    ? `${DAYS[hoveredCell.dayIdx]}, ${dateMeta.weekdayDate7d[hoveredCell.dayIdx] || ''}`
+                    : `${DAYS[hoveredCell.dayIdx]}s (${dateMeta.rangeLabel})`}{' '}
+                  &bull; {TIME_BLOCKS[hoveredCell.blockIdx]!.fullLabel}:{' '}
                   <strong>{hoveredCell.count}</strong>{' '}
                   {layer === 'activity'
                     ? `trip(s)${hoveredCell.secondaryVal > 0 ? ` (${Math.round(hoveredCell.secondaryVal)} km)` : ''}`

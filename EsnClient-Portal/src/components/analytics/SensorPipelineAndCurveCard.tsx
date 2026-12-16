@@ -61,8 +61,16 @@ const SensorPipelineAndCurveCard: React.FC<SensorPipelineAndCurveCardProps> = ({
         String(activeVehicle.plateNumber || '').trim().toLowerCase()
     );
 
-    // Build a 12-point 24h series ending at the vehicle's live sensor reading
-    const labels = ['-22h', '-20h', '-18h', '-16h', '-14h', '-12h', '-10h', '-8h', '-6h', '-4h', '-2h', 'Now'];
+    // Build a 12-point 24h series with real local Date + 24h Time labels ending Now
+    const nowMs = Date.now();
+    const pointCount = 12;
+    const labels: string[] = [];
+    for (let i = pointCount - 1; i >= 0; i--) {
+      const dt = new Date(nowMs - i * 2 * 60 * 60 * 1000);
+      const dateStr = dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const timeStr = dt.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+      labels.push(`${dateStr} ${timeStr}`);
+    }
     const rawPts: number[] = [];
     const tankCap = Number(activeVehicle.tankCap) > 0 ? Number(activeVehicle.tankCap) : 65;
 
