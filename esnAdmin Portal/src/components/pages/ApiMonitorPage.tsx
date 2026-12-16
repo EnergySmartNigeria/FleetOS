@@ -289,9 +289,9 @@ const ApiMonitorPage: React.FC = () => {
             fontSize: 13,
             fontWeight: 700,
             cursor: 'pointer',
-            border: activeTab === 'traffic' ? '1px solid #f97316' : '1px solid #e2e8f0',
-            background: activeTab === 'traffic' ? '#fff7ed' : '#fff',
-            color: activeTab === 'traffic' ? '#c2410c' : '#475569',
+            border: activeTab === 'traffic' ? `1px solid ${productMode === 'FLEETOS_LITE' ? '#0d9488' : '#f97316'}` : '1px solid #e2e8f0',
+            background: activeTab === 'traffic' ? (productMode === 'FLEETOS_LITE' ? '#f0fdfa' : '#fff7ed') : '#fff',
+            color: activeTab === 'traffic' ? (productMode === 'FLEETOS_LITE' ? '#0f766e' : '#c2410c') : '#475569',
           }}
         >
           <Activity size={14} />
@@ -309,9 +309,9 @@ const ApiMonitorPage: React.FC = () => {
             fontSize: 13,
             fontWeight: 700,
             cursor: 'pointer',
-            border: activeTab === 'qa' ? '1px solid #f97316' : '1px solid #e2e8f0',
-            background: activeTab === 'qa' ? '#fff7ed' : '#fff',
-            color: activeTab === 'qa' ? '#c2410c' : '#475569',
+            border: activeTab === 'qa' ? `1px solid ${productMode === 'FLEETOS_LITE' ? '#0d9488' : '#f97316'}` : '1px solid #e2e8f0',
+            background: activeTab === 'qa' ? (productMode === 'FLEETOS_LITE' ? '#f0fdfa' : '#fff7ed') : '#fff',
+            color: activeTab === 'qa' ? (productMode === 'FLEETOS_LITE' ? '#0f766e' : '#c2410c') : '#475569',
           }}
         >
           <ShieldCheck size={14} />

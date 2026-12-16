@@ -816,7 +816,7 @@ const VehicleManagementPage: React.FC = () => {
             style={{
               display: 'flex', alignItems: 'center', gap: 6,
               padding: '9px 16px', border: 'none',
-              borderRadius: 8, background: '#ff6b35', cursor: 'pointer',
+              borderRadius: 8, background: isLiteMode ? '#0d9488' : '#ff6b35', cursor: 'pointer',
               fontSize: 13, color: '#fff', fontWeight: 600,
             }}
             onClick={handleOpenAdd}
