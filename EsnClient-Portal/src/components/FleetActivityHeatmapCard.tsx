@@ -11,15 +11,16 @@ interface FleetActivityHeatmapCardProps {
 }
 
 type HeatmapLayer = 'activity' | 'refuels' | 'alerts';
+type HeatmapWindow = '7d' | '30d' | 'all';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 const TIME_BLOCKS = [
-  { id: 0, label: '12a–4a', fullLabel: '12:00 AM – 4:00 AM', afterHours: true },
-  { id: 1, label: '4a–8a', fullLabel: '4:00 AM – 8:00 AM', afterHours: false },
-  { id: 2, label: '8a–12p', fullLabel: '8:00 AM – 12:00 PM', afterHours: false },
-  { id: 3, label: '12p–4p', fullLabel: '12:00 PM – 4:00 PM', afterHours: false },
-  { id: 4, label: '4p–8p', fullLabel: '4:00 PM – 8:00 PM', afterHours: false },
-  { id: 5, label: '8p–12a', fullLabel: '8:00 PM – 12:00 AM', afterHours: true },
+  { id: 0, label: '00:00–04:00', fullLabel: '00:00 – 04:00 (12–4 AM)', afterHours: true },
+  { id: 1, label: '04:00–08:00', fullLabel: '04:00 – 08:00 (4–8 AM)', afterHours: false },
+  { id: 2, label: '08:00–12:00', fullLabel: '08:00 – 12:00 (8 AM–12 PM)', afterHours: false },
+  { id: 3, label: '12:00–16:00', fullLabel: '12:00 – 16:00 (12–4 PM)', afterHours: false },
+  { id: 4, label: '16:00–20:00', fullLabel: '16:00 – 20:00 (4–8 PM)', afterHours: false },
+  { id: 5, label: '20:00–24:00', fullLabel: '20:00 – 24:00 (8 PM–12 AM)', afterHours: true },
 ] as const;
 
 interface CellBucket {
@@ -40,6 +41,7 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
   isLite = false,
 }) => {
   const [layer, setLayer] = useState<HeatmapLayer>('activity');
+  const [windowRange, setWindowRange] = useState<HeatmapWindow>('30d');
   const [trips, setTrips] = useState<any[]>([]);
   const [alerts, setAlerts] = useState<any[]>([]);
   const [loadingRemote, setLoadingRemote] = useState(false);
@@ -98,12 +100,20 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
       }))
     );
 
+    const cutoffMs =
+      windowRange === '7d'
+        ? Date.now() - 7 * 24 * 60 * 60 * 1000
+        : windowRange === '30d'
+        ? Date.now() - 30 * 24 * 60 * 60 * 1000
+        : 0;
+    const inWindow = (dt: Date) => cutoffMs === 0 || dt.getTime() >= cutoffMs;
+
     if (layer === 'activity') {
       trips.forEach((t: any) => {
         const ts = t.startTime || t.startedAt || t.createdAt;
         if (!ts) return;
         const dt = new Date(ts);
-        if (isNaN(dt.getTime())) return;
+        if (isNaN(dt.getTime()) || !inWindow(dt)) return;
         const cell = grid[toMonZeroDay(dt)]![toBlockIdx(dt)]!;
         cell.count += 1;
         cell.secondaryVal += Number(t.distanceKm ?? t.distance ?? 0) || 0;
@@ -114,7 +124,7 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
           const ts = v.lastLocation?.timestamp || v.updatedAt;
           if (!ts) return;
           const dt = new Date(ts);
-          if (isNaN(dt.getTime())) return;
+          if (isNaN(dt.getTime()) || !inWindow(dt)) return;
           const cell = grid[toMonZeroDay(dt)]![toBlockIdx(dt)]!;
           cell.count += 1;
         });
@@ -125,7 +135,7 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
           const ts = tx.createdAt || tx.timestamp || tx.date;
           if (!ts) return;
           const dt = new Date(ts);
-          if (isNaN(dt.getTime())) return;
+          if (isNaN(dt.getTime()) || !inWindow(dt)) return;
           const cell = grid[toMonZeroDay(dt)]![toBlockIdx(dt)]!;
           cell.count += 1;
           cell.secondaryVal += Math.abs(Number(tx.amount ?? 0)) || 0;
@@ -141,7 +151,7 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
             const ts = a.detectedAt || a.createdAt || a.timestamp;
             if (!ts) return;
             const dt = new Date(ts);
-            if (isNaN(dt.getTime())) return;
+            if (isNaN(dt.getTime()) || !inWindow(dt)) return;
             const cell = grid[toMonZeroDay(dt)]![toBlockIdx(dt)]!;
             cell.count += 1;
             cell.secondaryVal += Math.abs(Number(a.actualLiters ?? a.deltaLiters ?? 0)) || 0;
@@ -153,7 +163,7 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
         const ts = a.detectedAt || a.createdAt || a.timestamp;
         if (!ts) return;
         const dt = new Date(ts);
-        if (isNaN(dt.getTime())) return;
+        if (isNaN(dt.getTime()) || !inWindow(dt)) return;
         const cell = grid[toMonZeroDay(dt)]![toBlockIdx(dt)]!;
         cell.count += 1;
         const sev = String(a.severity || '').toLowerCase();
@@ -168,7 +178,7 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
         const speed = Number(v.currentSpeed ?? v.speed ?? 0) || 0;
         if ((pct != null && pct < 20) || speed > (Number(v.speedLimit) || 100)) {
           const dt = new Date(v.updatedAt || Date.now());
-          if (isNaN(dt.getTime())) return;
+          if (isNaN(dt.getTime()) || !inWindow(dt)) return;
           const cell = grid[toMonZeroDay(dt)]![toBlockIdx(dt)]!;
           cell.count += 1;
           cell.secondaryVal += 1;
@@ -177,7 +187,7 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
     }
 
     return grid;
-  }, [layer, trips, alerts, vehicles, recentTransactions, isLite]);
+  }, [layer, windowRange, trips, alerts, vehicles, recentTransactions, isLite]);
 
   const summary = useMemo(() => {
     let maxVal = 0;
@@ -269,12 +279,16 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
               Fleet Operations Heatmap
             </h3>
             <span className="inline-flex items-center rounded-md bg-zinc-100 px-2 py-0.5 text-[10px] font-semibold text-zinc-600">
-              7d × 24h
+              {windowRange === '7d' ? 'Last 7 Days' : windowRange === '30d' ? 'Last 30 Days' : 'All Time'} · 24h
             </span>
           </div>
           <p className="text-xs text-zinc-500 mt-0.5">
             {layer === 'activity'
-              ? 'Peak trip windows & after-hours movement across the week'
+              ? windowRange === '7d'
+                ? 'Trips across the last 7 days (single week, 24h clock)'
+                : windowRange === '30d'
+                ? 'Combined trips across all matching weekdays in the last 30 days'
+                : 'Combined trips across all matching weekdays (full history)'
               : layer === 'refuels'
               ? isLite
                 ? 'Sensor-detected refuel timing & off-hours fueling checks'
@@ -283,25 +297,47 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
           </p>
         </div>
 
-        <div className="inline-flex rounded-lg bg-zinc-100 p-0.5">
-          {(
-            [
-              { id: 'activity', label: 'Activity' },
-              { id: 'refuels', label: 'Refuels' },
-              { id: 'alerts', label: 'Alerts' },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setLayer(tab.id)}
-              className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
-                layer === tab.id ? activePill : 'text-zinc-600 hover:text-zinc-900'
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg bg-zinc-100 p-0.5">
+            {(
+              [
+                { id: '7d', label: '7D' },
+                { id: '30d', label: '30D' },
+                { id: 'all', label: 'All' },
+              ] as const
+            ).map((w) => (
+              <button
+                key={w.id}
+                type="button"
+                onClick={() => setWindowRange(w.id)}
+                className={`rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer ${
+                  windowRange === w.id ? 'bg-white text-zinc-900 shadow-2xs' : 'text-zinc-500 hover:text-zinc-900'
+                }`}
+              >
+                {w.label}
+              </button>
+            ))}
+          </div>
+          <div className="inline-flex rounded-lg bg-zinc-100 p-0.5">
+            {(
+              [
+                { id: 'activity', label: 'Activity' },
+                { id: 'refuels', label: 'Refuels' },
+                { id: 'alerts', label: 'Alerts' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setLayer(tab.id)}
+                className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                  layer === tab.id ? activePill : 'text-zinc-600 hover:text-zinc-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
