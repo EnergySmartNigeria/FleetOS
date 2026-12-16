@@ -16,4 +16,9 @@ export class LoginDto {
   @IsOptional()
   @IsString()
   otpCode?: string;
+
+  @ApiProperty({ enum: ['FLEETOS', 'FLEETOS_LITE'], description: 'Portal tier selected on the Client Login screen', required: false })
+  @IsOptional()
+  @IsString()
+  portalTier?: 'FLEETOS' | 'FLEETOS_LITE';
 }

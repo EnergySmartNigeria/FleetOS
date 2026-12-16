@@ -66,4 +66,9 @@ export class CreateCompanyDto {
     @IsArray()
     @IsString({ each: true })
     regions?: string[];
+
+    @ApiProperty({ enum: ['FLEETOS', 'FLEETOS_LITE'], description: 'Product tier: FleetOS Full Suite or FleetOS Lite (Telemetry-Only)', required: false })
+    @IsOptional()
+    @IsString()
+    productTier?: 'FLEETOS' | 'FLEETOS_LITE';
 }

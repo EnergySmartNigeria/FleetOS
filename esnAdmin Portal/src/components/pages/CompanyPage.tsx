@@ -169,7 +169,7 @@ const CompanyPage: React.FC = () => {
   ];
   const [customRegionInput, setCustomRegionInput] = useState('');
 
-  const [newCompanyForm, setNewCompanyForm] = useState<CreateAdminCompanyRequest & { confirmPassword?: string; regions?: string[] }>({
+  const [newCompanyForm, setNewCompanyForm] = useState<CreateAdminCompanyRequest & { confirmPassword?: string; regions?: string[]; productTier?: 'FLEETOS' | 'FLEETOS_LITE' }>({
     legalName: '',
     contactEmail: '',
     contactPhone: '',
@@ -177,6 +177,7 @@ const CompanyPage: React.FC = () => {
     confirmPassword: '',
     lowBalanceThreshold: 5000,
     regions: ['Lagos'],
+    productTier: 'FLEETOS',
     maintenanceMode: 'esn_partner',
     preferredMaintenanceVendorId: '',
     preferredMaintenancePartnerName: '',
@@ -302,6 +303,7 @@ const CompanyPage: React.FC = () => {
         password: '',
         confirmPassword: '',
         lowBalanceThreshold: 5000,
+        productTier: 'FLEETOS',
         maintenanceMode: 'esn_partner',
         preferredMaintenanceVendorId: '',
         preferredMaintenancePartnerName: '',
@@ -1567,6 +1569,47 @@ const CompanyPage: React.FC = () => {
       >
         <form id="add-company-form" onSubmit={handleAddCompany} className="modal-form">
           <div className="form-grid">
+            <div className="form-group full-width">
+              <label>Product Tier * (Strict Login Isolation)</label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
+                {[
+                  {
+                    value: 'FLEETOS' as const,
+                    title: 'FleetOS Full Suite',
+                    desc: 'Fuel Cards + Virtual Calibration + Full Telemetry (Blocked from Lite login)',
+                    accent: '#f97316',
+                    bg: '#fff7ed',
+                  },
+                  {
+                    value: 'FLEETOS_LITE' as const,
+                    title: 'FleetOS Lite',
+                    desc: 'GPS & Hardware Fuel Sensor Only — No Cards (Blocked from Full Suite login)',
+                    accent: '#0d9488',
+                    bg: '#f0fdfa',
+                  },
+                ].map((opt) => {
+                  const active = (newCompanyForm.productTier || 'FLEETOS') === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setNewCompanyForm({ ...newCompanyForm, productTier: opt.value })}
+                      style={{
+                        textAlign: 'left',
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        border: active ? `2px solid ${opt.accent}` : '1px solid #d1d5db',
+                        background: active ? opt.bg : '#ffffff',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>{opt.title}</div>
+                      <div style={{ fontSize: 11, color: '#6b7280', marginTop: 3, lineHeight: 1.35 }}>{opt.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div className="form-group full-width">
               <label><Building2 size={16} /> Company Legal Name</label>
               <input

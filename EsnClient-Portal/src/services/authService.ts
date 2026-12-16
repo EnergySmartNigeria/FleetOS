@@ -13,6 +13,7 @@ export interface RegisterRequest {
 export interface LoginRequest {
     email: string;
     password: string;
+    portalTier?: 'FLEETOS' | 'FLEETOS_LITE';
 }
 
 export interface AuthCompany {

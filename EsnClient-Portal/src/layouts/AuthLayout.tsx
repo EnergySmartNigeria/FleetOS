@@ -313,6 +313,7 @@ const SignInForm: React.FC<{
     const cleaned = {
       email: formData.email.trim(),
       password: formData.password,
+      portalTier: (platform.id === 'fleetos_lite' ? 'FLEETOS_LITE' : 'FLEETOS') as 'FLEETOS' | 'FLEETOS_LITE',
     };
     try {
       localStorage.setItem(PLATFORM_STORAGE_KEY, platform.id);

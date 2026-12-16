@@ -363,6 +363,7 @@ export interface CreateAdminCompanyRequest {
   password?: string;
   lowBalanceThreshold?: number;
   regions?: string[];
+  productTier?: 'FLEETOS' | 'FLEETOS_LITE';
   maintenanceMode?: 'esn_partner' | 'in_house' | 'custom';
   preferredMaintenanceVendorId?: string;
   preferredMaintenancePartnerName?: string;
@@ -439,6 +440,7 @@ export interface UpdateAdminCompanyRequest {
   isActive?: boolean;
   lowBalanceThreshold?: number;
   regions?: string[];
+  productTier?: 'FLEETOS' | 'FLEETOS_LITE';
   maintenanceMode?: 'esn_partner' | 'in_house' | 'custom';
   preferredMaintenanceVendorId?: string;
   preferredMaintenancePartnerName?: string;

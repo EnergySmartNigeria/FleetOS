@@ -90,6 +90,10 @@ export class CompaniesService implements OnModuleInit {
 
     async create(dto: CreateCompanyDto): Promise<Company> {
         const preferences = this.applyMaintenanceSetup({}, dto, dto.legalName);
+        const normalizedProductTier = dto.productTier === 'FLEETOS_LITE' ? 'FLEETOS_LITE' : 'FLEETOS';
+        preferences.productTier = normalizedProductTier;
+        preferences.fuelTrackingMode =
+            normalizedProductTier === 'FLEETOS_LITE' ? 'HARDWARE_SENSOR' : 'VIRTUAL_CARD';
 
         const normalizedRegions = Array.isArray(dto.regions)
             ? Array.from(new Set(dto.regions.map((r) => String(r || '').trim()).filter(Boolean)))

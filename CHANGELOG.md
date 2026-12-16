@@ -4,6 +4,14 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.21.56] — 2026-12-16 *(Production & Staging)*
+### Strict FleetOS Full Suite vs. FleetOS Lite Onboarding & Login Isolation
+- **Backend (`auth.service.ts`, `login.dto.ts`, `companies.service.ts`, `create-company.dto.ts`):**
+  - Added strict server-side cross-tier login enforcement in `AuthService.login()`: accounts registered for **`FLEETOS_LITE`** are blocked (`403 Forbidden`) from signing into **FleetOS Full Suite**, and accounts registered for **`FLEETOS`** (Full Suite) are blocked (`403 Forbidden`) from signing into **FleetOS Lite**, with full audit logging.
+  - Wired `productTier` (`FLEETOS` | `FLEETOS_LITE`) into `POST /admin/companies` (`CompaniesService.create()`) so newly created companies always persist their tier and `fuelTrackingMode` (`VIRTUAL_CARD` vs. `HARDWARE_SENSOR`).
+- **Admin Portal (`CompanyPage.tsx`, `services/api.ts`):** Added the 2-option **FleetOS Full Suite** vs. **FleetOS Lite** selector to the **Add New Company** modal (matching the existing selector in **Client Onboarding**).
+- **Client Portal (`AuthLayout.tsx`, `authService.ts`, `authSlice.ts`):** Sends `portalTier` (`FLEETOS` | `FLEETOS_LITE`) on login and locks `fleetos_platform_mode` to the authenticated company's true registered tier.
+
 ## [v1.21.55] — 2026-12-15 *(Production & Staging)*
 ### ESN Admin Portal Product Switcher (`All Products` | `FleetOS Full Suite` | `FleetOS Lite`)
 - **Admin Login & Persistent Sidebar (`AdminProductContext.tsx`, `AuthPage.tsx`, `Sidebar.tsx`, `Dashboard.tsx`):**

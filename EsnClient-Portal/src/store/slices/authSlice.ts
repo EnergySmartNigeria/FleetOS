@@ -33,8 +33,11 @@ const toUser = (u: any): User => {
     test_key_exists: true, // HARDCODED TEST
   } as any;
   try {
-    const tier = u.company?.preferences?.productTier || u.productTier || 'FLEETOS';
+    const tier = u.company?.preferences?.productTier === 'FLEETOS_LITE' || u.productTier === 'FLEETOS_LITE'
+      ? 'FLEETOS_LITE'
+      : 'FLEETOS';
     localStorage.setItem('fleetos_company_tier', tier);
+    localStorage.setItem('fleetos_platform_mode', tier === 'FLEETOS_LITE' ? 'fleetos_lite' : 'fleetos');
   } catch {
     // ignore storage errors
   }

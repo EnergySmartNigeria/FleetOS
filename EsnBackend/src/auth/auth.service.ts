@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException, Logger } from '@nestjs/common';
+import { Injectable, UnauthorizedException, ForbiddenException, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { DataSource } from 'typeorm';
 import { UsersService } from '../users/users.service';
@@ -100,6 +100,41 @@ export class AuthService {
 
     if (role && user.role !== role) {
       throw new UnauthorizedException('Invalid credentials for this portal');
+    }
+
+    // Strict Product Tier Isolation: prevent FleetOS Lite accounts from signing into Full Suite and vice versa
+    if (role === Role.CLIENT && loginDto.portalTier) {
+      const requestedTier = String(loginDto.portalTier).toUpperCase();
+      const accountTier =
+        (user.company?.preferences as any)?.productTier === 'FLEETOS_LITE' ? 'FLEETOS_LITE' : 'FLEETOS';
+      if (requestedTier === 'FLEETOS' && accountTier === 'FLEETOS_LITE') {
+        await this.logLoginAttempt({
+          userId: user.id,
+          companyId: user.companyId,
+          email: user.email,
+          status: 'FAILED',
+          reason: 'Blocked: FleetOS Lite account attempted login on FleetOS Full Suite',
+          ipAddress: reqMeta?.ip,
+          userAgent: reqMeta?.userAgent,
+        });
+        throw new ForbiddenException(
+          'This account is registered for FleetOS Lite. Please switch to the FleetOS Lite tab to sign in.',
+        );
+      }
+      if (requestedTier === 'FLEETOS_LITE' && accountTier === 'FLEETOS') {
+        await this.logLoginAttempt({
+          userId: user.id,
+          companyId: user.companyId,
+          email: user.email,
+          status: 'FAILED',
+          reason: 'Blocked: FleetOS Full Suite account attempted login on FleetOS Lite',
+          ipAddress: reqMeta?.ip,
+          userAgent: reqMeta?.userAgent,
+        });
+        throw new ForbiddenException(
+          'This account is registered for FleetOS Full Suite. Please switch to the FleetOS tab to sign in.',
+        );
+      }
     }
 
     // 2. Optional Email 2FA OTP check (only when user has explicitly enabled 2FA)
