@@ -76,9 +76,9 @@ const Dashboard: React.FC = () => {
     }
   }, [showDashboard]);
 
-  // Load FleetOS Lite telemetry-only overview data when in Lite mode
+  // Load FleetOS Lite telemetry-only overview data whenever Lite mode is active
   useEffect(() => {
-    if (!showDashboard || !isLiteMode) return;
+    if (!isLiteMode) return;
     let active = true;
     const loadLiteOverview = async () => {
       try {
@@ -107,7 +107,7 @@ const Dashboard: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [showDashboard, isLiteMode]);
+  }, [isLiteMode, activeMenuItem]);
 
   useEffect(() => {
     const handleNavigate = ((e: CustomEvent<string>) => {
@@ -339,6 +339,56 @@ const Dashboard: React.FC = () => {
                 </div>
                   </>
                 )}
+              </div>
+            ) : isLiteMode &&
+              liteCompaniesCount === 0 &&
+              ['staff', 'users', 'invoices', 'reports', 'analytics', 'fraud-oversight', 'user-audit-trail'].includes(activeMenuItem) ? (
+              <div
+                style={{
+                  background: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 14,
+                  padding: '48px 28px',
+                  textAlign: 'center',
+                  maxWidth: 560,
+                  margin: '48px auto',
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: 11,
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.08em',
+                    color: '#0f766e',
+                    marginBottom: 8,
+                  }}
+                >
+                  FleetOS Lite Admin
+                </div>
+                <h2 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 700, color: '#0f172a' }}>
+                  No FleetOS Lite clients onboarded yet
+                </h2>
+                <p style={{ margin: '0 0 20px', fontSize: 13.5, color: '#64748b', lineHeight: 1.6 }}>
+                  This section stays empty until you onboard your first FleetOS Lite client. Full Suite
+                  client records are strictly separated and will never appear here.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleMenuItemClick('client-onboarding')}
+                  style={{
+                    padding: '10px 18px',
+                    borderRadius: 9,
+                    border: 'none',
+                    background: '#0d9488',
+                    color: '#ffffff',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  Onboard First FleetOS Lite Client
+                </button>
               </div>
             ) : activeMenuItem === 'companies' ? (
               <CompanyPage />

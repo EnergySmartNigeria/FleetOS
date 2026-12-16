@@ -16,6 +16,7 @@ import {
   Copy,
 } from 'lucide-react';
 import { apiService } from '../../services/api';
+import { useAdminProduct } from '../../context/AdminProductContext';
 
 const NIGERIA_REGIONS = [
   'Lagos',
@@ -103,6 +104,7 @@ const downloadCsv = (filename: string, headers: string[], sampleRow: string[]) =
 };
 
 const ClientOnboardingPage: React.FC = () => {
+  const { isLiteMode } = useAdminProduct();
   const [step, setStep] = useState(1);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -111,7 +113,7 @@ const ClientOnboardingPage: React.FC = () => {
   // Step 1: Company, KYB, Logo & Billing
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [company, setCompany] = useState({
-    plan: 'FLEETOS' as 'FLEETOS' | 'FLEETOS_LITE',
+    plan: (isLiteMode ? 'FLEETOS_LITE' : 'FLEETOS') as 'FLEETOS' | 'FLEETOS_LITE',
     legalName: '',
     rcNumber: '',
     taxId: '',
@@ -135,7 +137,13 @@ const ClientOnboardingPage: React.FC = () => {
   // Private Invite Links (to email to signed clients)
   const [invites, setInvites] = useState<any[]>([]);
   const [inviteClientName, setInviteClientName] = useState('');
-  const [invitePlan, setInvitePlan] = useState<'FLEETOS' | 'FLEETOS_LITE'>('FLEETOS');
+  const [invitePlan, setInvitePlan] = useState<'FLEETOS' | 'FLEETOS_LITE'>(isLiteMode ? 'FLEETOS_LITE' : 'FLEETOS');
+
+  useEffect(() => {
+    const nextPlan = isLiteMode ? 'FLEETOS_LITE' : 'FLEETOS';
+    setInvitePlan(nextPlan);
+    setCompany((prev) => ({ ...prev, plan: nextPlan }));
+  }, [isLiteMode]);
   const [inviteDays, setInviteDays] = useState('14');
   const [creatingInvite, setCreatingInvite] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);

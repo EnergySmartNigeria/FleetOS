@@ -413,10 +413,14 @@ const CompanyPage: React.FC = () => {
     loadCompanyDetails(id);
   };
 
-  const filteredCompanies = companies.filter((company) => {
+  const tierCompanies = companies.filter((company) => {
     const tier = (company.preferences as any)?.productTier === 'FLEETOS_LITE' ? 'FLEETOS_LITE' : 'FLEETOS';
-    if (productMode === 'FLEETOS_LITE' && tier !== 'FLEETOS_LITE') return false;
-    if (productMode === 'FLEETOS' && tier !== 'FLEETOS') return false;
+    if (productMode === 'FLEETOS_LITE') return tier === 'FLEETOS_LITE';
+    if (productMode === 'FLEETOS') return tier === 'FLEETOS';
+    return true;
+  });
+
+  const filteredCompanies = tierCompanies.filter((company) => {
 
     const matchesSearch =
       company.legalName.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -1222,17 +1226,27 @@ const CompanyPage: React.FC = () => {
     );
   }
 
-  const totalIots = companies.reduce((sum, c) => sum + (c.iotCount || 0), 0);
-  const totalVehicles = companies.reduce((sum, c) => sum + (c.vehicleCount || 0), 0);
+  const totalIots = tierCompanies.reduce((sum, c) => sum + (c.iotCount || 0), 0);
+  const totalVehicles = tierCompanies.reduce((sum, c) => sum + (c.vehicleCount || 0), 0);
 
   return (
     <div className="company-page">
       <div className="company-header">
         <div className="company-title">
           <Building2 size={24} />
-          <h1>Company Management</h1>
+          <h1>{isLiteMode ? 'FleetOS Lite Companies' : 'Company Management'}</h1>
         </div>
-        <Button variant="primary" className="add-company-btn" onClick={() => setIsAddModalOpen(true)}>
+        <Button
+          variant="primary"
+          className="add-company-btn"
+          onClick={() => {
+            setNewCompanyForm((prev) => ({
+              ...prev,
+              productTier: isLiteMode ? 'FLEETOS_LITE' : 'FLEETOS',
+            }));
+            setIsAddModalOpen(true);
+          }}
+        >
           <Plus size={16} />
           Add Company
         </Button>
@@ -1240,25 +1254,33 @@ const CompanyPage: React.FC = () => {
 
       <div className="company-stats">
         <StatsCard
-          title="Total Companies"
-          value={isLoadingSummary ? '...' : formatNumber(summary?.totalCompanies || companies.length)}
+          title={isLiteMode ? 'Lite Companies' : 'Total Companies'}
+          value={
+            isLiteMode
+              ? formatNumber(tierCompanies.length)
+              : isLoadingSummary
+                ? '...'
+                : formatNumber(productMode === 'ALL' ? (summary?.totalCompanies || tierCompanies.length) : tierCompanies.length)
+          }
           icon={<Building2 size={20} />}
           color="blue"
-          trend={{ label: 'Onboarded', type: 'neutral' }}
+          trend={{ label: isLiteMode ? 'FleetOS Lite Tier' : 'Onboarded', type: 'neutral' }}
         />
-        <StatsCard
-          title="Total Cards Issued"
-          value={isLoadingSummary ? '...' : formatNumber(summary?.totalCardsIssued || 0)}
-          icon={<CreditCard size={20} />}
-          color="orange"
-          trend={{ label: `${summary?.activeCards ?? 0} Active`, type: 'increase' }}
-        />
+        {!isLiteMode && (
+          <StatsCard
+            title="Total Cards Issued"
+            value={isLoadingSummary ? '...' : formatNumber(summary?.totalCardsIssued || 0)}
+            icon={<CreditCard size={20} />}
+            color="orange"
+            trend={{ label: `${summary?.activeCards ?? 0} Active`, type: 'increase' }}
+          />
+        )}
         <StatsCard
           title="Vehicles Tracked"
           value={formatNumber(totalVehicles)}
           icon={<Truck size={20} />}
           color="purple"
-          trend={{ label: 'Across All Fleets', type: 'neutral' }}
+          trend={{ label: isLiteMode ? 'Lite Fleets' : 'Across All Fleets', type: 'neutral' }}
         />
         <StatsCard
           title="IoTs Connected"
@@ -1269,7 +1291,7 @@ const CompanyPage: React.FC = () => {
         />
       </div>
 
-      {portfolioIntel && (
+      {!isLiteMode && portfolioIntel && (
         <CompanyPortfolioAnalytics
           intel={portfolioIntel}
           onSelectCompany={handleViewClick}
@@ -1280,8 +1302,12 @@ const CompanyPage: React.FC = () => {
       <div className="companies-section">
         <div className="section-header">
           <div>
-            <h2>All Companies ({filteredCompanies.length})</h2>
-            <p className="companies-section-sub">Click any company card to view its Health Score, 30-day forecast, IoTs, fuel cards, vehicles, and logo settings.</p>
+            <h2>{isLiteMode ? `FleetOS Lite Companies (${filteredCompanies.length})` : `All Companies (${filteredCompanies.length})`}</h2>
+            <p className="companies-section-sub">
+              {isLiteMode
+                ? 'Telemetry-only clients onboarded on FleetOS Lite (GPS trackers & hardware fuel probes).'
+                : 'Click any company card to view its Health Score, 30-day forecast, IoTs, fuel cards, vehicles, and logo settings.'}
+            </p>
           </div>
 
           <div className="companies-toolbar-right">
@@ -1318,8 +1344,8 @@ const CompanyPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Data Science Cohort Filter Bar */}
-        {portfolioIntel && (
+        {/* Data Science Cohort Filter Bar (Full Suite only) */}
+        {!isLiteMode && portfolioIntel && (
           <div className="intel-cohort-bar">
             <div className="intel-cohort-pills">
               <button
@@ -1375,7 +1401,11 @@ const CompanyPage: React.FC = () => {
         {viewMode === 'cards' ? (
           <div className="company-cards-grid">
             {filteredCompanies.length === 0 ? (
-              <div className="company-cards-empty">No companies match your filter.</div>
+              <div className="company-cards-empty">
+                {isLiteMode
+                  ? 'No FleetOS Lite companies onboarded yet. Click "Add Company" to onboard your first Lite client.'
+                  : 'No companies match your filter.'}
+              </div>
             ) : (
               filteredCompanies.map((company) => {
                 const logoSrc = resolveLogoSrc(company.logoUrl);

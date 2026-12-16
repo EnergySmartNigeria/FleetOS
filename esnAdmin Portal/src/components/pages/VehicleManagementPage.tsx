@@ -397,7 +397,7 @@ const VehicleManagementPage: React.FC = () => {
               required
             >
               <option value="">— Select company —</option>
-              {companies.map(c => (
+              {tierCompanies.map(c => (
                 <option key={c.id} value={c.id}>{c.legalName}</option>
               ))}
             </select>
@@ -874,7 +874,7 @@ const VehicleManagementPage: React.FC = () => {
           onChange={e => setFilterCompanyId(e.target.value)}
         >
           <option value="">All Companies</option>
-          {companies.map(c => (
+          {tierCompanies.map(c => (
             <option key={c.id} value={c.id}>{c.legalName}</option>
           ))}
         </select>
