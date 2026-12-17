@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "FleetOS Driver",
+    "slug": "fleetos-driver",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "backgroundColor": "#0f172a"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.energysmartng.fleetosdriver",
+      "infoPlist": {
+        "NSCameraUsageDescription": "FleetOS Driver uses your camera to snap filling station receipts, pump prices, and odometer readings.",
+        "NSLocationWhenInUseUsageDescription": "FleetOS Driver uses your location to verify filling station prices and dispatch roadside assistance."
+      }
+    },
+    "android": {
+      "package": "com.energysmartng.fleetosdriver",
+      "adaptiveIcon": {
+        "backgroundColor": "#0f172a"
+      },
+      "permissions": [
+        "CAMERA",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION"
+      ]
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Allow FleetOS Driver to take photos of fuel receipts, pump prices, and odometers."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow FleetOS Driver to verify filling station locations and send SOS coordinates."
+        }
+      ]
+    ]
+  }
+}

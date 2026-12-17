@@ -4,6 +4,14 @@ All notable releases of **Energy Smart Nigeria — FleetOS** (`EsnBackend`, `Esn
 
 ---
 
+## [v1.22.0] — 2026-12-17 *(Production & Staging)*
+### FleetOS Driver Native App (Phase 1 — Expo React Native) + Driver Loyalty & Verification APIs
+- **Backend (`EsnBackend/src/driver-app/`):**
+  - Added `DriverAppModule`, `DriverAppController`, and `DriverAppService` (`/api/v1/driver/*`) with auto-provisioned PostgreSQL tables (`driver_receipt_verifications`, `driver_station_price_reports`, `driver_loyalty_ledger`, `driver_pretrip_inspections`, `driver_sos_incidents`).
+  - Implemented Driver Login (`POST /api/v1/driver/auth/login`), Home Dashboard (`GET /api/v1/driver/home`), Fuel Receipt + Odometer Verification (`POST /api/v1/driver/receipts`, `+20 pts` with 30-min cooldown), Station Pump Price Reporting (`POST /api/v1/driver/station-prices`, `+15 pts` with daily per-station cooldown), Year-End Rewards & Leaderboard (`GET /api/v1/driver/rewards`, `Bronze → Silver → Gold → Platinum`), Daily Pre-Trip Check (`POST /api/v1/driver/pre-trip`, `+10 pts`), and Breakdown/Tow SOS (`POST /api/v1/driver/sos`).
+- **Native Mobile App (`EsnDriverApp/`):**
+  - Scaffolded React Native + Expo TypeScript app (`Android` & `iOS`) with 6 native screens (`LoginScreen`, `HomeScreen`, `ReceiptVerifyScreen`, `StationPriceScreen`, `RewardsScreen`, `SafetyAndDocsScreen`), native camera + GPS integration, secure JWT persistence, and automatic FleetOS vs. FleetOS Lite theming.
+
 ## [v1.21.63] — 2026-12-16 *(Production & Staging)*
 ### Excel-Proof Card Load CSV Matching (Leading Zeros, Currency & Formula Normalization)
 - **Backend (`card-load.service.ts`):** Fixed CSV card-load batch matching when spreadsheets are opened/edited in Microsoft Excel (which automatically strips leading zeros like `0027037112` → `27037112` or `0412` → `412`, or wraps text in `'...` / `="..."`, or adds `NGN` / `.0`). CID and Last4 matching now normalize leading zeros while preserving the full leading-zero `cardReference` on the approved MerchantLite CSV.
