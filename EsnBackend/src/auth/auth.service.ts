@@ -103,11 +103,19 @@ export class AuthService {
     }
 
     // Strict Product Tier Isolation: prevent FleetOS Lite accounts from signing into Full Suite and vice versa
-    if (role === Role.CLIENT && loginDto.portalTier) {
-      const requestedTier = String(loginDto.portalTier).toUpperCase();
+    // Exception: ESN's in-house test account (contact@energysmartng.com) is permitted on both tiers for testing.
+    const isInternalDualTierTestAccount = emailKey === 'contact@energysmartng.com';
+    const requestedPortalTier =
+      loginDto.portalTier && String(loginDto.portalTier).toUpperCase() === 'FLEETOS_LITE'
+        ? 'FLEETOS_LITE'
+        : loginDto.portalTier && String(loginDto.portalTier).toUpperCase() === 'FLEETOS'
+          ? 'FLEETOS'
+          : null;
+
+    if (role === Role.CLIENT && requestedPortalTier && !isInternalDualTierTestAccount) {
       const accountTier =
         (user.company?.preferences as any)?.productTier === 'FLEETOS_LITE' ? 'FLEETOS_LITE' : 'FLEETOS';
-      if (requestedTier === 'FLEETOS' && accountTier === 'FLEETOS_LITE') {
+      if (requestedPortalTier === 'FLEETOS' && accountTier === 'FLEETOS_LITE') {
         await this.logLoginAttempt({
           userId: user.id,
           companyId: user.companyId,
@@ -121,7 +129,7 @@ export class AuthService {
           'This account is registered for FleetOS Lite. Please switch to the FleetOS Lite tab to sign in.',
         );
       }
-      if (requestedTier === 'FLEETOS_LITE' && accountTier === 'FLEETOS') {
+      if (requestedPortalTier === 'FLEETOS_LITE' && accountTier === 'FLEETOS') {
         await this.logLoginAttempt({
           userId: user.id,
           companyId: user.companyId,
@@ -244,7 +252,10 @@ export class AuthService {
         companyName: user.company?.legalName,
         region: user.region || null,
         accessRole: user.accessRole || null,
-        productTier: (user.company?.preferences as any)?.productTier || 'FLEETOS',
+        productTier:
+          isInternalDualTierTestAccount && requestedPortalTier
+            ? requestedPortalTier
+            : (user.company?.preferences as any)?.productTier || 'FLEETOS',
         companyRegions: Array.isArray(user.company?.regions) ? user.company.regions : [],
       },
     };
