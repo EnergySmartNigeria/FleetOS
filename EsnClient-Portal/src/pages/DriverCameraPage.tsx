@@ -204,10 +204,19 @@ const LiveCameraTilePlayer: React.FC<{
 }> = ({ vehicleId, staticStreamUrl, active, onVideoReady }) => {
   const [tileStreamUrl, setTileStreamUrl] = useState<string | null>(staticStreamUrl || null);
   const sessionAppIdRef = useRef<string | null>(null);
+  const onVideoReadyRef = useRef(onVideoReady);
+
+  useEffect(() => {
+    onVideoReadyRef.current = onVideoReady;
+  }, [onVideoReady]);
+
+  const handlePlayingChange = useCallback((ready: boolean) => {
+    onVideoReadyRef.current(ready);
+  }, []);
 
   useEffect(() => {
     if (!active) {
-      onVideoReady(false);
+      onVideoReadyRef.current(false);
       setTileStreamUrl(null);
       const prevAppId = sessionAppIdRef.current;
       sessionAppIdRef.current = null;
@@ -235,23 +244,23 @@ const LiveCameraTilePlayer: React.FC<{
           sessionAppIdRef.current = res.appId;
           setTileStreamUrl(res.streamUrl);
         } else {
-          onVideoReady(false);
+          onVideoReadyRef.current(false);
         }
       })
       .catch(() => {
-        if (!cancelled) onVideoReady(false);
+        if (!cancelled) onVideoReadyRef.current(false);
       });
 
     return () => {
       cancelled = true;
-      onVideoReady(false);
+      onVideoReadyRef.current(false);
       const appId = sessionAppIdRef.current;
       sessionAppIdRef.current = null;
       if (appId) {
         void stopDriverLiveStream(vehicleId, '1', appId).catch(() => {});
       }
     };
-  }, [vehicleId, staticStreamUrl, active, onVideoReady]);
+  }, [vehicleId, staticStreamUrl, active]);
 
   if (!active || !tileStreamUrl) return null;
 
@@ -261,7 +270,7 @@ const LiveCameraTilePlayer: React.FC<{
         src={tileStreamUrl}
         muted
         compact
-        onPlayingChange={onVideoReady}
+        onPlayingChange={handlePlayingChange}
         className="w-full h-full object-cover"
       />
     </div>
