@@ -28,6 +28,8 @@ export interface DriverCameraFeed {
   lat: number | null;
   lng: number | null;
   imei: string | null;
+  cameraImei?: string | null;
+  activeCameraImei?: string | null;
   streamUrl: string | null;
   lastUpdated: string | null;
   messages: DriverMessageItem[];

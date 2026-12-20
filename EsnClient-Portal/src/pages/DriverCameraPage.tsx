@@ -18,6 +18,8 @@ type CameraVideoPlayerProps = {
   controls?: boolean;
   className: string;
   onRetry?: () => void;
+  onPlayingChange?: (playing: boolean) => void;
+  compact?: boolean;
 };
 
 const CameraVideoPlayer: React.FC<CameraVideoPlayerProps> = ({
@@ -26,6 +28,8 @@ const CameraVideoPlayer: React.FC<CameraVideoPlayerProps> = ({
   controls = false,
   className,
   onRetry,
+  onPlayingChange,
+  compact = false,
 }) => {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [playbackFailure, setPlaybackFailure] = useState<{ src: string; message: string } | null>(null);
@@ -153,17 +157,23 @@ const CameraVideoPlayer: React.FC<CameraVideoPlayerProps> = ({
         muted={muted}
         controls={controls}
         playsInline
-        onLoadedData={() => setReadySrc(src)}
-        onPlaying={() => setReadySrc(src)}
+        onLoadedData={() => {
+          setReadySrc(src);
+          onPlayingChange?.(true);
+        }}
+        onPlaying={() => {
+          setReadySrc(src);
+          onPlayingChange?.(true);
+        }}
         className={className}
       />
-      {isBuffering && (
+      {isBuffering && !compact && (
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/65 gap-2.5 text-center p-4">
           <span className="w-6 h-6 rounded-full border-2 border-orange-400 border-t-transparent animate-spin" />
           <span className="text-xs font-medium text-slate-200">Receiving live video frames...</span>
         </div>
       )}
-      {hasError && (
+      {hasError && !compact && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/85 p-4 text-center text-sm text-red-300">
           <span>{playbackFailure.message}</span>
           {onRetry && (
@@ -181,6 +191,83 @@ const CameraVideoPlayer: React.FC<CameraVideoPlayerProps> = ({
   );
 };
 
+/**
+ * Self-contained live CCTV preview stream for an individual grid tile.
+ * Auto-starts Jimi CH1 live stream for vehicles with an installed dashcam,
+ * pauses when the enlarged modal is open for that vehicle, and closes cleanly on unmount.
+ */
+const LiveCameraTilePlayer: React.FC<{
+  vehicleId: string;
+  staticStreamUrl?: string | null;
+  active: boolean;
+  onVideoReady: (ready: boolean) => void;
+}> = ({ vehicleId, staticStreamUrl, active, onVideoReady }) => {
+  const [tileStreamUrl, setTileStreamUrl] = useState<string | null>(staticStreamUrl || null);
+  const sessionAppIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!active) {
+      onVideoReady(false);
+      setTileStreamUrl(null);
+      const prevAppId = sessionAppIdRef.current;
+      sessionAppIdRef.current = null;
+      if (prevAppId) {
+        void stopDriverLiveStream(vehicleId, '1', prevAppId).catch(() => {});
+      }
+      return;
+    }
+
+    if (staticStreamUrl) {
+      setTileStreamUrl(staticStreamUrl);
+      return;
+    }
+
+    let cancelled = false;
+    void startDriverLiveStream(vehicleId, '1', '0', 'stream')
+      .then((res) => {
+        if (cancelled) {
+          if (res.appId) {
+            void stopDriverLiveStream(vehicleId, '1', res.appId).catch(() => {});
+          }
+          return;
+        }
+        if (res.available && res.mode === 'stream' && res.streamUrl) {
+          sessionAppIdRef.current = res.appId;
+          setTileStreamUrl(res.streamUrl);
+        } else {
+          onVideoReady(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) onVideoReady(false);
+      });
+
+    return () => {
+      cancelled = true;
+      onVideoReady(false);
+      const appId = sessionAppIdRef.current;
+      sessionAppIdRef.current = null;
+      if (appId) {
+        void stopDriverLiveStream(vehicleId, '1', appId).catch(() => {});
+      }
+    };
+  }, [vehicleId, staticStreamUrl, active, onVideoReady]);
+
+  if (!active || !tileStreamUrl) return null;
+
+  return (
+    <div className="absolute inset-0 z-0 pointer-events-none">
+      <CameraVideoPlayer
+        src={tileStreamUrl}
+        muted
+        compact
+        onPlayingChange={onVideoReady}
+        className="w-full h-full object-cover"
+      />
+    </div>
+  );
+};
+
 const formatTimeShort = (iso?: string | null) => {
   if (!iso) return '';
   const d = new Date(iso);
@@ -193,6 +280,12 @@ const DriverCameraPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedVehicleId, setSelectedVehicleId] = useState<string | null>(null);
+  const [liveWallEnabled, setLiveWallEnabled] = useState(true);
+  const [playingTiles, setPlayingTiles] = useState<Record<string, boolean>>({});
+
+  const handleTileReady = useCallback((vehicleId: string, ready: boolean) => {
+    setPlayingTiles((prev) => (prev[vehicleId] === ready ? prev : { ...prev, [vehicleId]: ready }));
+  }, []);
 
   // Modal intercom & JC181 live stream controls
   const [draftText, setDraftText] = useState('');
@@ -443,6 +536,23 @@ const DriverCameraPage: React.FC = () => {
 
               <button
                 type="button"
+                onClick={() => setLiveWallEnabled((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border shadow-sm transition-colors ${
+                  liveWallEnabled
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                    : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    liveWallEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-gray-400'
+                  }`}
+                />
+                Live Wall: {liveWallEnabled ? 'ON' : 'OFF'}
+              </button>
+
+              <button
+                type="button"
                 onClick={loadOverview}
                 className="px-3 py-1.5 bg-white border border-gray-200 rounded-lg text-xs font-semibold text-gray-700 hover:bg-gray-50 shadow-sm"
               >
@@ -475,7 +585,16 @@ const DriverCameraPage: React.FC = () => {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-              {data.feeds.map((feed) => (
+              {data.feeds.map((feed) => {
+                const hasInstalledCamera = Boolean(feed.cameraImei || feed.streamUrl);
+                const tileVideoPlaying = Boolean(playingTiles[feed.vehicleId]);
+                const shouldStreamTile =
+                  liveWallEnabled &&
+                  hasInstalledCamera &&
+                  feed.status !== 'OFFLINE' &&
+                  selectedVehicleId !== feed.vehicleId;
+
+                return (
                 <button
                   key={feed.vehicleId}
                   type="button"
@@ -489,33 +608,36 @@ const DriverCameraPage: React.FC = () => {
                     background: 'linear-gradient(160deg, #0d1117 0%, #161b22 50%, #0d1117 100%)',
                   }}
                 >
-                  {/* Subtle HUD Grid & Scanlines */}
-                  <div
-                    className="absolute inset-0 opacity-20 pointer-events-none"
-                    style={{
-                      backgroundImage:
-                        'linear-gradient(rgba(148,163,184,0.18) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.18) 1px, transparent 1px)',
-                      backgroundSize: '28px 28px',
-                    }}
-                  />
-
-                  {/* Corner Reticles */}
-                  <span className="absolute top-3 left-3 w-3 h-3 border-t-2 border-l-2 border-slate-600/80 rounded-tl-sm" />
-                  <span className="absolute top-3 right-3 w-3 h-3 border-t-2 border-r-2 border-slate-600/80 rounded-tr-sm" />
-                  <span className="absolute bottom-3 left-3 w-3 h-3 border-b-2 border-l-2 border-slate-600/80 rounded-bl-sm" />
-                  <span className="absolute bottom-3 right-3 w-3 h-3 border-b-2 border-r-2 border-slate-600/80 rounded-br-sm" />
-
-                  {/* Optional Real Video Stream (when dashcam streamUrl is configured) */}
-                  {feed.streamUrl && feed.status !== 'OFFLINE' && (
-                    <CameraVideoPlayer
-                      src={feed.streamUrl}
-                      muted
-                      className="absolute inset-0 w-full h-full object-cover opacity-80"
+                  {/* Subtle HUD Grid & Scanlines (hidden once live video is playing) */}
+                  {!tileVideoPlaying && (
+                    <div
+                      className="absolute inset-0 opacity-20 pointer-events-none"
+                      style={{
+                        backgroundImage:
+                          'linear-gradient(rgba(148,163,184,0.18) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.18) 1px, transparent 1px)',
+                        backgroundSize: '28px 28px',
+                      }}
                     />
                   )}
 
+                  {/* Live CCTV Tile Video Stream for installed online cameras */}
+                  {hasInstalledCamera && feed.status !== 'OFFLINE' && (
+                    <LiveCameraTilePlayer
+                      vehicleId={feed.vehicleId}
+                      staticStreamUrl={feed.streamUrl}
+                      active={shouldStreamTile}
+                      onVideoReady={(ready) => handleTileReady(feed.vehicleId, ready)}
+                    />
+                  )}
+
+                  {/* Corner Reticles */}
+                  <span className="absolute top-3 left-3 z-10 w-3 h-3 border-t-2 border-l-2 border-slate-400/70 rounded-tl-sm" />
+                  <span className="absolute top-3 right-3 z-10 w-3 h-3 border-t-2 border-r-2 border-slate-400/70 rounded-tr-sm" />
+                  <span className="absolute bottom-3 left-3 z-10 w-3 h-3 border-b-2 border-l-2 border-slate-400/70 rounded-bl-sm" />
+                  <span className="absolute bottom-3 right-3 z-10 w-3 h-3 border-b-2 border-r-2 border-slate-400/70 rounded-br-sm" />
+
                   {/* Top Overlay: Status + Low Fuel Alert */}
-                  <div className="relative z-10 p-4 flex items-center justify-between gap-2">
+                  <div className="relative z-10 p-4 flex items-center justify-between gap-2 bg-gradient-to-b from-black/60 via-black/20 to-transparent">
                     <div className="flex items-center gap-2">
                       {renderStatusPill(feed.status)}
                       {feed.isLowFuel && (
@@ -524,12 +646,12 @@ const DriverCameraPage: React.FC = () => {
                         </span>
                       )}
                     </div>
-                    <span className="text-[10px] font-mono text-slate-400">
-                      CAM-01
+                    <span className="text-[10px] font-mono text-slate-200 drop-shadow">
+                      {tileVideoPlaying ? 'CH1 · LIVE' : 'CAM-01'}
                     </span>
                   </div>
 
-                  {/* Center: Driver Avatar OR Offline State */}
+                  {/* Center: Driver Avatar OR Offline State (hidden when live video is streaming on tile) */}
                   <div className="relative z-10 flex flex-col items-center justify-center h-[calc(100%-108px)] px-4">
                     {feed.status === 'OFFLINE' ? (
                       <div className="flex flex-col items-center text-slate-400">
@@ -541,23 +663,28 @@ const DriverCameraPage: React.FC = () => {
                         <span className="text-xs font-semibold text-slate-300">Camera offline</span>
                         <span className="text-[11px] text-slate-500 mt-0.5">{feed.driverName}</span>
                       </div>
-                    ) : (
+                    ) : tileVideoPlaying ? null : (
                       <div className="flex flex-col items-center">
                         <div className="w-14 h-14 rounded-full bg-slate-800/90 border-2 border-emerald-500/50 group-hover:border-orange-400 flex items-center justify-center text-base font-bold text-white shadow-lg transition-colors">
                           {feed.driverInitials}
                         </div>
                         <span className="text-xs font-semibold text-slate-200 mt-2">{feed.driverName}</span>
                         <span className="text-[10px] text-slate-400 mt-0.5 truncate max-w-[200px]">
-                          {feed.locationLabel}
+                          {hasInstalledCamera && liveWallEnabled ? 'Connecting live feed...' : feed.locationLabel}
                         </span>
                       </div>
                     )}
                   </div>
 
                   {/* Bottom Telemetry HUD Bar */}
-                  <div className="relative z-10 px-4 pb-3.5 pt-2 flex items-center justify-between text-xs bg-gradient-to-t from-black/75 via-black/35 to-transparent">
-                    <span className="font-bold text-white tracking-wide">{feed.plateNumber}</span>
-                    <div className="flex items-center gap-3 font-mono text-[11px] text-slate-200">
+                  <div className="relative z-10 px-4 pb-3.5 pt-2 flex items-center justify-between text-xs bg-gradient-to-t from-black/80 via-black/40 to-transparent">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="font-bold text-white tracking-wide">{feed.plateNumber}</span>
+                      {tileVideoPlaying && (
+                        <span className="text-[11px] text-slate-300 truncate">{feed.driverName}</span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-3 font-mono text-[11px] text-slate-200 shrink-0">
                       <span>{feed.speedKmh} km/h</span>
                       <span className={feed.isLowFuel ? 'text-red-400 font-bold' : 'text-emerald-300'}>
                         {feed.fuelPct}%
@@ -565,7 +692,8 @@ const DriverCameraPage: React.FC = () => {
                     </div>
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
           )}
 
