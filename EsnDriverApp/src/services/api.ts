@@ -221,4 +221,23 @@ export const driverApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  getDispatchMessages: () =>
+    apiRequest<{
+      vehicleId: string | null;
+      plateNumber: string | null;
+      messages: Array<{
+        id: string;
+        sender: 'DISPATCH' | 'DRIVER';
+        messageType: 'TEXT' | 'VOICE_NOTE' | 'CALL_LOG';
+        content: string;
+        createdAt: string;
+      }>;
+    }>('/driver/messages'),
+
+  replyToDispatch: (content: string) =>
+    apiRequest<{ success: boolean; message: any }>('/driver/messages', {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    }),
 };

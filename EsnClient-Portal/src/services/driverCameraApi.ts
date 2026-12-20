@@ -74,10 +74,12 @@ export const startDriverLiveStream = async (
   vehicleId: string,
   channel: '1' | '2' = '1',
   voice: '0' | '1' = '1',
+  preferMode: 'stream' | 'intercom' = 'stream',
 ): Promise<LiveStreamResponse> => {
   const res = await api.post<LiveStreamResponse>(`/client/driver-camera/${vehicleId}/stream/start`, {
     channel,
     voice,
+    preferMode,
   });
   return res.data;
 };

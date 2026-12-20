@@ -98,4 +98,20 @@ export class DriverAppController {
   async submitSos(@Req() req: any, @Body() body: any) {
     return this.driverAppService.submitSos(req.driverAuth, body);
   }
+
+  @Get('messages')
+  @UseGuards(DriverJwtGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Fetch live dispatch text messages sent from FleetOS Driver Camera / Dispatch' })
+  async getDispatchMessages(@Req() req: any) {
+    return this.driverAppService.getDispatchMessages(req.driverAuth);
+  }
+
+  @Post('messages')
+  @UseGuards(DriverJwtGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Send a driver reply back to FleetOS Dispatch / Driver Camera thread' })
+  async replyDispatchMessage(@Req() req: any, @Body() body: { content?: string }) {
+    return this.driverAppService.replyDispatchMessage(req.driverAuth, body?.content || '');
+  }
 }

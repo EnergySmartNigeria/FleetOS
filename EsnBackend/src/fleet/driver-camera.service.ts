@@ -200,6 +200,7 @@ export class DriverCameraService implements OnModuleInit {
     vehicleId: string,
     channel: '1' | '2' = '1',
     voice: '0' | '1' = '1',
+    preferMode: 'stream' | 'intercom' = 'stream',
   ) {
     const vehicle = await this.vehicleRepo.findOne({
       where: { id: vehicleId, companyId },
@@ -250,37 +251,39 @@ export class DriverCameraService implements OnModuleInit {
     }
 
     let primaryError = '';
-    try {
-      const live = await this.jimiClient.getLiveStreamAddress(imei, ch);
-      if (live?.streamUrl) {
-        return {
-          available: true,
-          mode: 'stream',
-          channel: ch,
-          appId: live.appId,
-          streamUrl: live.streamUrl,
-          pageUrl: null,
-          imei,
-        };
+    if (preferMode !== 'intercom') {
+      try {
+        const live = await this.jimiClient.getLiveStreamAddress(imei, ch);
+        if (live?.streamUrl) {
+          return {
+            available: true,
+            mode: 'stream',
+            channel: ch,
+            appId: live.appId,
+            streamUrl: live.streamUrl,
+            pageUrl: null,
+            imei,
+          };
+        }
+      } catch (err: any) {
+        primaryError = err?.message || 'Live stream request failed';
+        const lowerErr = primaryError.toLowerCase();
+        if (lowerErr.includes('illegal device') || lowerErr.includes('device does not exist') || lowerErr.includes('not bound')) {
+          this.illegalCameraImeiUntil.set(imei, Date.now() + 15 * 60 * 1000);
+          this.logger.warn(`Jimi dashcam IMEI ${imei} rejected as illegal/unbound device — skipping live.page.url fallback and cooling down 15m.`);
+          return {
+            available: false,
+            mode: 'none',
+            channel: ch,
+            appId: null,
+            streamUrl: null,
+            pageUrl: null,
+            imei,
+            reason: `Device IMEI ${imei} is not authorized as a live-streaming dashcam in Jimi TrackSolid Pro. Please verify the camera IMEI in Fleet Settings.`,
+          };
+        }
+        this.logger.warn(`Jimi media.live.stream failed for ${imei} CH${ch}: ${primaryError}`);
       }
-    } catch (err: any) {
-      primaryError = err?.message || 'Live stream request failed';
-      const lowerErr = primaryError.toLowerCase();
-      if (lowerErr.includes('illegal device') || lowerErr.includes('device does not exist') || lowerErr.includes('not bound')) {
-        this.illegalCameraImeiUntil.set(imei, Date.now() + 15 * 60 * 1000);
-        this.logger.warn(`Jimi dashcam IMEI ${imei} rejected as illegal/unbound device — skipping live.page.url fallback and cooling down 15m.`);
-        return {
-          available: false,
-          mode: 'none',
-          channel: ch,
-          appId: null,
-          streamUrl: null,
-          pageUrl: null,
-          imei,
-          reason: `Device IMEI ${imei} is not authorized as a live-streaming dashcam in Jimi TrackSolid Pro. Please verify the camera IMEI in Fleet Settings.`,
-        };
-      }
-      this.logger.warn(`Jimi media.live.stream failed for ${imei} CH${ch}: ${primaryError}`);
     }
 
     // Fallback to hosted Tracksolid Pro live player URL (jimi.device.live.page.url)

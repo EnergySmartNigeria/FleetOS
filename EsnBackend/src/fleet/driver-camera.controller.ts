@@ -32,17 +32,18 @@ export class DriverCameraController {
   }
 
   @Post(':vehicleId/stream/start')
-  @ApiOperation({ summary: 'Start live JC181 dashcam video stream (CH1=Road, CH2=Cabin) via Tracksolid Pro Open API' })
+  @ApiOperation({ summary: 'Start live JC181 dashcam video stream (CH1=Road, CH2=Cabin) or two-way cabin intercom via Tracksolid Pro Open API' })
   startLiveStream(
     @CurrentUser() user: any,
     @Param('vehicleId') vehicleId: string,
-    @Body() body: { channel?: '1' | '2'; voice?: '0' | '1' },
+    @Body() body: { channel?: '1' | '2'; voice?: '0' | '1'; preferMode?: 'stream' | 'intercom' },
   ) {
     return this.driverCameraService.startLiveStream(
       user.companyId,
       vehicleId,
       body?.channel || '1',
       body?.voice || '1',
+      body?.preferMode || 'stream',
     );
   }
 

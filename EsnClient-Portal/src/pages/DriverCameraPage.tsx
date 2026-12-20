@@ -201,6 +201,7 @@ const DriverCameraPage: React.FC = () => {
   const [isMuted, setIsMuted] = useState(true);
   const [isTalking, setIsTalking] = useState(false);
   const [inCall, setInCall] = useState(false);
+  const [intercomMode, setIntercomMode] = useState(false);
   const [isModalFullscreen, setIsModalFullscreen] = useState(false);
   const [activeChannel, setActiveChannel] = useState<'1' | '2'>('1');
   const [streamLoading, setStreamLoading] = useState(false);
@@ -220,12 +221,12 @@ const DriverCameraPage: React.FC = () => {
   }, []);
 
   const requestLiveStream = useCallback(
-    async (vehicleId: string, channel: '1' | '2') => {
+    async (vehicleId: string, channel: '1' | '2', preferMode: 'stream' | 'intercom' = 'stream') => {
       await stopActiveSession();
       setStreamLoading(true);
       setStreamInfo(null);
       try {
-        const res = await startDriverLiveStream(vehicleId, channel, '1');
+        const res = await startDriverLiveStream(vehicleId, channel, '1', preferMode);
         setStreamInfo(res);
         if (res.available && res.appId) {
           activeSessionRef.current = { vehicleId, channel, appId: res.appId };
@@ -253,13 +254,16 @@ const DriverCameraPage: React.FC = () => {
     if (!selectedVehicleId) {
       stopActiveSession();
       setStreamInfo(null);
+      setIntercomMode(false);
+      setInCall(false);
+      setIsTalking(false);
       return;
     }
-    requestLiveStream(selectedVehicleId, activeChannel);
+    requestLiveStream(selectedVehicleId, activeChannel, intercomMode ? 'intercom' : 'stream');
     return () => {
       stopActiveSession();
     };
-  }, [selectedVehicleId, activeChannel, requestLiveStream, stopActiveSession]);
+  }, [selectedVehicleId, activeChannel, intercomMode, requestLiveStream, stopActiveSession]);
 
   const loadOverview = useCallback(async () => {
     try {
@@ -326,14 +330,28 @@ const DriverCameraPage: React.FC = () => {
     if (!selectedFeed || sending) return;
     if (!isTalking) {
       setIsTalking(true);
+      setInCall(true);
+      setIntercomMode(true);
+      try {
+        await sendDriverIntercomMessage({
+          vehicleId: selectedFeed.vehicleId,
+          content: `Live cabin Push-to-Talk intercom opened with ${selectedFeed.driverName}.`,
+          messageType: 'VOICE_NOTE',
+        });
+        await loadOverview();
+      } catch {
+        // ignore log errors
+      }
       return;
     }
     setIsTalking(false);
+    setInCall(false);
+    setIntercomMode(false);
     try {
       setSending(true);
       await sendDriverIntercomMessage({
         vehicleId: selectedFeed.vehicleId,
-        content: 'Push-to-Talk voice dispatch transmitted to cabin intercom.',
+        content: `Live cabin Push-to-Talk intercom ended with ${selectedFeed.driverName}.`,
         messageType: 'VOICE_NOTE',
       });
       await loadOverview();
@@ -348,12 +366,14 @@ const DriverCameraPage: React.FC = () => {
     if (!selectedFeed || sending) return;
     const nextCall = !inCall;
     setInCall(nextCall);
+    setIsTalking(false);
+    setIntercomMode(nextCall);
     try {
       await sendDriverIntercomMessage({
         vehicleId: selectedFeed.vehicleId,
         content: nextCall
-          ? `Two-way voice call initiated with ${selectedFeed.driverName}.`
-          : `Voice call ended with ${selectedFeed.driverName}.`,
+          ? `Two-way cabin voice intercom connected with ${selectedFeed.driverName}.`
+          : `Two-way cabin voice intercom ended with ${selectedFeed.driverName}.`,
         messageType: 'CALL_LOG',
       });
       await loadOverview();
@@ -675,12 +695,31 @@ const DriverCameraPage: React.FC = () => {
                     />
                   </div>
                 ) : streamInfo?.available && streamInfo.mode === 'page' && streamInfo.pageUrl ? (
-                  <div className="relative z-10 my-3 flex-1 min-h-[260px] rounded-xl overflow-hidden border border-slate-700 bg-black">
+                  <div className="relative z-10 my-3 flex-1 min-h-[280px] flex flex-col rounded-xl overflow-hidden border border-emerald-500/40 bg-black">
+                    <div className="px-3 py-1.5 bg-emerald-950/80 border-b border-emerald-500/30 flex items-center justify-between text-[11px] text-emerald-200">
+                      <span className="flex items-center gap-2 font-semibold">
+                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                        Two-Way Cabin Intercom Active · Tap the mic icon inside the player to speak
+                      </span>
+                      {intercomMode && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIntercomMode(false);
+                            setInCall(false);
+                            setIsTalking(false);
+                          }}
+                          className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-200"
+                        >
+                          Back to HD Stream
+                        </button>
+                      )}
+                    </div>
                     <iframe
                       src={streamInfo.pageUrl}
-                      title={`JC181 Live Feed ${selectedFeed.plateNumber}`}
-                      allow="autoplay; microphone; fullscreen"
-                      className="w-full h-full min-h-[280px] border-0"
+                      title={`JC181 Live Intercom ${selectedFeed.plateNumber}`}
+                      allow="autoplay; microphone; camera; fullscreen"
+                      className="w-full flex-1 min-h-[280px] border-0"
                     />
                   </div>
                 ) : (
@@ -847,7 +886,7 @@ const DriverCameraPage: React.FC = () => {
                         : 'bg-orange-500 hover:bg-orange-600 text-white'
                     }`}
                   >
-                    {isTalking ? 'Release to Send PTT' : 'Push to Talk'}
+                    {isTalking ? 'End Push-to-Talk' : 'Push to Talk'}
                   </button>
                   <button
                     type="button"
@@ -867,7 +906,7 @@ const DriverCameraPage: React.FC = () => {
                     type="text"
                     value={draftText}
                     onChange={(e) => setDraftText(e.target.value)}
-                    placeholder="Send a message..."
+                    placeholder="Send a message to driver app..."
                     className="flex-1 px-3 py-2 bg-slate-900 border border-slate-700 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none focus:border-orange-500"
                   />
                   <button
@@ -878,6 +917,9 @@ const DriverCameraPage: React.FC = () => {
                     Send
                   </button>
                 </form>
+                <p className="text-[10px] text-slate-500">
+                  Voice connects via Jimi JC181 cabin speaker · Text syncs live to the FleetOS Driver App.
+                </p>
               </div>
             </div>
           </div>

@@ -747,4 +747,52 @@ export class DriverAppService implements OnModuleInit {
       message: 'SOS alert dispatched to your Fleet Manager and ESN Roadside Support.',
     };
   }
+
+  async getDispatchMessages(auth: DriverAuthPayload) {
+    const vehicle = await this.getAssignedVehicle(auth.driverId, auth.companyId);
+    if (!vehicle) {
+      return { vehicleId: null, plateNumber: null, messages: [] };
+    }
+    const rows = await this.dataSource.query(
+      `SELECT id, "companyId", "vehicleId", "plateNumber", "driverName", sender, "senderEmail", "messageType", content, "createdAt"
+       FROM driver_messages
+       WHERE "companyId" = $1 AND "vehicleId" = $2
+       ORDER BY "createdAt" ASC
+       LIMIT 100`,
+      [auth.companyId, vehicle.id],
+    );
+    return {
+      vehicleId: vehicle.id,
+      plateNumber: vehicle.plateNumber,
+      messages: rows,
+    };
+  }
+
+  async replyDispatchMessage(auth: DriverAuthPayload, rawContent: string) {
+    const content = String(rawContent || '').trim();
+    if (!content) {
+      throw new BadRequestException('Message content cannot be empty.');
+    }
+    const vehicle = await this.getAssignedVehicle(auth.driverId, auth.companyId);
+    if (!vehicle) {
+      throw new BadRequestException('No assigned vehicle found for your driver profile.');
+    }
+    const id = crypto.randomUUID();
+    const [saved] = await this.dataSource.query(
+      `INSERT INTO driver_messages
+        (id, "companyId", "vehicleId", "plateNumber", "driverName", sender, "senderEmail", "messageType", content)
+       VALUES ($1,$2,$3,$4,$5,'DRIVER',$6,'TEXT',$7)
+       RETURNING id, "companyId", "vehicleId", "plateNumber", "driverName", sender, "senderEmail", "messageType", content, "createdAt"`,
+      [
+        id,
+        auth.companyId,
+        vehicle.id,
+        vehicle.plateNumber,
+        auth.fullName || 'Driver',
+        auth.email || null,
+        content.slice(0, 1000),
+      ],
+    );
+    return { success: true, message: saved };
+  }
 }
