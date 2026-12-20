@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type mpegts from 'mpegts.js';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import {
@@ -10,6 +11,175 @@ import {
   type DriverCameraOverviewResponse,
   type LiveStreamResponse,
 } from '@/services/driverCameraApi';
+
+type CameraVideoPlayerProps = {
+  src: string;
+  muted?: boolean;
+  controls?: boolean;
+  className: string;
+  onRetry?: () => void;
+};
+
+const CameraVideoPlayer: React.FC<CameraVideoPlayerProps> = ({
+  src,
+  muted = true,
+  controls = false,
+  className,
+  onRetry,
+}) => {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [playbackFailure, setPlaybackFailure] = useState<{ src: string; message: string } | null>(null);
+  const [readySrc, setReadySrc] = useState<string | null>(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (video) {
+      video.muted = muted;
+    }
+  }, [muted]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    let player: ReturnType<typeof mpegts.createPlayer> | null = null;
+    let disposed = false;
+    const reportPlaybackError = (message: string) => setPlaybackFailure({ src, message });
+
+    const attemptPlay = (target: { play: () => Promise<void> | void }) => {
+      void Promise.resolve(target.play()).catch((error: unknown) => {
+        if (disposed) return;
+        // If browser autoplay policy blocked unmuted playback, fall back to muted autoplay cleanly
+        if (!video.muted) {
+          video.muted = true;
+          void video.play().catch((mutedErr: unknown) => {
+            if (!disposed) {
+              reportPlaybackError(
+                mutedErr instanceof Error ? mutedErr.message : 'Unable to start live stream playback.',
+              );
+            }
+          });
+          return;
+        }
+        reportPlaybackError(
+          error instanceof Error ? error.message : 'Unable to start live stream playback.',
+        );
+      });
+    };
+
+    const isFlvStream =
+      (/^(?:wss?|https?):\/\//i.test(src) && /\.flv(?:[?#]|$)/i.test(src)) ||
+      /^wss?:\/\//i.test(src);
+
+    if (isFlvStream) {
+      void import('mpegts.js')
+        .then(({ default: mpegtsPlayer }) => {
+          if (disposed) return;
+          if (!mpegtsPlayer.isSupported()) {
+            reportPlaybackError('This browser does not support WebSocket-FLV playback.');
+            return;
+          }
+
+          // Disable 384KB default stash buffer so low-bitrate/parked dashcams render the first frame in <1s
+          player = mpegtsPlayer.createPlayer(
+            {
+              type: 'flv',
+              url: src,
+              isLive: true,
+              hasVideo: true,
+              hasAudio: true,
+            },
+            {
+              enableWorker: false,
+              enableStashBuffer: false,
+              stashInitialSize: 128,
+              liveBufferLatencyChasing: true,
+              liveBufferLatencyMaxLatency: 2.5,
+              liveBufferLatencyMinRemain: 0.5,
+              autoCleanupSourceBuffer: true,
+              autoCleanupMaxBackwardDuration: 30,
+              autoCleanupMinBackwardDuration: 15,
+              lazyLoad: false,
+            },
+          );
+          player.attachMediaElement(video);
+          player.on(mpegtsPlayer.Events.ERROR, (errorType, errorDetail) => {
+            if (!disposed) {
+              reportPlaybackError(`Live stream playback failed (${errorType}: ${errorDetail}).`);
+            }
+          });
+          player.load();
+          attemptPlay(player);
+        })
+        .catch((error: unknown) => {
+          if (!disposed) {
+            reportPlaybackError(
+              error instanceof Error ? error.message : 'Unable to load the live stream player.',
+            );
+          }
+        });
+    } else {
+      video.src = src;
+      attemptPlay(video);
+    }
+
+    return () => {
+      disposed = true;
+      if (player) {
+        try {
+          player.pause();
+          player.unload();
+          player.detachMediaElement();
+          player.destroy();
+        } catch {
+          // ignore teardown errors on unmount
+        }
+      } else {
+        video.pause();
+        video.removeAttribute('src');
+        video.load();
+      }
+    };
+  }, [src]);
+
+  const hasError = playbackFailure?.src === src;
+  const isBuffering = !hasError && readySrc !== src;
+
+  return (
+    <div className="relative w-full h-full bg-black">
+      <video
+        ref={videoRef}
+        autoPlay
+        muted={muted}
+        controls={controls}
+        playsInline
+        onLoadedData={() => setReadySrc(src)}
+        onPlaying={() => setReadySrc(src)}
+        className={className}
+      />
+      {isBuffering && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-black/65 gap-2.5 text-center p-4">
+          <span className="w-6 h-6 rounded-full border-2 border-orange-400 border-t-transparent animate-spin" />
+          <span className="text-xs font-medium text-slate-200">Receiving live video frames...</span>
+        </div>
+      )}
+      {hasError && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/85 p-4 text-center text-sm text-red-300">
+          <span>{playbackFailure.message}</span>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-semibold text-orange-300"
+            >
+              Reconnect Stream
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};
 
 const formatTimeShort = (iso?: string | null) => {
   if (!iso) return '';
@@ -27,7 +197,8 @@ const DriverCameraPage: React.FC = () => {
   // Modal intercom & JC181 live stream controls
   const [draftText, setDraftText] = useState('');
   const [sending, setSending] = useState(false);
-  const [isMuted, setIsMuted] = useState(false);
+  const [modalError, setModalError] = useState<string | null>(null);
+  const [isMuted, setIsMuted] = useState(true);
   const [isTalking, setIsTalking] = useState(false);
   const [inCall, setInCall] = useState(false);
   const [isModalFullscreen, setIsModalFullscreen] = useState(false);
@@ -54,7 +225,7 @@ const DriverCameraPage: React.FC = () => {
       setStreamLoading(true);
       setStreamInfo(null);
       try {
-        const res = await startDriverLiveStream(vehicleId, channel, isMuted ? '0' : '1');
+        const res = await startDriverLiveStream(vehicleId, channel, '1');
         setStreamInfo(res);
         if (res.available && res.appId) {
           activeSessionRef.current = { vehicleId, channel, appId: res.appId };
@@ -74,7 +245,7 @@ const DriverCameraPage: React.FC = () => {
         setStreamLoading(false);
       }
     },
-    [stopActiveSession, isMuted],
+    [stopActiveSession],
   );
 
   // Auto-start stream when opening a vehicle modal or switching CH1/CH2, and auto-stop on close/unmount
@@ -136,6 +307,7 @@ const DriverCameraPage: React.FC = () => {
     if (!selectedFeed || !draftText.trim() || sending) return;
     try {
       setSending(true);
+      setModalError(null);
       await sendDriverIntercomMessage({
         vehicleId: selectedFeed.vehicleId,
         content: draftText.trim(),
@@ -144,7 +316,7 @@ const DriverCameraPage: React.FC = () => {
       setDraftText('');
       await loadOverview();
     } catch (err: any) {
-      setError(err?.response?.data?.message || 'Failed to send message');
+      setModalError(err?.response?.data?.message || 'Failed to send message');
     } finally {
       setSending(false);
     }
@@ -315,11 +487,9 @@ const DriverCameraPage: React.FC = () => {
 
                   {/* Optional Real Video Stream (when dashcam streamUrl is configured) */}
                   {feed.streamUrl && feed.status !== 'OFFLINE' && (
-                    <video
+                    <CameraVideoPlayer
                       src={feed.streamUrl}
-                      autoPlay
                       muted
-                      playsInline
                       className="absolute inset-0 w-full h-full object-cover opacity-80"
                     />
                   )}
@@ -496,12 +666,11 @@ const DriverCameraPage: React.FC = () => {
                 {/* Live Video / Tracksolid Hosted Player / HUD Standby */}
                 {streamInfo?.available && streamInfo.mode === 'stream' && streamInfo.streamUrl ? (
                   <div className="relative z-10 my-3 flex-1 min-h-[260px] rounded-xl overflow-hidden border border-slate-700 bg-black">
-                    <video
+                    <CameraVideoPlayer
                       src={streamInfo.streamUrl}
-                      autoPlay
                       muted={isMuted}
                       controls
-                      playsInline
+                      onRetry={() => requestLiveStream(selectedFeed.vehicleId, activeChannel)}
                       className="w-full h-full object-cover"
                     />
                   </div>
@@ -663,6 +832,11 @@ const DriverCameraPage: React.FC = () => {
 
               {/* Intercom Actions */}
               <div className="p-4 border-t border-slate-800 space-y-2.5 bg-[#0f172a]">
+                {modalError && (
+                  <div className="px-3 py-1.5 rounded-lg bg-red-950/80 border border-red-500/40 text-[11px] text-red-300">
+                    {modalError}
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"

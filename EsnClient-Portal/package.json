@@ -32,6 +32,7 @@
     "leaflet-rotatedmarker": "^0.2.0",
     "lucide-react": "^1.91.0",
     "mapbox-gl": "^3.36.1",
+    "mpegts.js": "^1.8.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-leaflet": "^5.0.0",

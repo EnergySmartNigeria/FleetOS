@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { DriverAuthProvider, useDriverAuth } from './src/context/DriverAuthContext';
+import SplashScreen from './src/screens/SplashScreen';
 import LoginScreen from './src/screens/LoginScreen';
 import HomeScreen from './src/screens/HomeScreen';
 import ReceiptVerifyScreen from './src/screens/ReceiptVerifyScreen';
@@ -16,6 +17,16 @@ const Tab = createBottomTabNavigator();
 
 function RootNavigator() {
   const { driver, isRestoring, isLite, accentColor } = useDriverAuth();
+  const [showSplash, setShowSplash] = useState(true);
+
+  if (showSplash) {
+    return (
+      <>
+        <StatusBar style="light" />
+        <SplashScreen onFinish={() => setShowSplash(false)} />
+      </>
+    );
+  }
 
   if (isRestoring) {
     return (
