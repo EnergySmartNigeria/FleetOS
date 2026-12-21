@@ -587,7 +587,7 @@ export const TransactionReportView: React.FC<TransactionReportViewProps> = ({
 
         {/* Executive Narrative Story Brief (Appears on Screen & PDF Print) */}
         {rawRows.length > 0 && (
-          <section className="bg-white rounded-2xl border border-gray-200/90 border-l-4 border-l-orange-500 p-4 shadow-sm report-page-avoid print:break-inside-avoid">
+          <section className="bg-white rounded-2xl border border-gray-200/90 p-4 shadow-sm report-page-avoid print:break-inside-avoid">
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-orange-600">
                 Executive Fleet Story

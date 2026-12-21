@@ -260,7 +260,6 @@ const FleetStoryBriefCard: React.FC<FleetStoryBriefCardProps> = ({
     month: 'short',
   });
 
-  const accentBorder = isLite ? 'border-l-teal-600' : 'border-l-orange-500';
   const accentIconBg = isLite ? 'bg-teal-50 text-teal-700' : 'bg-orange-50 text-orange-600';
   const accentHover = isLite ? 'hover:border-teal-300' : 'hover:border-orange-300';
 
@@ -277,7 +276,7 @@ const FleetStoryBriefCard: React.FC<FleetStoryBriefCardProps> = ({
   return (
     <section
       aria-label="Executive Fleet Brief"
-      className={`bg-white rounded-2xl border border-gray-200/90 border-l-4 ${accentBorder} shadow-sm p-5 mb-6`}
+      className="bg-white rounded-2xl border border-gray-200/90 shadow-sm p-5 mb-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-2.5">
