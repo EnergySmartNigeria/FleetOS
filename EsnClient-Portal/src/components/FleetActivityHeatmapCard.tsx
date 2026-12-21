@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Flame, Moon, TrendingUp } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { AlertTriangle, Clock, Flame, MapPin, Moon, ShieldAlert, TrendingUp, X } from 'lucide-react';
 import api from '@/services/api';
 
 interface FleetActivityHeatmapCardProps {
@@ -23,11 +24,27 @@ const TIME_BLOCKS = [
   { id: 5, label: '20:00–24:00', fullLabel: '20:00 – 24:00 (8 PM–12 AM)', afterHours: true },
 ] as const;
 
+interface HeatmapAlertDetail {
+  id: string;
+  title: string;
+  type: string;
+  severity: string;
+  status: string;
+  vehiclePlate: string;
+  driverName: string | null;
+  merchantName: string | null;
+  amount: number | null;
+  description: string | null;
+  timestamp: string;
+  source: 'fraud_alert' | 'live_vehicle';
+}
+
 interface CellBucket {
   dayIdx: number;
   blockIdx: number;
   count: number;
   secondaryVal: number; // km for activity, NGN or L for refuels, critical count for alerts
+  alertItems: HeatmapAlertDetail[];
 }
 
 const toMonZeroDay = (date: Date): number => (date.getDay() + 6) % 7; // Mon=0 .. Sun=6
@@ -40,12 +57,23 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
   accent = 'teal',
   isLite = false,
 }) => {
+  const navigate = useNavigate();
   const [layer, setLayer] = useState<HeatmapLayer>('activity');
   const [windowRange, setWindowRange] = useState<HeatmapWindow>('30d');
   const [trips, setTrips] = useState<any[]>([]);
   const [alerts, setAlerts] = useState<any[]>([]);
   const [loadingRemote, setLoadingRemote] = useState(false);
   const [hoveredCell, setHoveredCell] = useState<CellBucket | null>(null);
+  const [selectedAlertCell, setSelectedAlertCell] = useState<CellBucket | null>(null);
+
+  useEffect(() => {
+    if (!selectedAlertCell) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelectedAlertCell(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedAlertCell]);
 
   const dateMeta = useMemo(() => {
     const now = new Date();
@@ -124,6 +152,7 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
         blockIdx: bIdx,
         count: 0,
         secondaryVal: 0,
+        alertItems: [],
       }))
     );
 
@@ -186,31 +215,71 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
       }
     } else {
       // Alerts layer
-      alerts.forEach((a: any) => {
+      alerts.forEach((a: any, idx: number) => {
         const ts = a.detectedAt || a.createdAt || a.timestamp;
         if (!ts) return;
         const dt = new Date(ts);
         if (isNaN(dt.getTime()) || !inWindow(dt)) return;
         const cell = grid[toMonZeroDay(dt)]![toBlockIdx(dt)]!;
         cell.count += 1;
-        const sev = String(a.severity || '').toLowerCase();
-        if (sev.includes('crit') || sev.includes('high')) cell.secondaryVal += 1;
+        const sev = String(a.severity || 'MEDIUM').toUpperCase();
+        if (sev.includes('CRIT') || sev.includes('HIGH')) cell.secondaryVal += 1;
+        cell.alertItems.push({
+          id: String(a.id || `alert-${idx}`),
+          title: a.title || a.fraudType || a.type || 'Fleet Alert',
+          type: String(a.fraudType || a.type || 'ALERT').replace(/_/g, ' '),
+          severity: sev,
+          status: String(a.status || 'OPEN').toUpperCase(),
+          vehiclePlate: a.vehiclePlate || a.plateNumber || a.vehicle?.plateNumber || 'Unknown Vehicle',
+          driverName: a.driverName || a.vehicle?.assignedDriver || null,
+          merchantName: a.merchantName || a.stationName || a.location || null,
+          amount: a.amount != null && !isNaN(Number(a.amount)) ? Math.abs(Number(a.amount)) : null,
+          description: a.description || a.reason || a.details || null,
+          timestamp: dt.toISOString(),
+          source: 'fraud_alert',
+        });
       });
       // Include live low-fuel or overspeeding vehicles
-      vehicles.forEach((v: any) => {
+      vehicles.forEach((v: any, idx: number) => {
         const pct =
           v.remainingFuelPercentage != null && !isNaN(Number(v.remainingFuelPercentage))
             ? Number(v.remainingFuelPercentage)
             : null;
         const speed = Number(v.currentSpeed ?? v.speed ?? 0) || 0;
-        if ((pct != null && pct < 20) || speed > (Number(v.speedLimit) || 100)) {
+        const speedLimit = Number(v.speedLimit) || 100;
+        const isLowFuel = pct != null && pct < 20;
+        const isOverspeed = speed > speedLimit;
+        if (isLowFuel || isOverspeed) {
           const dt = new Date(v.updatedAt || Date.now());
           if (isNaN(dt.getTime()) || !inWindow(dt)) return;
           const cell = grid[toMonZeroDay(dt)]![toBlockIdx(dt)]!;
           cell.count += 1;
           cell.secondaryVal += 1;
+          const reasons: string[] = [];
+          if (isLowFuel) reasons.push(`Fuel tank at ${Math.round(pct!)}% (<20% threshold)`);
+          if (isOverspeed) reasons.push(`Speed ${Math.round(speed)} km/h (limit ${speedLimit} km/h)`);
+          cell.alertItems.push({
+            id: `veh-live-${v.id || idx}`,
+            title: isLowFuel && isOverspeed ? 'Low Fuel & Overspeeding' : isLowFuel ? 'Low Fuel Alert' : 'Overspeeding Alert',
+            type: isLowFuel && isOverspeed ? 'LOW FUEL & SPEED' : isLowFuel ? 'LOW FUEL' : 'OVERSPEEDING',
+            severity: isOverspeed || (pct != null && pct < 10) ? 'CRITICAL' : 'HIGH',
+            status: 'LIVE',
+            vehiclePlate: v.plateNumber || 'Unknown Vehicle',
+            driverName: v.assignedDriver || v.driverName || null,
+            merchantName: v.lastLocation?.address || v.region || null,
+            amount: null,
+            description: reasons.join(' · '),
+            timestamp: dt.toISOString(),
+            source: 'live_vehicle',
+          });
         }
       });
+      // Sort each cell's alerts newest-first
+      grid.forEach((row) =>
+        row.forEach((cell) => {
+          cell.alertItems.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+        })
+      );
     }
 
     return grid;
@@ -409,18 +478,32 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
                       const isHovered =
                         hoveredCell?.dayIdx === cell.dayIdx &&
                         hoveredCell?.blockIdx === cell.blockIdx;
+                      const isClickableAlert = layer === 'alerts' && cell.count > 0;
                       return (
-                        <div
+                        <button
                           key={`${cell.dayIdx}-${cell.blockIdx}`}
+                          type="button"
                           onMouseEnter={() => setHoveredCell(cell)}
                           onMouseLeave={() => setHoveredCell(null)}
+                          onClick={() => {
+                            if (isClickableAlert) {
+                              setSelectedAlertCell(cell);
+                            }
+                          }}
+                          title={
+                            isClickableAlert
+                              ? `Click to view all ${cell.count} alert${cell.count === 1 ? '' : 's'}`
+                              : undefined
+                          }
                           style={{ backgroundColor: getCellColor(cell.count) }}
-                          className={`h-7 rounded-md flex items-center justify-center text-[11px] font-semibold tabular-nums transition-all cursor-pointer ${getCellTextColor(
+                          className={`h-7 w-full rounded-md flex items-center justify-center text-[11px] font-semibold tabular-nums transition-all ${
+                            isClickableAlert ? 'cursor-pointer' : 'cursor-default'
+                          } ${getCellTextColor(
                             cell.count
                           )} ${isHovered ? 'ring-2 ring-zinc-900/70 scale-[1.03]' : ''}`}
                         >
                           {cell.count > 0 ? cell.count : ''}
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -445,10 +528,14 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
                     ? isLite
                       ? `refuel(s)${hoveredCell.secondaryVal > 0 ? ` (${hoveredCell.secondaryVal.toFixed(0)} L)` : ''}`
                       : `refuel(s)${hoveredCell.secondaryVal > 0 ? ` (₦${Math.round(hoveredCell.secondaryVal).toLocaleString()})` : ''}`
-                    : `alert(s)`}
+                    : `alert(s) — click to view all details`}
                 </span>
               ) : (
-                <span>Hover any block to inspect shift volume &amp; off-hours activity</span>
+                <span>
+                  {layer === 'alerts'
+                    ? 'Click any highlighted alert block to inspect all alert details'
+                    : 'Hover any block to inspect shift volume & off-hours activity'}
+                </span>
               )}
             </div>
 
@@ -500,6 +587,159 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
                 {summary.busiestDay}
                 {summary.busiestDayCount > 0 ? ` (${summary.busiestDayCount})` : ''}
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Alert Details Drill-Down Modal */}
+      {selectedAlertCell && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+          onClick={() => setSelectedAlertCell(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl shadow-2xl border border-zinc-200 w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden"
+          >
+            {/* Modal Header */}
+            <div className="px-6 py-4 border-b border-zinc-100 flex items-start justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                  <ShieldAlert className="w-5 h-5" />
+                </div>
+                <div>
+                  <h4 className="text-base font-bold text-zinc-950">
+                    {windowRange === '7d'
+                      ? `${DAYS[selectedAlertCell.dayIdx]}, ${dateMeta.weekdayDate7d[selectedAlertCell.dayIdx] || ''}`
+                      : `${DAYS[selectedAlertCell.dayIdx]}s (${dateMeta.rangeLabel})`}{' '}
+                    · {TIME_BLOCKS[selectedAlertCell.blockIdx]!.fullLabel}
+                  </h4>
+                  <p className="text-xs text-zinc-500 mt-0.5">
+                    {selectedAlertCell.alertItems.length}{' '}
+                    {selectedAlertCell.alertItems.length === 1 ? 'alert' : 'alerts'} recorded in this window
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedAlertCell(null)}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 transition-colors"
+                aria-label="Close alert details"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Alert List */}
+            <div className="flex-1 overflow-y-auto p-5 space-y-3">
+              {selectedAlertCell.alertItems.map((item) => {
+                const isCrit = item.severity.includes('CRIT');
+                const isHigh = item.severity.includes('HIGH');
+                const sevStyle = isCrit
+                  ? 'bg-rose-100 text-rose-700 border-rose-200'
+                  : isHigh
+                  ? 'bg-amber-100 text-amber-800 border-amber-200'
+                  : 'bg-zinc-100 text-zinc-700 border-zinc-200';
+
+                const dtStr = new Date(item.timestamp).toLocaleString('en-GB', {
+                  day: '2-digit',
+                  month: 'short',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit',
+                  hour12: false,
+                });
+
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-zinc-200/90 bg-zinc-50/50 p-4 hover:bg-white transition-colors"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <AlertTriangle
+                          className={`w-4 h-4 shrink-0 ${
+                            isCrit ? 'text-rose-600' : isHigh ? 'text-amber-600' : 'text-zinc-500'
+                          }`}
+                        />
+                        <span className="text-sm font-bold text-zinc-950 truncate">{item.title}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border ${sevStyle}`}>
+                          {item.severity}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold uppercase bg-white border border-zinc-200 text-zinc-600">
+                          {item.status}
+                        </span>
+                      </div>
+                    </div>
+
+                    {item.description && (
+                      <p className="text-xs text-zinc-700 leading-relaxed mb-3">{item.description}</p>
+                    )}
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-[11px] pt-2.5 border-t border-zinc-200/70">
+                      <div>
+                        <span className="text-zinc-400 block text-[10px] uppercase font-semibold">Vehicle</span>
+                        <span className="font-bold text-zinc-900">{item.vehiclePlate}</span>
+                      </div>
+                      <div>
+                        <span className="text-zinc-400 block text-[10px] uppercase font-semibold">Driver</span>
+                        <span className="font-semibold text-zinc-800">{item.driverName || 'Unassigned'}</span>
+                      </div>
+                      <div>
+                        <span className="text-zinc-400 block text-[10px] uppercase font-semibold">Type</span>
+                        <span className="font-semibold text-zinc-800">{item.type}</span>
+                      </div>
+                      {item.merchantName && (
+                        <div className="col-span-2 sm:col-span-2 flex items-start gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-zinc-400 shrink-0 mt-0.5" />
+                          <div>
+                            <span className="text-zinc-400 block text-[10px] uppercase font-semibold">Location / Station</span>
+                            <span className="font-semibold text-zinc-800">{item.merchantName}</span>
+                          </div>
+                        </div>
+                      )}
+                      {item.amount != null && item.amount > 0 && (
+                        <div>
+                          <span className="text-zinc-400 block text-[10px] uppercase font-semibold">Amount</span>
+                          <span className="font-bold text-zinc-900">
+                            ₦{item.amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                      )}
+                      <div className="col-span-2 sm:col-span-3 flex items-center gap-1.5 text-zinc-500 pt-1">
+                        <Clock className="w-3.5 h-3.5 text-zinc-400" />
+                        <span>{dtStr}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Modal Footer */}
+            <div className="px-6 py-3.5 bg-zinc-50 border-t border-zinc-100 flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedAlertCell(null);
+                  navigate(isLite ? '/fuel-sensor-monitor' : '/fraud-guard');
+                }}
+                className={`px-4 py-2 rounded-xl text-xs font-bold text-white transition-colors ${
+                  accent === 'teal' ? 'bg-[#1f7a5a] hover:bg-teal-800' : 'bg-orange-600 hover:bg-orange-700'
+                }`}
+              >
+                {isLite ? 'Open Fuel Sensor Monitor' : 'Open Fraud & Alerts Center'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedAlertCell(null)}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-100 transition-colors"
+              >
+                Close
+              </button>
             </div>
           </div>
         </div>
