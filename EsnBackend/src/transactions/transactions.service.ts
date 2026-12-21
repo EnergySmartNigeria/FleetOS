@@ -307,6 +307,104 @@ export class TransactionsService {
       });
     }
 
+    // 1. Batch-resolve exact filling stations from station_price_observations (GPS + ArcGIS/OSM/directory matched)
+    const txIds = data.map(tx => tx.id).filter(Boolean);
+    const obsByTxId = new Map<string, { stationName: string; stationState: string | null; location: string | null }>();
+    if (txIds.length > 0) {
+      try {
+        const obsRows = await this.transactionRepository.query(
+          `SELECT o."transactionId", o."stationName", o."stationState", fs.location AS "stationLocation"
+           FROM station_price_observations o
+           LEFT JOIN fuel_stations fs ON fs.id::text = o."stationId"
+           WHERE o."transactionId" = ANY($1::text[])`,
+          [txIds],
+        );
+        for (const r of obsRows) {
+          if (r.transactionId && r.stationName) {
+            obsByTxId.set(r.transactionId, {
+              stationName: r.stationName,
+              stationState: r.stationState || null,
+              location: r.stationLocation || null,
+            });
+          }
+        }
+      } catch {
+        // station_price_observations may not exist in fresh DBs
+      }
+    }
+
+    // 2. For card_spend rows without an observation or real merchantName, match nearest fuel_station from vehicle GPS at swipe time
+    const gpsStationByTxId = new Map<string, { stationName: string; location: string | null; state: string | null }>();
+    const needGpsLookup = data.filter((tx) => {
+      if (tx.type !== TransactionType.CARD_SPEND) return false;
+      if (obsByTxId.has(tx.id)) return false;
+      const existing = (tx.metadata?.station || tx.merchantName || '').trim();
+      if (existing && existing.toLowerCase() !== 'unknown station') return false;
+      return Boolean(tx.vehicleId);
+    });
+
+    if (needGpsLookup.length > 0) {
+      try {
+        const allStations = await this.transactionRepository.query(
+          `SELECT name, location, state, latitude, longitude
+           FROM fuel_stations
+           WHERE latitude IS NOT NULL AND longitude IS NOT NULL`,
+        );
+        if (allStations.length > 0) {
+          for (const tx of needGpsLookup) {
+            const swipeDateStr = tx.transactionDate
+              ? `${tx.transactionDate}T${tx.transactionTime || '12:00:00'}Z`
+              : tx.createdAt?.toISOString?.() || null;
+            if (!swipeDateStr) continue;
+            const swipeTime = new Date(swipeDateStr);
+            if (isNaN(swipeTime.getTime())) continue;
+
+            const pingRows = await this.transactionRepository.query(
+              `SELECT latitude, longitude
+               FROM telemetry_logs
+               WHERE "vehicleId" = $1
+                 AND latitude IS NOT NULL AND longitude IS NOT NULL
+                 AND "timestamp" BETWEEN $2::timestamp - INTERVAL '45 minutes' AND $2::timestamp + INTERVAL '45 minutes'
+               ORDER BY ABS(EXTRACT(EPOCH FROM ("timestamp" - $2::timestamp))) ASC
+               LIMIT 1`,
+              [tx.vehicleId, swipeTime.toISOString()],
+            );
+            const ping = pingRows[0];
+            if (!ping) continue;
+            const pLat = Number(ping.latitude);
+            const pLng = Number(ping.longitude);
+            if (!pLat && !pLng) continue;
+
+            let bestStation: any = null;
+            let bestDistM = 350; // within 350m of an approved filling station
+            for (const st of allStations) {
+              const sLat = Number(st.latitude);
+              const sLng = Number(st.longitude);
+              const dLat = ((sLat - pLat) * Math.PI) / 180;
+              const dLng = ((sLng - pLng) * Math.PI) / 180;
+              const a =
+                Math.sin(dLat / 2) ** 2 +
+                Math.cos((pLat * Math.PI) / 180) * Math.cos((sLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+              const distM = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+              if (distM < bestDistM) {
+                bestDistM = distM;
+                bestStation = st;
+              }
+            }
+            if (bestStation) {
+              gpsStationByTxId.set(tx.id, {
+                stationName: bestStation.name,
+                location: bestStation.location || null,
+                state: bestStation.state || null,
+              });
+            }
+          }
+        }
+      } catch {
+        // non-fatal GPS station enrichment fallback
+      }
+    }
+
     const enrichedData = data.map(tx => {
       tx.metadata = tx.metadata || {};
 
@@ -326,18 +424,40 @@ export class TransactionsService {
       if (tx.type === TransactionType.CARD_SPEND) {
         tx.metadata.vehiclePlate = tx.metadata.vehiclePlate || tx.vehicle?.plateNumber || 'Unknown Vehicle';
 
-        let stationName = tx.merchantName;
+        const obsMatch = obsByTxId.get(tx.id);
+        const gpsMatch = gpsStationByTxId.get(tx.id);
+
+        let stationName = obsMatch?.stationName || gpsMatch?.stationName || tx.merchantName;
+        if (stationName && stationName.toLowerCase() === 'unknown station') {
+          stationName = null;
+        }
         if (!stationName && tx.description && tx.description.includes('/')) {
           const parts = tx.description.split('/');
           if (parts.length > 1) {
             stationName = parts[1].trim();
           }
         }
+        if (!stationName && tx.metadata?.onafriqData?.referenceInformation) {
+          stationName = tx.metadata.onafriqData.referenceInformation;
+        }
 
-        tx.merchantName = tx.merchantName || stationName || 'Unknown Station';
-        tx.metadata.station = tx.metadata.station || stationName || 'Unknown Station';
-        tx.metadata.litres = tx.metadata.litres || parseFloat((Math.abs(tx.amount) / 731.71).toFixed(1));
-        tx.metadata.price = tx.metadata.price || 731.71;
+        const resolvedAddress =
+          obsMatch?.location ||
+          gpsMatch?.location ||
+          tx.metadata.stationAddress ||
+          (obsMatch?.stationState ? `${obsMatch.stationState}, Nigeria` : null) ||
+          (gpsMatch?.state ? `${gpsMatch.state}, Nigeria` : null);
+
+        tx.merchantName = stationName || tx.merchantName || null;
+        tx.metadata.station = stationName || tx.metadata.station || null;
+        if (resolvedAddress) {
+          tx.metadata.stationAddress = resolvedAddress;
+        }
+        // Clear legacy hardcoded 731.71 fallback so modal computes live State Benchmark price & Est. Litres
+        if (Number(tx.metadata.price) === 731.71) {
+          delete tx.metadata.price;
+          delete tx.metadata.litres;
+        }
       }
       return tx;
     });
