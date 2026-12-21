@@ -163,23 +163,32 @@ const TransactionsPage: React.FC = () => {
         let country = holderProfile.country || tMeta.country || '-';
         if (country === 'NG' || country === 'NG ') country = 'Nigeria';
 
-        const stationVal =
-          tMeta.station ||
-          r.merchantName ||
-          tMeta.onafriqData?.merchantName ||
-          tMeta.onafriqData?.cardAcceptorNameLocation ||
-          tMeta.onafriqData?.referenceInformation ||
-          '';
-        const addrVal = tMeta.stationAddress || '';
-        const stationLocationCsv =
-          stationVal && addrVal && !String(stationVal).toLowerCase().includes(String(addrVal).toLowerCase())
-            ? `${stationVal} - ${addrVal}`
-            : stationVal || addrVal || '-';
+        const matchedVeh = fleetSummary.find((v: any) => v.onafriqAccountId === r.onafriqAccountId) as any;
+        const hasDevice =
+          tMeta.hasIotDevice !== undefined
+            ? Boolean(tMeta.hasIotDevice)
+            : Boolean((r.vehicle?.imei || matchedVeh?.imei || '').trim());
+
+        let stationLocationCsv = 'No device installed';
+        if (hasDevice) {
+          const stationVal =
+            tMeta.station ||
+            r.merchantName ||
+            tMeta.onafriqData?.merchantName ||
+            tMeta.onafriqData?.cardAcceptorNameLocation ||
+            tMeta.onafriqData?.referenceInformation ||
+            '';
+          const addrVal = tMeta.stationAddress || '';
+          stationLocationCsv =
+            stationVal && addrVal && !String(stationVal).toLowerCase().includes(String(addrVal).toLowerCase())
+              ? `${stationVal} - ${addrVal}`
+              : stationVal || addrVal || '-';
+        }
 
         return [
             escCsv(dateStr),
             escCsv(r.onafriqAccountId || '-'),
-            escCsv(fleetSummary.find((v: any) => v.onafriqAccountId === r.onafriqAccountId)?.plateNumber || 'Unassigned'),
+            escCsv(matchedVeh?.plateNumber || 'Unassigned'),
             escCsv(stationLocationCsv),
             escCsv(lastFo),
             escCsv(print.firstName || print.first_name || '-'),
@@ -464,20 +473,30 @@ const TransactionsPage: React.FC = () => {
                       let country = holderProfile.country || tMeta.country || '-';
                       if (country === 'NG' || country === 'NG ') country = 'Nigeria';
 
-                      const stationRaw =
-                        tMeta.station ||
-                        transaction.merchantName ||
-                        tMeta.onafriqData?.merchantName ||
-                        tMeta.onafriqData?.cardAcceptorNameLocation ||
-                        tMeta.onafriqData?.referenceInformation ||
-                        '';
-                      const stationAddrRaw = tMeta.stationAddress || '';
-                      const stationLocation =
-                        stationRaw &&
-                        stationAddrRaw &&
-                        !String(stationRaw).toLowerCase().includes(String(stationAddrRaw).toLowerCase())
-                          ? `${stationRaw} · ${stationAddrRaw}`
-                          : stationRaw || stationAddrRaw || '-';
+                      const matchedVeh = fleetSummary.find((v: any) => v.onafriqAccountId === transaction.onafriqAccountId) as any;
+                      const hasDevice =
+                        tMeta.hasIotDevice !== undefined
+                          ? Boolean(tMeta.hasIotDevice)
+                          : Boolean((transaction.vehicle?.imei || matchedVeh?.imei || '').trim());
+
+                      let stationLocation = 'No device installed';
+                      if (hasDevice) {
+                        const stationRaw =
+                          tMeta.station ||
+                          transaction.merchantName ||
+                          tMeta.onafriqData?.merchantName ||
+                          tMeta.onafriqData?.cardAcceptorNameLocation ||
+                          tMeta.onafriqData?.referenceInformation ||
+                          '';
+                        const stationAddrRaw = tMeta.stationAddress || '';
+                        stationLocation =
+                          stationRaw &&
+                          stationAddrRaw &&
+                          !String(stationRaw).toLowerCase().includes(String(stationAddrRaw).toLowerCase())
+                            ? `${stationRaw} · ${stationAddrRaw}`
+                            : stationRaw || stationAddrRaw || '-';
+                      }
+                      const isNoDevice = stationLocation.toLowerCase() === 'no device installed';
 
                       return (
                       <tr key={transaction.id} className='group hover:bg-gray-50/50 transition-all cursor-default whitespace-nowrap'>
@@ -488,10 +507,12 @@ const TransactionsPage: React.FC = () => {
                           <span className='text-[12px] font-medium text-gray-600'>{transaction.onafriqAccountId || '-'}</span>
                         </td>
                         <td className='px-4 py-4'>
-                          <span className='text-[12px] font-medium text-gray-600'>{fleetSummary.find((v: any) => v.onafriqAccountId === transaction.onafriqAccountId)?.plateNumber || 'Unassigned'}</span>
+                          <span className='text-[12px] font-medium text-gray-600'>{matchedVeh?.plateNumber || 'Unassigned'}</span>
                         </td>
                         <td className='px-4 py-4 max-w-[240px] truncate' title={stationLocation}>
-                          {stationLocation !== '-' ? (
+                          {isNoDevice ? (
+                            <span className='text-[12px] italic text-gray-400'>No device installed</span>
+                          ) : stationLocation !== '-' ? (
                             <span className='inline-flex items-center gap-1.5 text-[12px] font-semibold text-gray-800'>
                               <svg className="w-3.5 h-3.5 text-orange-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />

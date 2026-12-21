@@ -478,6 +478,8 @@ export class ReportsService {
                    t.description, t."merchantName", t.reference, t."onafriqAccountId", 
                    t.metadata as "tMetadata", t.fee, t."runningBalance", 
                    t."onafriqTransactionId", t."transactionDate", t."transactionTime",
+                   COALESCE(v.id, cv.id) as "resolvedVehicleId",
+                   COALESCE(v.imei, cv.imei) as "vehicleImei",
                    COALESCE(v."plateNumber", cv."plateNumber") as "plateNumber",
                    COALESCE(v.make, cv.make) as "vehicleMake",
                    COALESCE(v.model, cv.model) as "vehicleModel",
@@ -576,6 +578,105 @@ export class ReportsService {
 
         const totalAmount = txns.reduce((s: number, r: any) => s + Math.abs(parseFloat(r.amount || 0)), 0);
 
+        // Batch-resolve exact filling stations for IoT-equipped vehicles from station_price_observations + GPS->fuel_stations
+        const obsByTxId = new Map<string, { stationName: string; location: string | null; state: string | null }>();
+        const gpsStationByTxId = new Map<string, { stationName: string; location: string | null; state: string | null }>();
+        const txIds = txns.map((r: any) => r.id).filter(Boolean);
+        if (txIds.length > 0) {
+            try {
+                const obsRows = await this.transactionRepository.query(
+                    `SELECT o."transactionId", o."stationName", o."stationState", fs.location AS "stationLocation"
+                     FROM station_price_observations o
+                     LEFT JOIN fuel_stations fs ON fs.id::text = o."stationId"
+                     WHERE o."transactionId" = ANY($1::text[])`,
+                    [txIds],
+                );
+                for (const o of obsRows) {
+                    if (o.transactionId && o.stationName) {
+                        obsByTxId.set(o.transactionId, {
+                            stationName: o.stationName,
+                            location: o.stationLocation || null,
+                            state: o.stationState || null,
+                        });
+                    }
+                }
+            } catch {
+                // non-fatal if table absent
+            }
+        }
+
+        const iotTxnsNeedingGps = txns
+            .filter((r: any) => {
+                const hasDevice = Boolean(r.vehicleImei && String(r.vehicleImei).trim());
+                if (!hasDevice || !r.resolvedVehicleId) return false;
+                if (obsByTxId.has(r.id)) return false;
+                const existing = (r.tMetadata?.station || r.merchantName || '').trim();
+                return !existing || existing.toLowerCase() === 'unknown station';
+            })
+            .slice(0, 200);
+
+        if (iotTxnsNeedingGps.length > 0) {
+            try {
+                const allStations = await this.transactionRepository.query(
+                    `SELECT name, location, state, latitude, longitude
+                     FROM fuel_stations
+                     WHERE latitude IS NOT NULL AND longitude IS NOT NULL`,
+                );
+                if (allStations.length > 0) {
+                    for (const r of iotTxnsNeedingGps) {
+                        const dateIso = r.transactionDate
+                            ? `${typeof r.transactionDate === 'string' ? r.transactionDate : r.transactionDate.toISOString().slice(0, 10)}T${r.transactionTime || '12:00:00'}Z`
+                            : r.createdAt?.toISOString?.() || null;
+                        if (!dateIso) continue;
+                        const swipeTime = new Date(dateIso);
+                        if (isNaN(swipeTime.getTime())) continue;
+
+                        const pingRows = await this.transactionRepository.query(
+                            `SELECT latitude, longitude
+                             FROM telemetry_logs
+                             WHERE "vehicleId" = $1
+                               AND latitude IS NOT NULL AND longitude IS NOT NULL
+                               AND "timestamp" BETWEEN $2::timestamp - INTERVAL '45 minutes' AND $2::timestamp + INTERVAL '45 minutes'
+                             ORDER BY ABS(EXTRACT(EPOCH FROM ("timestamp" - $2::timestamp))) ASC
+                             LIMIT 1`,
+                            [r.resolvedVehicleId, swipeTime.toISOString()],
+                        );
+                        const ping = pingRows[0];
+                        if (!ping) continue;
+                        const pLat = Number(ping.latitude);
+                        const pLng = Number(ping.longitude);
+                        if (!pLat && !pLng) continue;
+
+                        let bestStation: any = null;
+                        let bestDistM = 350;
+                        for (const st of allStations) {
+                            const sLat = Number(st.latitude);
+                            const sLng = Number(st.longitude);
+                            const dLat = ((sLat - pLat) * Math.PI) / 180;
+                            const dLng = ((sLng - pLng) * Math.PI) / 180;
+                            const a =
+                                Math.sin(dLat / 2) ** 2 +
+                                Math.cos((pLat * Math.PI) / 180) * Math.cos((sLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+                            const distM = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+                            if (distM < bestDistM) {
+                                bestDistM = distM;
+                                bestStation = st;
+                            }
+                        }
+                        if (bestStation) {
+                            gpsStationByTxId.set(r.id, {
+                                stationName: bestStation.name,
+                                location: bestStation.location || null,
+                                state: bestStation.state || null,
+                            });
+                        }
+                    }
+                }
+            } catch {
+                // non-fatal
+            }
+        }
+
         return {
             summary: {
                 totalTransactions: txns.length,
@@ -653,12 +754,34 @@ export class ReportsService {
                     r.cardReference ||
                     (lastFo !== '-' ? `**** **** **** ${lastFo}` : '-');
 
+                const hasIotDevice = Boolean(r.vehicleImei && String(r.vehicleImei).trim());
+                let fillingStationVal = 'No device installed';
+                if (hasIotDevice) {
+                    const obsMatch = obsByTxId.get(r.id);
+                    const gpsMatch = gpsStationByTxId.get(r.id);
+                    const rawStation =
+                        obsMatch?.stationName ||
+                        gpsMatch?.stationName ||
+                        (tMeta.station && String(tMeta.station).toLowerCase() !== 'unknown station' ? tMeta.station : null) ||
+                        (r.merchantName && String(r.merchantName).toLowerCase() !== 'unknown station' ? r.merchantName : null) ||
+                        tMeta.onafriqData?.merchantName ||
+                        tMeta.onafriqData?.referenceInformation ||
+                        null;
+                    const rawAddr = obsMatch?.location || gpsMatch?.location || tMeta.stationAddress || null;
+                    if (rawStation && rawAddr && !String(rawStation).toLowerCase().includes(String(rawAddr).toLowerCase())) {
+                        fillingStationVal = `${rawStation} (${rawAddr})`;
+                    } else {
+                        fillingStationVal = rawStation || rawAddr || 'Station unavailable';
+                    }
+                }
+
                 return {
                     'DATE': dateStr,
                     'CID': r.onafriqAccountId || '-',
                     'CARD': cardVal,
                     'LAST_FO': lastFo,
                     'CONTRACT': contractVal,
+                    'FILLING_STATION': fillingStationVal,
                     'FIRST_': print.firstName || print.first_name || '-',
                     'LAST_': print.lastName || print.last_name || '-',
                     'CARD_TYPE': cMeta.cardType || 'Physical Card',

@@ -276,7 +276,8 @@ export const TransactionReportView: React.FC<TransactionReportViewProps> = ({
           r.LAST_,
           r.SUB_NUM,
           r.AMOUNT,
-          r.REFERENCE
+          r.REFERENCE,
+          r.FILLING_STATION
         ].join(' ').toLowerCase();
         return searchPool.includes(q);
       });
@@ -697,6 +698,7 @@ export const TransactionReportView: React.FC<TransactionReportViewProps> = ({
                       <tr>
                         <th className="px-4 py-3 whitespace-nowrap">Plate Number</th>
                         <th className="px-3 py-3 whitespace-nowrap">Vehicle</th>
+                        <th className="px-3 py-3 whitespace-nowrap">Filling Station</th>
                         <th className="px-3 py-3 whitespace-nowrap">Card</th>
                         <th className="px-3 py-3 whitespace-nowrap">Last Four Digits</th>
                         <th className="px-3 py-3 whitespace-nowrap">Contract</th>
@@ -728,11 +730,20 @@ export const TransactionReportView: React.FC<TransactionReportViewProps> = ({
                         const catStyle = getCategoryColor(r.TRAN_TYPE_ || '');
                         const rowVehicle = [r.VEHICLE_MAKE, r.VEHICLE_MODEL].filter(Boolean).join(' ') || '-';
                         const rowCard = r.CARD || (r.LAST_FO && r.LAST_FO !== '-' ? `**** **** **** ${r.LAST_FO}` : '-');
+                        const rowStation = r.FILLING_STATION || 'No device installed';
+                        const isNoDevice = rowStation.toLowerCase() === 'no device installed';
 
                         return (
                           <tr key={idx} className="hover:bg-gray-50/60 transition-colors print:break-inside-avoid">
                             <td className="px-4 py-2.5 whitespace-nowrap font-mono font-bold text-gray-900">{r.PLATE_NUMBER || plate}</td>
                             <td className="px-3 py-2.5 whitespace-nowrap text-gray-700">{rowVehicle}</td>
+                            <td className="px-3 py-2.5 whitespace-nowrap max-w-[220px] truncate" title={rowStation}>
+                              {isNoDevice ? (
+                                <span className="text-gray-400 italic text-[11px]">No device installed</span>
+                              ) : (
+                                <span className="text-gray-800 font-semibold">{rowStation}</span>
+                              )}
+                            </td>
                             <td className="px-3 py-2.5 whitespace-nowrap font-mono text-[11px] text-gray-600">{rowCard}</td>
                             <td className="px-3 py-2.5 whitespace-nowrap text-gray-500 font-mono text-[11px]">{r.LAST_FO || '-'}</td>
                             <td className="px-3 py-2.5 whitespace-nowrap text-gray-800 font-semibold">{r.CONTRACT || '-'}</td>
@@ -773,7 +784,7 @@ export const TransactionReportView: React.FC<TransactionReportViewProps> = ({
                     </tbody>
                     <tfoot className="bg-gray-50/80 border-t border-gray-200 text-xs font-bold text-gray-800 print:table-footer-group print:break-inside-avoid">
                       <tr>
-                        <td colSpan={8} className="px-4 py-3">
+                        <td colSpan={9} className="px-4 py-3">
                           Subtotal for <span className="font-extrabold text-blue-700">{plate}</span> ({rows.length} transactions) • Current Card Running Balance: <span className="font-extrabold text-emerald-600">{fmt(vehicleBalances.get(plate) || 0)}</span>
                         </td>
                         <td colSpan={8} className="px-3 py-3 text-right text-gray-500 uppercase text-[10px] tracking-wider">

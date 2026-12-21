@@ -423,35 +423,41 @@ export class TransactionsService {
 
       if (tx.type === TransactionType.CARD_SPEND) {
         tx.metadata.vehiclePlate = tx.metadata.vehiclePlate || tx.vehicle?.plateNumber || 'Unknown Vehicle';
+        const hasIotDevice = Boolean(tx.vehicle?.imei && String(tx.vehicle.imei).trim());
+        tx.metadata.hasIotDevice = hasIotDevice;
 
-        const obsMatch = obsByTxId.get(tx.id);
-        const gpsMatch = gpsStationByTxId.get(tx.id);
+        if (!hasIotDevice) {
+          tx.metadata.station = 'No device installed';
+        } else {
+          const obsMatch = obsByTxId.get(tx.id);
+          const gpsMatch = gpsStationByTxId.get(tx.id);
 
-        let stationName = obsMatch?.stationName || gpsMatch?.stationName || tx.merchantName;
-        if (stationName && stationName.toLowerCase() === 'unknown station') {
-          stationName = null;
-        }
-        if (!stationName && tx.description && tx.description.includes('/')) {
-          const parts = tx.description.split('/');
-          if (parts.length > 1) {
-            stationName = parts[1].trim();
+          let stationName = obsMatch?.stationName || gpsMatch?.stationName || tx.merchantName;
+          if (stationName && stationName.toLowerCase() === 'unknown station') {
+            stationName = null;
           }
-        }
-        if (!stationName && tx.metadata?.onafriqData?.referenceInformation) {
-          stationName = tx.metadata.onafriqData.referenceInformation;
-        }
+          if (!stationName && tx.description && tx.description.includes('/')) {
+            const parts = tx.description.split('/');
+            if (parts.length > 1) {
+              stationName = parts[1].trim();
+            }
+          }
+          if (!stationName && tx.metadata?.onafriqData?.referenceInformation) {
+            stationName = tx.metadata.onafriqData.referenceInformation;
+          }
 
-        const resolvedAddress =
-          obsMatch?.location ||
-          gpsMatch?.location ||
-          tx.metadata.stationAddress ||
-          (obsMatch?.stationState ? `${obsMatch.stationState}, Nigeria` : null) ||
-          (gpsMatch?.state ? `${gpsMatch.state}, Nigeria` : null);
+          const resolvedAddress =
+            obsMatch?.location ||
+            gpsMatch?.location ||
+            tx.metadata.stationAddress ||
+            (obsMatch?.stationState ? `${obsMatch.stationState}, Nigeria` : null) ||
+            (gpsMatch?.state ? `${gpsMatch.state}, Nigeria` : null);
 
-        tx.merchantName = stationName || tx.merchantName || null;
-        tx.metadata.station = stationName || tx.metadata.station || null;
-        if (resolvedAddress) {
-          tx.metadata.stationAddress = resolvedAddress;
+          tx.merchantName = stationName || tx.merchantName || null;
+          tx.metadata.station = stationName || tx.metadata.station || null;
+          if (resolvedAddress) {
+            tx.metadata.stationAddress = resolvedAddress;
+          }
         }
         // Clear legacy hardcoded 731.71 fallback so modal computes live State Benchmark price & Est. Litres
         if (Number(tx.metadata.price) === 731.71) {

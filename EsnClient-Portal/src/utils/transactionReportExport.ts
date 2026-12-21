@@ -24,6 +24,7 @@ export interface TransactionReportRow {
   RUN?: string | number;
   COUNTRY?: string;
   REFERENCE?: string;
+  FILLING_STATION?: string;
   PLATE_NUMBER?: string;
   VEHICLE_MAKE?: string;
   VEHICLE_MODEL?: string;
@@ -157,6 +158,7 @@ export const exportTransactionReportCsv = (
   const tableHeaders = [
     'Plate Number',
     'Vehicle',
+    'Filling Station',
     'Card',
     'Last Four Digits',
     'Contract',
@@ -212,6 +214,7 @@ export const exportTransactionReportCsv = (
       const rowValues = [
         r.PLATE_NUMBER || plate,
         rowVehicle,
+        r.FILLING_STATION || 'No device installed',
         rowCard,
         r.LAST_FO || '-',
         r.CONTRACT || '-',
@@ -240,7 +243,7 @@ export const exportTransactionReportCsv = (
     csvLines.push([
       escapeCsv(`SUBTOTAL FOR ${plate}:`),
       escapeCsv(`${groupRows.length} Transactions`),
-      '""', '""', '""', '""', '""', '""', '""', '""', '""', '""', '""', '""', '""',
+      '""', '""', '""', '""', '""', '""', '""', '""', '""', '""', '""', '""', '""', '""',
       escapeCsv('Subtotal Spend:'),
       escapeCsv(groupSpend.toFixed(2)),
       escapeCsv(groupFees.toFixed(2)),
