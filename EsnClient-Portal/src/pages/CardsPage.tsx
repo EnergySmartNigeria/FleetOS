@@ -370,9 +370,11 @@ const CardsPage: React.FC = () => {
             const totalBalance = allCardsList.reduce((sum, c) => sum + (Number(c.balance) || 0), 0);
             const totalUsedToday = allCardsList.reduce((sum, c) => sum + (Number(c.usedToday) || 0), 0);
             const avgBalance = allCardsList.length > 0 ? totalBalance / allCardsList.length : 0;
+            const lowBalanceThreshold =
+              Number((user as any)?.company?.lowBalanceThreshold ?? (user as any)?.lowBalanceThreshold ?? 25000) || 25000;
             const lowBalanceCards = allCardsList.filter((c) => {
               const st = (c.status || '').toLowerCase();
-              return (st === 'active' || !!c.activatedAt) && (Number(c.balance) || 0) < 50000;
+              return (st === 'active' || !!c.activatedAt) && (Number(c.balance) || 0) <= lowBalanceThreshold;
             });
 
             const barData = [...allCardsList]
@@ -409,7 +411,9 @@ const CardsPage: React.FC = () => {
                     <p className='text-xs text-gray-500 mt-1'>Portfolio average</p>
                   </div>
                   <div className='bg-white rounded-2xl p-4 border border-gray-200 shadow-sm'>
-                    <p className='text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1'>Low Balance (&lt;₦50k)</p>
+                    <p className='text-[10px] font-bold text-gray-400 uppercase tracking-widest mb-1'>
+                      Low Balance (≤₦{lowBalanceThreshold.toLocaleString()})
+                    </p>
                     <p className={`text-xl font-black ${lowBalanceCards.length > 0 ? 'text-red-600' : 'text-emerald-600'}`}>
                       {lowBalanceCards.length} {lowBalanceCards.length === 1 ? 'card' : 'cards'}
                     </p>

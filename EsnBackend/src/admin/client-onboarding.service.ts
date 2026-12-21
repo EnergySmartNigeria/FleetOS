@@ -285,7 +285,7 @@ export class ClientOnboardingService implements OnModuleInit {
             contactEmail: payload.contactEmail.trim().toLowerCase(),
             contactPhone: payload.contactPhone?.trim() || undefined,
             password: payload.password,
-            lowBalanceThreshold: Number(payload.lowBalanceThreshold ?? 5000),
+            lowBalanceThreshold: Number(payload.lowBalanceThreshold ?? 25000),
             maintenanceMode: payload.maintenanceMode || 'esn_partner',
             preferredMaintenancePartnerName: payload.preferredMaintenancePartnerName,
             preferredMaintenancePartnerPhone: payload.preferredMaintenancePartnerPhone,

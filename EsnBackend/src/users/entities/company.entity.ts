@@ -47,8 +47,8 @@ export class Company {
     @Column({ nullable: true })
     logoUrl: string;
 
-    @ApiProperty({ example: 5000, description: 'Low balance alert threshold per card in NGN (set at onboarding)', required: false })
-    @Column({ type: 'decimal', precision: 12, scale: 2, default: 5000 })
+    @ApiProperty({ example: 25000, description: 'Low balance alert threshold per card in NGN (set at onboarding, default 25,000)', required: false })
+    @Column({ type: 'decimal', precision: 12, scale: 2, default: 25000 })
     lowBalanceThreshold: number;
 
     @ApiProperty({ description: 'Remaining prepaid AI credits (1 credit = 1,000 tokens)', default: 0 })

@@ -104,7 +104,7 @@ export class CompaniesService implements OnModuleInit {
             legalName: dto.legalName,
             contactEmail: dto.contactEmail,
             contactPhone: dto.contactPhone?.trim() || undefined,
-            lowBalanceThreshold: dto.lowBalanceThreshold ?? 5000,
+            lowBalanceThreshold: dto.lowBalanceThreshold ?? 25000,
             regions: normalizedRegions,
             preferences,
         });

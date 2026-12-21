@@ -177,7 +177,7 @@ const CompanyPage: React.FC = () => {
     contactPhone: '',
     password: '',
     confirmPassword: '',
-    lowBalanceThreshold: 5000,
+    lowBalanceThreshold: 25000,
     regions: ['Lagos'],
     productTier: 'FLEETOS',
     maintenanceMode: 'esn_partner',
@@ -197,7 +197,7 @@ const CompanyPage: React.FC = () => {
     legalName: '',
     contactEmail: '',
     contactPhone: '',
-    lowBalanceThreshold: 5000,
+    lowBalanceThreshold: 25000,
     regions: [],
     productTier: 'FLEETOS',
     currentLogoUrl: undefined,
@@ -304,7 +304,7 @@ const CompanyPage: React.FC = () => {
         contactPhone: '',
         password: '',
         confirmPassword: '',
-        lowBalanceThreshold: 5000,
+        lowBalanceThreshold: 25000,
         productTier: 'FLEETOS',
         maintenanceMode: 'esn_partner',
         preferredMaintenanceVendorId: '',
@@ -393,7 +393,7 @@ const CompanyPage: React.FC = () => {
       legalName: company.legalName,
       contactEmail: company.contactEmail,
       contactPhone: company.contactPhone || '',
-      lowBalanceThreshold: company.lowBalanceThreshold ?? 5000,
+      lowBalanceThreshold: company.lowBalanceThreshold ?? 25000,
       regions: Array.isArray((company as any).regions) ? (company as any).regions : [],
       productTier: (company.preferences as any)?.productTier === 'FLEETOS_LITE' ? 'FLEETOS_LITE' : 'FLEETOS',
       currentLogoUrl: company.logoUrl,
@@ -1045,7 +1045,7 @@ const CompanyPage: React.FC = () => {
                       </div>
                       <div className="c360-kv-row">
                         <span>Low Balance Threshold</span>
-                        <strong>{formatCurrency(comp.lowBalanceThreshold ?? 5000)}</strong>
+                        <strong>{formatCurrency(comp.lowBalanceThreshold ?? 25000)}</strong>
                       </div>
                       <div className="c360-kv-row">
                         <span>All-Time Card Spend</span>
@@ -1138,7 +1138,7 @@ const CompanyPage: React.FC = () => {
                   min={0}
                   step={500}
                   required
-                  value={editCompanyForm.lowBalanceThreshold ?? 5000}
+                  value={editCompanyForm.lowBalanceThreshold ?? 25000}
                   onChange={(e) => setEditCompanyForm({ ...editCompanyForm, lowBalanceThreshold: Number(e.target.value) })}
                 />
               </div>
@@ -1720,9 +1720,9 @@ const CompanyPage: React.FC = () => {
                   min={0}
                   step={500}
                   required
-                  value={newCompanyForm.lowBalanceThreshold ?? 5000}
+                  value={newCompanyForm.lowBalanceThreshold ?? 25000}
                   onChange={(e) => setNewCompanyForm({ ...newCompanyForm, lowBalanceThreshold: Number(e.target.value) })}
-                  placeholder="e.g. 5000"
+                  placeholder="e.g. 25000"
                 />
               </div>
             )}
@@ -1977,7 +1977,7 @@ const CompanyPage: React.FC = () => {
                 min={0}
                 step={500}
                 required
-                value={editCompanyForm.lowBalanceThreshold ?? 5000}
+                value={editCompanyForm.lowBalanceThreshold ?? 25000}
                 onChange={(e) => setEditCompanyForm({ ...editCompanyForm, lowBalanceThreshold: Number(e.target.value) })}
               />
             </div>

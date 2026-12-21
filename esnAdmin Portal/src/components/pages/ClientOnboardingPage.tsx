@@ -126,7 +126,7 @@ const ClientOnboardingPage: React.FC = () => {
     financeContactPhone: '',
     fundingModel: 'PREPAID_WALLET' as 'PREPAID_WALLET' | 'CREDIT_LINE',
     billingCycle: 'MONTHLY' as 'MONTHLY' | 'BIWEEKLY' | 'WEEKLY',
-    lowBalanceThreshold: '10000',
+    lowBalanceThreshold: '25000',
     cardDeliveryMode: 'HQ_CENTRAL' as 'HQ_CENTRAL' | 'PER_REGION_HUB',
     maintenanceMode: 'esn_partner' as 'esn_partner' | 'in_house' | 'custom',
     preferredMaintenancePartnerName: '',
@@ -359,7 +359,7 @@ const ClientOnboardingPage: React.FC = () => {
     try {
       const res = await apiService.completeClientOnboarding({
         ...company,
-        lowBalanceThreshold: Number(company.lowBalanceThreshold || 5000),
+        lowBalanceThreshold: Number(company.lowBalanceThreshold || 25000),
         hubs,
         vehicles: vehicles
           .filter((v) => v.plateNumber.trim())
