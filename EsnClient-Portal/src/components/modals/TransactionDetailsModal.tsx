@@ -33,11 +33,18 @@ interface TransactionDetailsModalProps {
 
 const formatTransactionDateTime = (transaction: GeneralTransaction): string => {
   const tMeta: any = transaction.metadata || {};
-  if (tMeta.transactionDate) {
-    const rawDate = String(tMeta.transactionDate);
+  const rawDateVal = (transaction as any).transactionDate || tMeta.transactionDate;
+  const rawTimeVal = (transaction as any).transactionTime || tMeta.transactionTime;
+  if (rawDateVal) {
+    const rawDate = String(rawDateVal);
     let formattedDate = rawDate;
     if (rawDate.length === 8 && !rawDate.includes('-') && !rawDate.includes('/')) {
       formattedDate = `${parseInt(rawDate.slice(4, 6), 10)}/${parseInt(rawDate.slice(6, 8), 10)}/${rawDate.slice(0, 4)}`;
+    } else if (rawDate.includes('-')) {
+      const parts = rawDate.split('-');
+      if (parts.length === 3) {
+        formattedDate = `${parseInt(parts[1], 10)}/${parseInt(parts[2], 10)}/${parts[0]}`;
+      }
     } else {
       const parsed = new Date(rawDate);
       if (!isNaN(parsed.getTime())) {
@@ -46,8 +53,8 @@ const formatTransactionDateTime = (transaction: GeneralTransaction): string => {
     }
 
     let timeStr = '';
-    if (tMeta.transactionTime) {
-      timeStr = String(tMeta.transactionTime).trim();
+    if (rawTimeVal) {
+      timeStr = String(rawTimeVal).trim();
       if (!timeStr.includes(':') && timeStr.length >= 4) {
         const hh = timeStr.slice(0, 2);
         const mm = timeStr.slice(2, 4);

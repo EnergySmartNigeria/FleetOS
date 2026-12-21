@@ -101,7 +101,7 @@ const TransactionsPage: React.FC = () => {
         return;
       }
 
-      const headers = ['DATE', 'CID', 'VEHICLE NO.', 'LAST_FO', 'FIRST_', 'LAST_', 'CARD_TYPE', 'TELLER', 'SUB_NUM', 'SUB_NAME', 'TRAN_ID', 'REF_NUM', 'TRAN_', 'TRAN_TYPE_', 'AMOUNT', 'FEES', 'RUN', 'COUNTRY', 'REFERENCE'];
+      const headers = ['DATE', 'CID', 'VEHICLE NO.', 'STATION / LOCATION', 'LAST_FO', 'FIRST_', 'LAST_', 'CARD_TYPE', 'TELLER', 'SUB_NUM', 'SUB_NAME', 'TRAN_ID', 'REF_NUM', 'TRAN_', 'TRAN_TYPE_', 'AMOUNT', 'FEES', 'RUN', 'COUNTRY', 'REFERENCE'];
 
       const escCsv = (val: string) => {
         if (!val) return '-';
@@ -163,10 +163,24 @@ const TransactionsPage: React.FC = () => {
         let country = holderProfile.country || tMeta.country || '-';
         if (country === 'NG' || country === 'NG ') country = 'Nigeria';
 
+        const stationVal =
+          tMeta.station ||
+          r.merchantName ||
+          tMeta.onafriqData?.merchantName ||
+          tMeta.onafriqData?.cardAcceptorNameLocation ||
+          tMeta.onafriqData?.referenceInformation ||
+          '';
+        const addrVal = tMeta.stationAddress || '';
+        const stationLocationCsv =
+          stationVal && addrVal && !String(stationVal).toLowerCase().includes(String(addrVal).toLowerCase())
+            ? `${stationVal} - ${addrVal}`
+            : stationVal || addrVal || '-';
+
         return [
             escCsv(dateStr),
             escCsv(r.onafriqAccountId || '-'),
             escCsv(fleetSummary.find((v: any) => v.onafriqAccountId === r.onafriqAccountId)?.plateNumber || 'Unassigned'),
+            escCsv(stationLocationCsv),
             escCsv(lastFo),
             escCsv(print.firstName || print.first_name || '-'),
             escCsv(print.lastName || print.last_name || '-'),
@@ -357,7 +371,7 @@ const TransactionsPage: React.FC = () => {
               <table className='w-full border-collapse'>
                 <thead>
                   <tr className='bg-gray-50/50 whitespace-nowrap'>
-                    {['DATE', 'CID', 'VEHICLE NO.', 'LAST_FO', 'FIRST_', 'LAST_', 'CARD_TYPE', 'TELLER', 'SUB_NUM', 'SUB_NAME', 'TRAN_ID', 'REF_NUM', 'TRAN_', 'TRAN_TYPE_', 'AMOUNT', 'FEES', 'RUN', 'COUNTRY', 'REFERENCE'].map(h => (
+                    {['DATE', 'CID', 'VEHICLE NO.', 'STATION / LOCATION', 'LAST_FO', 'FIRST_', 'LAST_', 'CARD_TYPE', 'TELLER', 'SUB_NUM', 'SUB_NAME', 'TRAN_ID', 'REF_NUM', 'TRAN_', 'TRAN_TYPE_', 'AMOUNT', 'FEES', 'RUN', 'COUNTRY', 'REFERENCE'].map(h => (
                       <th key={h} className='px-4 py-4 text-left text-[10px] font-bold text-gray-500 uppercase tracking-wider border-b border-gray-100'>
                         {h}
                       </th>
@@ -371,14 +385,14 @@ const TransactionsPage: React.FC = () => {
                   {isLoading ? (
                     [...Array(5)].map((_, i) => (
                       <tr key={i} className="animate-pulse">
-                        <td colSpan={19} className="px-8 py-6">
+                        <td colSpan={21} className="px-8 py-6">
                           <div className="h-12 bg-gray-100 rounded-xl w-full"></div>
                         </td>
                       </tr>
                     ))
                   ) : transactions.length === 0 ? (
                     <tr>
-                      <td colSpan={19} className="px-8 py-20 text-center">
+                      <td colSpan={21} className="px-8 py-20 text-center">
                         <div className='flex flex-col items-center justify-center space-y-4'>
                           <div className='w-16 h-16 bg-gray-50 rounded-full flex items-center justify-center text-gray-400'>
                             <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -450,6 +464,21 @@ const TransactionsPage: React.FC = () => {
                       let country = holderProfile.country || tMeta.country || '-';
                       if (country === 'NG' || country === 'NG ') country = 'Nigeria';
 
+                      const stationRaw =
+                        tMeta.station ||
+                        transaction.merchantName ||
+                        tMeta.onafriqData?.merchantName ||
+                        tMeta.onafriqData?.cardAcceptorNameLocation ||
+                        tMeta.onafriqData?.referenceInformation ||
+                        '';
+                      const stationAddrRaw = tMeta.stationAddress || '';
+                      const stationLocation =
+                        stationRaw &&
+                        stationAddrRaw &&
+                        !String(stationRaw).toLowerCase().includes(String(stationAddrRaw).toLowerCase())
+                          ? `${stationRaw} · ${stationAddrRaw}`
+                          : stationRaw || stationAddrRaw || '-';
+
                       return (
                       <tr key={transaction.id} className='group hover:bg-gray-50/50 transition-all cursor-default whitespace-nowrap'>
                         <td className='px-4 py-4'>
@@ -460,6 +489,19 @@ const TransactionsPage: React.FC = () => {
                         </td>
                         <td className='px-4 py-4'>
                           <span className='text-[12px] font-medium text-gray-600'>{fleetSummary.find((v: any) => v.onafriqAccountId === transaction.onafriqAccountId)?.plateNumber || 'Unassigned'}</span>
+                        </td>
+                        <td className='px-4 py-4 max-w-[240px] truncate' title={stationLocation}>
+                          {stationLocation !== '-' ? (
+                            <span className='inline-flex items-center gap-1.5 text-[12px] font-semibold text-gray-800'>
+                              <svg className="w-3.5 h-3.5 text-orange-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                              </svg>
+                              <span className='truncate'>{stationLocation}</span>
+                            </span>
+                          ) : (
+                            <span className='text-[12px] font-medium text-gray-400'>-</span>
+                          )}
                         </td>
                         <td className='px-4 py-4'>
                           <span className='text-[12px] font-medium text-gray-600'>{lastFo}</span>
