@@ -8,10 +8,12 @@ import { Trip } from '../trips/entities/trip.entity';
 import { Transaction } from '../transactions/entities/transaction.entity';
 import { FuelLog } from '../fuel/entities/fuel-log.entity';
 import { OnafriqCard } from '../onafriq/entities/onafriq-card.entity';
+import { FleetModule } from '../fleet/fleet.module';
 
 @Module({
     imports: [
         TypeOrmModule.forFeature([Report, ReportSchedule, Vehicle, Trip, Transaction, FuelLog, OnafriqCard]),
+        FleetModule,
     ],
     controllers: [],
     providers: [ReportsService],

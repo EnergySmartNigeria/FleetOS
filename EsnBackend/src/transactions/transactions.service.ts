@@ -12,6 +12,7 @@ import { UsersService } from '../users/users.service'; // Assuming UsersService 
 import { OnafriqCard } from '../onafriq/entities/onafriq-card.entity';
 import { Vehicle } from '../fleet/entities/vehicle.entity';
 import { FuelTransaction } from './entities/fuel-transaction.entity';
+import { GeocodingService } from '../fleet/geocoding.service';
 
 @Injectable()
 export class TransactionsService {
@@ -27,6 +28,7 @@ export class TransactionsService {
     private readonly onafriqService: OnafriqService,
     private readonly fleetService: FleetService,
     private readonly usersService: UsersService, // Inject UsersService
+    private readonly geocodingService: GeocodingService,
   ) { }
 
   /**
@@ -340,13 +342,18 @@ export class TransactionsService {
       }
     }
 
-    // 2. For card_spend rows without an observation or real merchantName, match nearest fuel_station from vehicle GPS at swipe time
+    // 2. For card_spend rows without a named station (or with a "Fuel Station (...)" placeholder), match nearest fuel_station or ArcGIS Gas Station POI from vehicle GPS
+    const isPlaceholderStation = (name?: string | null) => {
+      const s = String(name || '').trim().toLowerCase();
+      return !s || s === 'unknown station' || s === 'no device installed' || s.startsWith('fuel station (');
+    };
     const gpsStationByTxId = new Map<string, { stationName: string; location: string | null; state: string | null }>();
     const needGpsLookup = data.filter((tx) => {
       if (tx.type !== TransactionType.CARD_SPEND) return false;
-      if (obsByTxId.has(tx.id)) return false;
+      const obsHit = obsByTxId.get(tx.id);
+      if (obsHit && !isPlaceholderStation(obsHit.stationName)) return false;
       const existing = (tx.metadata?.station || tx.merchantName || '').trim();
-      if (existing && existing.toLowerCase() !== 'unknown station' && existing.toLowerCase() !== 'no device installed') return false;
+      if (!isPlaceholderStation(existing)) return false;
       const cardForTx = cards.find(c => c.onafriqAccountId === tx.onafriqAccountId);
       const resolvedVid = tx.vehicleId || cardForTx?.vehicleId;
       return Boolean(resolvedVid);
@@ -359,55 +366,63 @@ export class TransactionsService {
            FROM fuel_stations
            WHERE latitude IS NOT NULL AND longitude IS NOT NULL`,
         );
-        if (allStations.length > 0) {
-          for (const tx of needGpsLookup) {
-            const cardForTx = cards.find(c => c.onafriqAccountId === tx.onafriqAccountId);
-            const resolvedVid = tx.vehicleId || cardForTx?.vehicleId;
-            if (!resolvedVid) continue;
-            const swipeDateStr = tx.transactionDate
-              ? `${tx.transactionDate}T${tx.transactionTime || '12:00:00'}Z`
-              : tx.createdAt?.toISOString?.() || null;
-            if (!swipeDateStr) continue;
-            const swipeTime = new Date(swipeDateStr);
-            if (isNaN(swipeTime.getTime())) continue;
+        for (const tx of needGpsLookup) {
+          const cardForTx = cards.find(c => c.onafriqAccountId === tx.onafriqAccountId);
+          const resolvedVid = tx.vehicleId || cardForTx?.vehicleId;
+          if (!resolvedVid) continue;
+          const swipeDateStr = tx.transactionDate
+            ? `${tx.transactionDate}T${tx.transactionTime || '12:00:00'}Z`
+            : tx.createdAt?.toISOString?.() || null;
+          if (!swipeDateStr) continue;
+          const swipeTime = new Date(swipeDateStr);
+          if (isNaN(swipeTime.getTime())) continue;
 
-            const pingRows = await this.transactionRepository.query(
-              `SELECT latitude, longitude
-               FROM telemetry_logs
-               WHERE "vehicleId" = $1
-                 AND latitude IS NOT NULL AND longitude IS NOT NULL
-                 AND "timestamp" BETWEEN $2::timestamp - INTERVAL '45 minutes' AND $2::timestamp + INTERVAL '45 minutes'
-               ORDER BY ABS(EXTRACT(EPOCH FROM ("timestamp" - $2::timestamp))) ASC
-               LIMIT 1`,
-              [resolvedVid, swipeTime.toISOString()],
-            );
-            const ping = pingRows[0];
-            if (!ping) continue;
-            const pLat = Number(ping.latitude);
-            const pLng = Number(ping.longitude);
-            if (!pLat && !pLng) continue;
+          const pingRows = await this.transactionRepository.query(
+            `SELECT latitude, longitude
+             FROM telemetry_logs
+             WHERE "vehicleId" = $1
+               AND latitude IS NOT NULL AND longitude IS NOT NULL
+               AND "timestamp" BETWEEN $2::timestamp - INTERVAL '45 minutes' AND $2::timestamp + INTERVAL '45 minutes'
+             ORDER BY ABS(EXTRACT(EPOCH FROM ("timestamp" - $2::timestamp))) ASC
+             LIMIT 1`,
+            [resolvedVid, swipeTime.toISOString()],
+          );
+          const ping = pingRows[0];
+          if (!ping) continue;
+          const pLat = Number(ping.latitude);
+          const pLng = Number(ping.longitude);
+          if (!pLat && !pLng) continue;
 
-            let bestStation: any = null;
-            let bestDistM = 350; // within 350m of an approved filling station
-            for (const st of allStations) {
-              const sLat = Number(st.latitude);
-              const sLng = Number(st.longitude);
-              const dLat = ((sLat - pLat) * Math.PI) / 180;
-              const dLng = ((sLng - pLng) * Math.PI) / 180;
-              const a =
-                Math.sin(dLat / 2) ** 2 +
-                Math.cos((pLat * Math.PI) / 180) * Math.cos((sLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
-              const distM = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-              if (distM < bestDistM) {
-                bestDistM = distM;
-                bestStation = st;
-              }
+          let bestStation: any = null;
+          let bestDistM = 350; // within 350m of an approved filling station
+          for (const st of allStations) {
+            const sLat = Number(st.latitude);
+            const sLng = Number(st.longitude);
+            const dLat = ((sLat - pLat) * Math.PI) / 180;
+            const dLng = ((sLng - pLng) * Math.PI) / 180;
+            const a =
+              Math.sin(dLat / 2) ** 2 +
+              Math.cos((pLat * Math.PI) / 180) * Math.cos((sLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+            const distM = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            if (distM < bestDistM) {
+              bestDistM = distM;
+              bestStation = st;
             }
-            if (bestStation) {
+          }
+          if (bestStation) {
+            gpsStationByTxId.set(tx.id, {
+              stationName: bestStation.name,
+              location: bestStation.location || null,
+              state: bestStation.state || null,
+            });
+          } else {
+            // Fallback to Esri ArcGIS World Geocoder Gas Station POI (cached 24h)
+            const arcStation = await this.geocodingService.findNearestGasStationArcGIS(pLat, pLng, 450);
+            if (arcStation) {
               gpsStationByTxId.set(tx.id, {
-                stationName: bestStation.name,
-                location: bestStation.location || null,
-                state: bestStation.state || null,
+                stationName: arcStation.name,
+                location: arcStation.address || null,
+                state: arcStation.state || null,
               });
             }
           }
@@ -445,7 +460,15 @@ export class TransactionsService {
           const obsMatch = obsByTxId.get(tx.id);
           const gpsMatch = gpsStationByTxId.get(tx.id);
 
-          let stationName = obsMatch?.stationName || gpsMatch?.stationName || tx.merchantName;
+          const obsNameClean =
+            obsMatch?.stationName && !isPlaceholderStation(obsMatch.stationName)
+              ? obsMatch.stationName
+              : null;
+          let stationName =
+            obsNameClean ||
+            gpsMatch?.stationName ||
+            (obsMatch?.stationName ? obsMatch.stationName.replace(/\s*—\s*Confirm Name$/i, '').trim() : null) ||
+            tx.merchantName;
           if (stationName && stationName.toLowerCase() === 'unknown station') {
             stationName = null;
           }

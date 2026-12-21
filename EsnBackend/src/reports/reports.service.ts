@@ -13,6 +13,7 @@ import { FuelLog } from '../fuel/entities/fuel-log.entity';
 import { OnafriqCard } from '../onafriq/entities/onafriq-card.entity';
 import { CardStatus } from '../common/enums/card-status.enum';
 import { EmailService } from '../email/email.service';
+import { GeocodingService } from '../fleet/geocoding.service';
 import { parseWatTimestamp } from '../common/utils/onafriq-time.util';
 
 // Report type metadata
@@ -48,6 +49,7 @@ export class ReportsService {
         @InjectRepository(OnafriqCard)
         private readonly cardRepository: Repository<OnafriqCard>,
         private readonly emailService: EmailService,
+        private readonly geocodingService: GeocodingService,
     ) {}
 
     // ── Dashboard Stats ──────────────────────────────────────────────────────
@@ -605,13 +607,19 @@ export class ReportsService {
             }
         }
 
+        const isPlaceholderStation = (name?: string | null) => {
+            const s = String(name || '').trim().toLowerCase();
+            return !s || s === 'unknown station' || s === 'no device installed' || s.startsWith('fuel station (');
+        };
+
         const iotTxnsNeedingGps = txns
             .filter((r: any) => {
                 const hasDevice = Boolean(r.vehicleImei && String(r.vehicleImei).trim());
                 if (!hasDevice || !r.resolvedVehicleId) return false;
-                if (obsByTxId.has(r.id)) return false;
+                const obsHit = obsByTxId.get(r.id);
+                if (obsHit && !isPlaceholderStation(obsHit.stationName)) return false;
                 const existing = (r.tMetadata?.station || r.merchantName || '').trim();
-                return !existing || existing.toLowerCase() === 'unknown station';
+                return isPlaceholderStation(existing);
             })
             .slice(0, 200);
 
@@ -622,52 +630,59 @@ export class ReportsService {
                      FROM fuel_stations
                      WHERE latitude IS NOT NULL AND longitude IS NOT NULL`,
                 );
-                if (allStations.length > 0) {
-                    for (const r of iotTxnsNeedingGps) {
-                        const dateIso = r.transactionDate
-                            ? `${typeof r.transactionDate === 'string' ? r.transactionDate : r.transactionDate.toISOString().slice(0, 10)}T${r.transactionTime || '12:00:00'}Z`
-                            : r.createdAt?.toISOString?.() || null;
-                        if (!dateIso) continue;
-                        const swipeTime = new Date(dateIso);
-                        if (isNaN(swipeTime.getTime())) continue;
+                for (const r of iotTxnsNeedingGps) {
+                    const dateIso = r.transactionDate
+                        ? `${typeof r.transactionDate === 'string' ? r.transactionDate : r.transactionDate.toISOString().slice(0, 10)}T${r.transactionTime || '12:00:00'}Z`
+                        : r.createdAt?.toISOString?.() || null;
+                    if (!dateIso) continue;
+                    const swipeTime = new Date(dateIso);
+                    if (isNaN(swipeTime.getTime())) continue;
 
-                        const pingRows = await this.transactionRepository.query(
-                            `SELECT latitude, longitude
-                             FROM telemetry_logs
-                             WHERE "vehicleId" = $1
-                               AND latitude IS NOT NULL AND longitude IS NOT NULL
-                               AND "timestamp" BETWEEN $2::timestamp - INTERVAL '45 minutes' AND $2::timestamp + INTERVAL '45 minutes'
-                             ORDER BY ABS(EXTRACT(EPOCH FROM ("timestamp" - $2::timestamp))) ASC
-                             LIMIT 1`,
-                            [r.resolvedVehicleId, swipeTime.toISOString()],
-                        );
-                        const ping = pingRows[0];
-                        if (!ping) continue;
-                        const pLat = Number(ping.latitude);
-                        const pLng = Number(ping.longitude);
-                        if (!pLat && !pLng) continue;
+                    const pingRows = await this.transactionRepository.query(
+                        `SELECT latitude, longitude
+                         FROM telemetry_logs
+                         WHERE "vehicleId" = $1
+                           AND latitude IS NOT NULL AND longitude IS NOT NULL
+                           AND "timestamp" BETWEEN $2::timestamp - INTERVAL '45 minutes' AND $2::timestamp + INTERVAL '45 minutes'
+                         ORDER BY ABS(EXTRACT(EPOCH FROM ("timestamp" - $2::timestamp))) ASC
+                         LIMIT 1`,
+                        [r.resolvedVehicleId, swipeTime.toISOString()],
+                    );
+                    const ping = pingRows[0];
+                    if (!ping) continue;
+                    const pLat = Number(ping.latitude);
+                    const pLng = Number(ping.longitude);
+                    if (!pLat && !pLng) continue;
 
-                        let bestStation: any = null;
-                        let bestDistM = 350;
-                        for (const st of allStations) {
-                            const sLat = Number(st.latitude);
-                            const sLng = Number(st.longitude);
-                            const dLat = ((sLat - pLat) * Math.PI) / 180;
-                            const dLng = ((sLng - pLng) * Math.PI) / 180;
-                            const a =
-                                Math.sin(dLat / 2) ** 2 +
-                                Math.cos((pLat * Math.PI) / 180) * Math.cos((sLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
-                            const distM = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-                            if (distM < bestDistM) {
-                                bestDistM = distM;
-                                bestStation = st;
-                            }
+                    let bestStation: any = null;
+                    let bestDistM = 350;
+                    for (const st of allStations) {
+                        const sLat = Number(st.latitude);
+                        const sLng = Number(st.longitude);
+                        const dLat = ((sLat - pLat) * Math.PI) / 180;
+                        const dLng = ((sLng - pLng) * Math.PI) / 180;
+                        const a =
+                            Math.sin(dLat / 2) ** 2 +
+                            Math.cos((pLat * Math.PI) / 180) * Math.cos((sLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+                        const distM = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+                        if (distM < bestDistM) {
+                            bestDistM = distM;
+                            bestStation = st;
                         }
-                        if (bestStation) {
+                    }
+                    if (bestStation) {
+                        gpsStationByTxId.set(r.id, {
+                            stationName: bestStation.name,
+                            location: bestStation.location || null,
+                            state: bestStation.state || null,
+                        });
+                    } else {
+                        const arcStation = await this.geocodingService.findNearestGasStationArcGIS(pLat, pLng, 450);
+                        if (arcStation) {
                             gpsStationByTxId.set(r.id, {
-                                stationName: bestStation.name,
-                                location: bestStation.location || null,
-                                state: bestStation.state || null,
+                                stationName: arcStation.name,
+                                location: arcStation.address || null,
+                                state: arcStation.state || null,
                             });
                         }
                     }
@@ -759,11 +774,16 @@ export class ReportsService {
                 if (hasIotDevice) {
                     const obsMatch = obsByTxId.get(r.id);
                     const gpsMatch = gpsStationByTxId.get(r.id);
+                    const obsClean =
+                        obsMatch?.stationName && !isPlaceholderStation(obsMatch.stationName)
+                            ? obsMatch.stationName
+                            : null;
                     const rawStation =
-                        obsMatch?.stationName ||
+                        obsClean ||
                         gpsMatch?.stationName ||
-                        (tMeta.station && String(tMeta.station).toLowerCase() !== 'unknown station' ? tMeta.station : null) ||
-                        (r.merchantName && String(r.merchantName).toLowerCase() !== 'unknown station' ? r.merchantName : null) ||
+                        (obsMatch?.stationName ? obsMatch.stationName.replace(/\s*—\s*Confirm Name$/i, '').trim() : null) ||
+                        (tMeta.station && !isPlaceholderStation(tMeta.station) ? tMeta.station : null) ||
+                        (r.merchantName && !isPlaceholderStation(r.merchantName) ? r.merchantName : null) ||
                         tMeta.onafriqData?.merchantName ||
                         tMeta.onafriqData?.referenceInformation ||
                         null;

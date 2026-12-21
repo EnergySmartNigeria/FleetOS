@@ -8,6 +8,20 @@ export class GeocodingService {
     // In-memory cache with TTL for BOTH hits (24h) and misses (6h) to prevent repeated external calls
     private readonly locationCache = new Map<string, { coords: { lat: number; lng: number } | null; expiresAt: number }>();
     private readonly reverseCache = new Map<string, { value: string | null; expiresAt: number }>();
+    private readonly gasStationCache = new Map<
+        string,
+        {
+            value: {
+                name: string;
+                address: string | null;
+                state: string | null;
+                latitude: number;
+                longitude: number;
+                distanceMeters: number;
+            } | null;
+            expiresAt: number;
+        }
+    >();
     private readonly providerCooldownUntil: Record<string, number> = {};
     private static readonly COORD_REGEX = /^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/;
     private static readonly HIT_TTL_MS = 24 * 60 * 60 * 1000;
@@ -259,5 +273,101 @@ export class GeocodingService {
                 Math.sin(dLon / 2);
         const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
         return Math.round(R * c * 1.3 * 10) / 10;
+    }
+
+    /**
+     * Find the nearest named filling station (Gas Station POI) via Esri ArcGIS World Geocoder.
+     * Cached by ~110m GPS grid cell for 24h (hits) / 6h (misses).
+     */
+    async findNearestGasStationArcGIS(
+        lat: number,
+        lng: number,
+        maxDistanceMeters = 450,
+    ): Promise<{
+        name: string;
+        address: string | null;
+        state: string | null;
+        latitude: number;
+        longitude: number;
+        distanceMeters: number;
+    } | null> {
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+            return null;
+        }
+        const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+        const cached = this.gasStationCache.get(key);
+        if (cached && cached.expiresAt > Date.now()) {
+            return cached.value;
+        }
+
+        if (this.isCoolingDown('arcgis_poi')) {
+            return null;
+        }
+
+        const genericNames = new Set([
+            'gas station',
+            'petrol station',
+            'filling station',
+            'fuel station',
+            'fuel',
+            'station',
+            'service station',
+        ]);
+
+        try {
+            const url =
+                `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates` +
+                `?f=json&category=Gas%20Station&location=${lng},${lat}&maxLocations=6&outFields=PlaceName,Place_addr,Region,City`;
+            const res = await firstValueFrom(this.httpService.get(url, { timeout: 5000 }));
+            const candidates: any[] = Array.isArray(res.data?.candidates) ? res.data.candidates : [];
+
+            let best: {
+                name: string;
+                address: string | null;
+                state: string | null;
+                latitude: number;
+                longitude: number;
+                distanceMeters: number;
+            } | null = null;
+
+            for (const cand of candidates) {
+                const cLat = Number(cand?.location?.y);
+                const cLng = Number(cand?.location?.x);
+                if (!Number.isFinite(cLat) || !Number.isFinite(cLng)) continue;
+
+                const dLat = ((cLat - lat) * Math.PI) / 180;
+                const dLng = ((cLng - lng) * Math.PI) / 180;
+                const a =
+                    Math.sin(dLat / 2) ** 2 +
+                    Math.cos((lat * Math.PI) / 180) * Math.cos((cLat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+                const distM = 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+                if (distM > maxDistanceMeters) continue;
+
+                const rawName = String(cand?.attributes?.PlaceName || cand?.address || '').trim();
+                if (!rawName || genericNames.has(rawName.toLowerCase())) continue;
+
+                if (!best || distM < best.distanceMeters) {
+                    const addr = String(cand?.attributes?.Place_addr || cand?.address || '').trim() || null;
+                    const region = String(cand?.attributes?.Region || '').trim() || null;
+                    best = {
+                        name: rawName,
+                        address: addr,
+                        state: region,
+                        latitude: cLat,
+                        longitude: cLng,
+                        distanceMeters: Math.round(distM),
+                    };
+                }
+            }
+
+            this.gasStationCache.set(key, {
+                value: best,
+                expiresAt: Date.now() + (best ? GeocodingService.HIT_TTL_MS : GeocodingService.MISS_TTL_MS),
+            });
+            return best;
+        } catch (err) {
+            this.noteProviderError('arcgis_poi', err, `GasStation[${lat},${lng}]`);
+            return null;
+        }
     }
 }
