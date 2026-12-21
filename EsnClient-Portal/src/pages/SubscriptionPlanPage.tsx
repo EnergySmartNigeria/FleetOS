@@ -1,19 +1,34 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Crown, MapPin, Sparkles, Video, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Check, Crown, MapPin, Sparkles, Video, ShieldCheck, ArrowRight, Calculator } from 'lucide-react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
-import { useAppSelector } from '@/store';
+import { useAppDispatch, useAppSelector } from '@/store';
+import { fetchFleetSummary } from '@/store/slices/vehiclesSlice';
 import { isFleetOsLiteMode } from '@/utils/platformMode';
 import api from '@/services/api';
 
 const ADVANCED_PRICE_MONTHLY = 7000;
 
+const AI_ADDON_PACKS = [
+  { code: 'NONE', label: 'None (Use 6 Free Rule Agents)', price: 0 },
+  { code: 'AI_STARTER', label: 'AI Starter Pack (500 credits)', price: 15000 },
+  { code: 'AI_BUSINESS', label: 'AI Business Pack (1,500 credits)', price: 35000 },
+  { code: 'AI_ENTERPRISE', label: 'AI Enterprise Pack (4,000 credits)', price: 75000 },
+] as const;
+
 const SubscriptionPlanPage: React.FC = () => {
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
   const { user } = useAppSelector((state) => state.auth);
+  const { fleetSummary } = useAppSelector((state) => state.vehicles);
   const isLite = isFleetOsLiteMode(user);
+
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
+  const [fleetUnits, setFleetUnits] = useState<number>(1);
+  const [months, setMonths] = useState<number>(1);
+  const [aiAddonCode, setAiAddonCode] = useState<string>('NONE');
+
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [contactPhone, setContactPhone] = useState('');
   const [notes, setNotes] = useState('');
@@ -21,8 +36,28 @@ const SubscriptionPlanPage: React.FC = () => {
   const [submittedMsg, setSubmittedMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!fleetSummary || fleetSummary.length === 0) {
+      dispatch(fetchFleetSummary());
+    }
+  }, [dispatch, fleetSummary]);
+
   const displayedPrice =
     billingCycle === 'monthly' ? ADVANCED_PRICE_MONTHLY : ADVANCED_PRICE_MONTHLY * 12;
+
+  const selectedAiAddon = useMemo(
+    () => AI_ADDON_PACKS.find((p) => p.code === aiAddonCode) || AI_ADDON_PACKS[0],
+    [aiAddonCode],
+  );
+
+  const calc = useMemo(() => {
+    const safeUnits = Math.max(1, Math.min(500, Number(fleetUnits) || 1));
+    const safeMonths = Math.max(1, Math.min(36, Number(months) || 1));
+    const monthlyPlanCost = safeUnits * ADVANCED_PRICE_MONTHLY;
+    const totalPlanCost = monthlyPlanCost * safeMonths;
+    const totalEstimated = totalPlanCost + selectedAiAddon.price;
+    return { safeUnits, safeMonths, monthlyPlanCost, totalPlanCost, totalEstimated };
+  }, [fleetUnits, months, selectedAiAddon]);
 
   const handleRequestUpgrade = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,12 +66,15 @@ const SubscriptionPlanPage: React.FC = () => {
     try {
       await api
         .post('/client/support/tickets', {
-          subject: `Subscription Upgrade: Fleet Intelligence OS Advanced (${billingCycle === 'monthly' ? '₦7,000/fleet/month' : '₦84,000/fleet/year'})`,
+          subject: `Subscription Upgrade: Fleet Intelligence OS Advanced (Est. ₦${calc.totalEstimated.toLocaleString()})`,
           category: 'Billing & Subscriptions',
           description: [
             `Company: ${(user as any)?.companyName || user?.email || 'Client Account'}`,
-            `Requested Plan: Fleet Intelligence OS Advanced`,
-            `Billing Cycle: ${billingCycle === 'monthly' ? 'Monthly (₦7,000 / fleet / month)' : 'Annual (₦84,000 / fleet / year)'}`,
+            `Requested Plan: Fleet Intelligence OS Advanced (₦7,000 / fleet / month)`,
+            `Fleet Units: ${calc.safeUnits}`,
+            `Duration: ${calc.safeMonths} month${calc.safeMonths > 1 ? 's' : ''}`,
+            `AI Credit Pack Add-on: ${selectedAiAddon.label} (₦${selectedAiAddon.price.toLocaleString()})`,
+            `Estimated Total: ₦${calc.totalEstimated.toLocaleString()}`,
             contactPhone.trim() ? `Contact Phone: ${contactPhone.trim()}` : null,
             notes.trim() ? `Notes: ${notes.trim()}` : null,
           ]
@@ -48,7 +86,7 @@ const SubscriptionPlanPage: React.FC = () => {
       setContactPhone('');
       setNotes('');
       setSubmittedMsg(
-        'Your Fleet Intelligence OS Advanced subscription request has been logged. Our ESN Billing team will activate your plan and send your invoice shortly.',
+        `Your Fleet Intelligence OS Advanced request (Est. ₦${calc.totalEstimated.toLocaleString()}) has been logged. Our ESN Billing team will activate your plan and send your invoice shortly.`,
       );
     } catch (err: any) {
       setErrorMsg(err?.response?.data?.message || 'Unable to submit request right now.');
@@ -73,7 +111,7 @@ const SubscriptionPlanPage: React.FC = () => {
                 Fleet Intelligence OS Plans
               </h1>
               <p className="text-sm text-gray-500 mt-1 max-w-2xl">
-                Unlock real-time Driver Camera monitoring, autonomous AI Agents, and live motion tracking for your entire fleet at a flat per-fleet rate.
+                Unlock real-time Driver Camera monitoring, autonomous AI Agents, and live motion tracking for your fleet at ₦7,000 per fleet per month.
               </p>
             </div>
 
@@ -81,7 +119,10 @@ const SubscriptionPlanPage: React.FC = () => {
             <div className="inline-flex items-center bg-white border border-gray-200 rounded-xl p-1 shadow-xs self-start md:self-auto">
               <button
                 type="button"
-                onClick={() => setBillingCycle('monthly')}
+                onClick={() => {
+                  setBillingCycle('monthly');
+                  setMonths(1);
+                }}
                 className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                   billingCycle === 'monthly'
                     ? 'bg-gray-900 text-white'
@@ -92,7 +133,10 @@ const SubscriptionPlanPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => setBillingCycle('annual')}
+                onClick={() => {
+                  setBillingCycle('annual');
+                  setMonths(12);
+                }}
                 className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                   billingCycle === 'annual'
                     ? 'bg-gray-900 text-white'
@@ -263,6 +307,147 @@ const SubscriptionPlanPage: React.FC = () => {
             </div>
           </div>
 
+          {/* Interactive Subscription Cost Estimator */}
+          <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs space-y-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-orange-50 border border-orange-200 text-orange-600 flex items-center justify-center shrink-0">
+                  <Calculator className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-gray-900">
+                    Fleet Intelligence OS Advanced Cost Estimator
+                  </h3>
+                  <p className="text-xs text-gray-500">
+                    Estimate your total subscription cost across fleets, billing duration, and optional AI Credit Packs
+                  </p>
+                </div>
+              </div>
+              {fleetSummary.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFleetUnits(fleetSummary.length)}
+                  className="text-xs font-semibold text-orange-600 hover:text-orange-700 underline self-start sm:self-auto"
+                >
+                  Use my current vehicle count ({fleetSummary.length})
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Inputs */}
+              <div className="lg:col-span-7 space-y-4">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-semibold text-gray-700">
+                      Number of Fleets / Units (₦7,000 / month each)
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={fleetUnits}
+                      onChange={(e) => setFleetUnits(Math.max(1, Number(e.target.value) || 1))}
+                      className="w-20 px-2.5 py-1 text-right text-sm font-bold border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    />
+                  </div>
+                  <input
+                    type="range"
+                    min={1}
+                    max={50}
+                    value={Math.min(50, fleetUnits)}
+                    onChange={(e) => setFleetUnits(Number(e.target.value))}
+                    className="w-full accent-orange-500 cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10px] text-gray-400">
+                    <span>1</span>
+                    <span>10</span>
+                    <span>25</span>
+                    <span>50+</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">Billing Duration</label>
+                    <select
+                      value={months}
+                      onChange={(e) => {
+                        const m = Number(e.target.value);
+                        setMonths(m);
+                        setBillingCycle(m === 12 ? 'annual' : 'monthly');
+                      }}
+                      className="w-full px-3.5 py-2 text-sm border border-gray-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    >
+                      <option value={1}>1 Month (Monthly)</option>
+                      <option value={3}>3 Months (Quarterly)</option>
+                      <option value={6}>6 Months (Bi-Annual)</option>
+                      <option value={12}>12 Months (Annual)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                      Optional AI Credit Pack Add-on
+                    </label>
+                    <select
+                      value={aiAddonCode}
+                      onChange={(e) => setAiAddonCode(e.target.value)}
+                      className="w-full px-3.5 py-2 text-sm border border-gray-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    >
+                      {AI_ADDON_PACKS.map((p) => (
+                        <option key={p.code} value={p.code}>
+                          {p.label} {p.price > 0 ? `— +₦${p.price.toLocaleString()}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              {/* Live Output */}
+              <div className="lg:col-span-5 bg-gray-50 border border-gray-200 rounded-2xl p-5 space-y-3">
+                <div className="flex items-center justify-between text-xs text-gray-600">
+                  <span>Monthly Plan ({calc.safeUnits} × ₦7,000)</span>
+                  <span className="font-bold text-gray-900 tabular-nums">
+                    ₦{calc.monthlyPlanCost.toLocaleString()}/mo
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-xs text-gray-600">
+                  <span>
+                    Plan Subtotal ({calc.safeMonths} month{calc.safeMonths > 1 ? 's' : ''})
+                  </span>
+                  <span className="font-bold text-gray-900 tabular-nums">
+                    ₦{calc.totalPlanCost.toLocaleString()}
+                  </span>
+                </div>
+                {selectedAiAddon.price > 0 && (
+                  <div className="flex items-center justify-between text-xs text-gray-600">
+                    <span>{selectedAiAddon.label}</span>
+                    <span className="font-bold text-gray-900 tabular-nums">
+                      +₦{selectedAiAddon.price.toLocaleString()}
+                    </span>
+                  </div>
+                )}
+                <div className="pt-3 border-t border-gray-200 flex items-baseline justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                    Estimated Total
+                  </span>
+                  <span className="text-2xl font-extrabold text-orange-600 tabular-nums">
+                    ₦{calc.totalEstimated.toLocaleString()}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowRequestModal(true)}
+                  className="w-full py-2.5 rounded-xl bg-gray-900 hover:bg-gray-800 text-white text-xs font-bold transition-colors"
+                >
+                  Proceed with This Estimate
+                </button>
+              </div>
+            </div>
+          </div>
+
           {/* Feature Comparison Strip */}
           <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-xs">
             <div className="flex items-center gap-2 mb-4">
@@ -326,7 +511,8 @@ const SubscriptionPlanPage: React.FC = () => {
                 <div>
                   <h3 className="text-lg font-bold text-gray-900">Activate Intelligence OS Advanced</h3>
                   <p className="text-xs text-gray-500 mt-0.5">
-                    ₦{displayedPrice.toLocaleString()} / fleet / {billingCycle === 'monthly' ? 'month' : 'year'}
+                    {calc.safeUnits} fleet/unit{calc.safeUnits > 1 ? 's' : ''} × {calc.safeMonths} mo — Est.{' '}
+                    <strong className="text-orange-600">₦{calc.totalEstimated.toLocaleString()}</strong>
                   </p>
                 </div>
                 <button
@@ -366,7 +552,7 @@ const SubscriptionPlanPage: React.FC = () => {
                     rows={3}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Preferred billing contact, number of fleets, or start date..."
+                    placeholder="Preferred billing contact, start date, or invoicing details..."
                     className="w-full px-3 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-orange-500"
                   />
                 </div>

@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import MapPlayback from '@/components/MapPlayback';
+import FuelConsumptionCalculatorCard from '@/components/FuelConsumptionCalculatorCard';
 
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchFuelForecasts } from '@/store/slices/fuelForecastSlice';
@@ -2271,6 +2272,21 @@ const TripManagementPage: React.FC = () => {
               {/* Fuel Planning Tab */}
               {activeTab === 'fuel-planning' && (
                 <div ref={fuelPlanningTopRef} className="p-6 space-y-8">
+                  {/* Instant Fuel Consumption Calculator */}
+                  <FuelConsumptionCalculatorCard
+                    vehicles={availableVehicles.map((v) => {
+                      const matched = fleetSummary.find((fs) => fs.plateNumber === v.plate || fs.vehicleId === v.id);
+                      return {
+                        id: v.id,
+                        plate: v.plate,
+                        type: v.type,
+                        fuelBaseline: Number(matched?.fuelBaseline || 0) || undefined,
+                        currentFuelConsumption: Number(matched?.currentFuelConsumption || 0) || undefined,
+                      };
+                    })}
+                    benchmarkFuelPrice={benchmarkFuelPrice}
+                  />
+
                   {/* Header */}
                   <div className="flex items-center gap-3">
                     <div className="p-3 bg-orange-100 rounded-lg text-orange-600">
