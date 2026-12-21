@@ -663,6 +663,15 @@ const TransactionsPage: React.FC = () => {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         transaction={selectedTransaction}
+        vehicle={
+          selectedTransaction
+            ? (fleetSummary.find(
+                (v: any) =>
+                  v.onafriqAccountId &&
+                  v.onafriqAccountId === selectedTransaction.onafriqAccountId,
+              ) as any) || null
+            : null
+        }
       />
     </DashboardLayout>
   );
