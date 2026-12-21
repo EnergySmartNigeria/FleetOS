@@ -297,10 +297,23 @@ export class AiAgentsService {
     async runCameraTriage(targetCompanyId?: string): Promise<number> {
         const since = new Date(Date.now() - 2 * 60 * 60 * 1000);
         const dmsTypes = ['140', '143', '148', '151', '154', '160', '204', '205', '207', '208'];
+
+        let scopedVehicleIds: string[] | null = null;
+        if (targetCompanyId) {
+            const companyVehicles = await this.vehicleRepository.find({
+                where: { companyId: targetCompanyId },
+                select: ['id'],
+            });
+            scopedVehicleIds = companyVehicles.map((v) => v.id);
+            if (scopedVehicleIds.length === 0) return 0;
+        }
+
         const alarms = await this.alarmRepository.find({
-            where: { alarmTime: MoreThanOrEqual(since) },
+            where: scopedVehicleIds
+                ? { alarmTime: MoreThanOrEqual(since), vehicleId: In(scopedVehicleIds) }
+                : { alarmTime: MoreThanOrEqual(since) },
             order: { alarmTime: 'DESC' },
-            take: 50,
+            take: 100,
         });
 
         let created = 0;
@@ -350,39 +363,60 @@ export class AiAgentsService {
     async runCardBalanceWatch(targetCompanyId?: string): Promise<number> {
         const where: any = targetCompanyId ? { companyId: targetCompanyId } : {};
         const cards = await this.cardRepository.find({ where });
+        if (cards.length === 0) return 0;
+
+        const companyIds = [...new Set(cards.map((c) => c.companyId).filter(Boolean))];
+        const companies = companyIds.length
+            ? await this.companyRepository.find({ where: { id: In(companyIds) } })
+            : [];
+        const thresholdByCompany = new Map<string, number>(
+            companies.map((c) => [c.id, Number(c.lowBalanceThreshold ?? 25000)]),
+        );
+
+        const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
         let created = 0;
 
         for (const card of cards) {
             if (!card.companyId || card.status !== CardStatus.ACTIVE) continue;
             const bal = card.metadata?.balance != null ? Number(card.metadata.balance) : null;
-            if (bal == null) continue;
+            if (bal == null || isNaN(bal)) continue;
 
-            // Estimate daily burn from last 7 days of spend transactions
-            const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-            const txs = card.vehicleId
-                ? await this.fuelTransactionRepository.find({
-                    where: { vehicleId: card.vehicleId, createdAt: MoreThanOrEqual(sevenDaysAgo) },
-                })
-                : [];
-            const totalWeekSpend = txs.reduce(
-                (s, t) => s + Math.abs(Number(t.rawPayload?.amount || t.rawPayload?.baseAmount || t.rawPayload?.totalAmount || 0)),
-                0,
-            );
-            const dailyBurn = totalWeekSpend > 0 ? totalWeekSpend / 7 : 15000;
+            const lowThreshold = thresholdByCompany.get(card.companyId) ?? 25000;
+
+            // Estimate daily burn from last 7 days of Onafriq card_spend transactions
+            let totalWeekSpend = 0;
+            if (card.onafriqAccountId || card.vehicleId) {
+                const spendRows = await this.transactionRepository.query(
+                    `
+                    SELECT COALESCE(SUM(ABS(t.amount)), 0) AS "weekSpend"
+                    FROM transactions t
+                    WHERE t.type = 'card_spend'
+                      AND COALESCE(t."transactionDate"::timestamp, t."createdAt") >= $1
+                      AND (
+                        ($2::text IS NOT NULL AND t."onafriqAccountId" = $2)
+                        OR ($3::text IS NOT NULL AND t."vehicleId" = $3)
+                      )
+                    `,
+                    [sevenDaysAgo, card.onafriqAccountId || null, card.vehicleId || null],
+                ).catch(() => []);
+                totalWeekSpend = parseFloat(spendRows?.[0]?.weekSpend) || 0;
+            }
+            const dailyBurn = totalWeekSpend > 0 ? totalWeekSpend / 7 : lowThreshold / 3;
             const daysLeft = dailyBurn > 0 ? bal / dailyBurn : 99;
 
-            if (bal < 15000 || daysLeft <= 3) {
-                const recommendedLoad = Math.max(25000, Math.round((dailyBurn * 7) / 1000) * 1000);
+            if (bal <= lowThreshold || daysLeft <= 3) {
+                const recommendedLoad = Math.max(lowThreshold, Math.round((dailyBurn * 7) / 1000) * 1000);
                 const p = await this.createUniquePendingProposal({
                     companyId: card.companyId,
                     agentName: 'Card Balance Watch',
-                    severity: bal < 5000 ? 'HIGH' : 'MEDIUM',
+                    severity: bal < lowThreshold * 0.4 ? 'HIGH' : 'MEDIUM',
                     title: `Low Card Balance: ${card.cardReference || card.maskedCardNumber || 'Fuel Card'}`,
-                    summary: `Card balance is ₦${bal.toLocaleString()} (~${daysLeft.toFixed(1)} days of fuel runway at ₦${Math.round(dailyBurn).toLocaleString()}/day). Recommend loading ₦${recommendedLoad.toLocaleString()} for the next 7 days.`,
+                    summary: `Card balance is ₦${bal.toLocaleString()} (threshold: ₦${lowThreshold.toLocaleString()}, ~${daysLeft.toFixed(1)} days of fuel runway at ₦${Math.round(dailyBurn).toLocaleString()}/day). Recommend loading ₦${recommendedLoad.toLocaleString()} for the next 7 days.`,
                     evidence: {
                         cardId: card.id,
                         cardReference: card.cardReference,
                         balanceNgn: bal,
+                        lowBalanceThresholdNgn: lowThreshold,
                         estimatedDailyBurnNgn: Math.round(dailyBurn),
                         daysRemaining: Number(daysLeft.toFixed(1)),
                     },
@@ -591,19 +625,21 @@ export class AiAgentsService {
 
         const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
         for (const company of companies) {
-            const flagged = await this.fuelTransactionRepository.find({
+            const companyVehicles = await this.vehicleRepository.find({
+                where: { companyId: company.id },
+                select: ['id', 'plateNumber'],
+            });
+            const vIds = companyVehicles.map((v) => v.id);
+            if (vIds.length === 0) continue;
+
+            const companyFlagged = await this.fuelTransactionRepository.find({
                 where: {
+                    vehicleId: In(vIds),
                     createdAt: MoreThanOrEqual(yesterday),
                     isLegitimate: false,
                 },
                 take: 25,
             });
-            const companyVehicles = await this.vehicleRepository.find({
-                where: { companyId: company.id },
-                select: ['id', 'plateNumber'],
-            });
-            const vIds = new Set(companyVehicles.map((v) => v.id));
-            const companyFlagged = flagged.filter((t) => vIds.has(t.vehicleId));
 
             if (companyFlagged.length === 0) continue;
 
@@ -863,8 +899,23 @@ export class AiAgentsService {
             {
                 name: 'get_fleet_vehicles',
                 description:
-                    'Returns summary of vehicles in the company fleet (plateNumber, make, model, isOnline, currentMileage, fuelLevel, remainingFuel, tankCapacity, currentFuelConsumption, useVirtualFuelTracking).',
+                    'Returns summary of vehicles in the company fleet (plateNumber, make, model, isOnline, currentOdometerKm, fuelLevel, remainingFuel, tankCapacity, currentFuelConsumption, useVirtualFuelTracking).',
                 input_schema: { type: 'object', properties: {}, required: [] },
+            },
+            {
+                name: 'get_fuel_cards',
+                description:
+                    'Returns fuel cards for the company (cardReference, maskedCardNumber, vehiclePlate, status, balanceNgn, lowBalanceThresholdNgn, isLowBalance).',
+                input_schema: { type: 'object', properties: {}, required: [] },
+            },
+            {
+                name: 'get_recent_transactions',
+                description:
+                    'Returns recent fuel card transactions (transactionDate, type, amountNgn, merchantName, vehiclePlate, runningBalanceNgn, status).',
+                input_schema: {
+                    type: 'object',
+                    properties: { limit: { type: 'number', description: 'Max rows (default 15, max 30)' } },
+                },
             },
             {
                 name: 'get_recent_trips',
@@ -909,12 +960,63 @@ export class AiAgentsService {
                     model: v.model,
                     department: v.department,
                     isOnline: v.isOnline,
-                    currentMileageKm: v.currentMileage,
+                    currentOdometerKm: v.currentMileage,
                     fuelLevelPct: v.imei ? v.fuelLevel : null,
                     remainingFuelL: v.imei ? v.remainingFuel : null,
                     tankCapacityL: v.tankCapacity || 70,
                     currentFuelConsumption: v.currentFuelConsumption,
                     useVirtualFuelTracking: v.useVirtualFuelTracking,
+                }));
+            }
+
+            if (name === 'get_fuel_cards') {
+                const [cards, company] = await Promise.all([
+                    this.cardRepository.find({ where: { companyId: params.companyId } }),
+                    this.companyRepository.findOne({ where: { id: params.companyId } }),
+                ]);
+                const lowThreshold = Number(company?.lowBalanceThreshold ?? 25000);
+                return cards.map((c) => {
+                    const bal = c.metadata?.balance != null ? Number(c.metadata.balance) : null;
+                    return {
+                        cardReference: c.cardReference,
+                        maskedCardNumber: c.maskedCardNumber,
+                        vehiclePlate: c.vehicleId ? plateMap.get(c.vehicleId) || 'Unassigned' : 'Unassigned',
+                        status: c.status,
+                        balanceNgn: bal,
+                        lowBalanceThresholdNgn: lowThreshold,
+                        isLowBalance: bal != null && bal <= lowThreshold,
+                    };
+                });
+            }
+
+            if (name === 'get_recent_transactions') {
+                const rows = await this.transactionRepository.query(
+                    `
+                    SELECT
+                        COALESCE(t."transactionDate"::text, TO_CHAR(t."createdAt", 'YYYY-MM-DD')) AS "txDate",
+                        t.type,
+                        ABS(t.amount) AS "amount",
+                        t."merchantName",
+                        t."runningBalance",
+                        t.status,
+                        v."plateNumber"
+                    FROM transactions t
+                    INNER JOIN users u ON u.id = t."userId"
+                    LEFT JOIN vehicles v ON v.id = t."vehicleId"::uuid
+                    WHERE u."companyId" = $1
+                    ORDER BY COALESCE(t."transactionDate"::timestamp, t."createdAt") DESC, t."createdAt" DESC
+                    LIMIT $2
+                    `,
+                    [params.companyId, limit],
+                );
+                return rows.map((r: any) => ({
+                    transactionDate: r.txDate,
+                    type: r.type,
+                    amountNgn: parseFloat(r.amount) || 0,
+                    merchantName: r.merchantName || null,
+                    vehiclePlate: r.plateNumber || 'Unassigned',
+                    runningBalanceNgn: r.runningBalance != null ? parseFloat(r.runningBalance) : null,
+                    status: r.status,
                 }));
             }
 

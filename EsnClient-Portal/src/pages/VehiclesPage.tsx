@@ -59,12 +59,14 @@ const VehiclesPage: React.FC = () => {
   }, [dispatch, isFleetOsLite]);
 
   const getRemainingLitres = (v: any): number => {
-    if (!v.imei || String(v.imei).trim() === '') return 0;
+    const hasIot =
+      (v.imei && String(v.imei).trim() !== '') ||
+      (v.cameraImei && String(v.cameraImei).trim() !== '');
     if (v.remainingFuel != null && Number(v.remainingFuel) > 0) {
       return Number(v.remainingFuel);
     }
     const pct = v.fuelLevel ?? v.remainingFuelPercentage;
-    if (pct != null && Number(pct) > 0) {
+    if (pct != null && Number(pct) > 0 && (hasIot || v.remainingFuel != null || v.fuelLevel != null)) {
       const capacity = Number(v.tankCapacity) > 0 ? Number(v.tankCapacity) : 70;
       return (Number(pct) / 100) * capacity;
     }

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import {
   approveProposal,
@@ -220,7 +221,20 @@ const FormattedAiText: React.FC<{ text: string }> = ({ text }) => {
   return <div className="space-y-2">{blocks}</div>;
 };
 
+const EXECUTABLE_ACTIONS = new Set(['CREATE_WORK_ORDER', 'FREEZE_CARD', 'DRIVER_COACHING']);
+
+const ACTION_ROUTE_MAP: Record<string, { label: string; path: string }> = {
+  CARD_LOAD: { label: 'Open Cards', path: '/cards' },
+  REVIEW_CAMERA_CLIP: { label: 'Open Driver Camera', path: '/driver-camera' },
+  TRIP_COMPLIANCE_REVIEW: { label: 'Open Trips', path: '/trips' },
+  FIELD_CHECK: { label: 'Open Vehicles', path: '/vehicles' },
+  FUEL_CALIBRATION: { label: 'Open Fuel Monitor', path: '/fuel-sensor-monitor' },
+  RECONCILE_TRANSACTIONS: { label: 'Open Transactions', path: '/transactions' },
+  REPORT_EXPORT: { label: 'Open Reports', path: '/reports' },
+};
+
 const AiAgentsPage: React.FC = () => {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'queue' | 'ask' | 'activity'>('queue');
   const [proposals, setProposals] = useState<AiProposal[]>([]);
   const [briefing, setBriefing] = useState<AiProposal | null>(null);
@@ -281,7 +295,7 @@ const AiAgentsPage: React.FC = () => {
     setBannerSuccess(null);
     try {
       const res = await runRuleAgents();
-      setBannerSuccess(`Rule-based agents completed ($0 AI cost). ${res.proposalsCreated} new proposal(s) queued.`);
+      setBannerSuccess(`Rule-based agents completed (₦0 AI cost). ${res.proposalsCreated} new proposal(s) queued.`);
       await loadAll();
     } catch (err: any) {
       setBannerError(err?.response?.data?.message || 'Failed to run rule agents');
@@ -313,12 +327,18 @@ const AiAgentsPage: React.FC = () => {
     }
   };
 
-  const handleApprove = async (id: string) => {
-    setActionBusyId(id);
+  const handleApprove = async (p: AiProposal) => {
+    setActionBusyId(p.id);
     setBannerError(null);
+    const actionType = String(p.proposedAction?.['type'] || '');
+    const isAutoExecutable = EXECUTABLE_ACTIONS.has(actionType);
     try {
-      await approveProposal(id);
-      setBannerSuccess('Proposal approved and executed.');
+      await approveProposal(p.id);
+      setBannerSuccess(
+        isAutoExecutable
+          ? 'Proposal approved and executed.'
+          : 'Proposal approved and acknowledged. Follow up via the linked module if needed.',
+      );
       await loadAll();
     } catch (err: any) {
       setBannerError(err?.response?.data?.message || 'Failed to approve proposal');
@@ -484,7 +504,7 @@ const AiAgentsPage: React.FC = () => {
                 disabled={runningRules}
                 className="px-4 py-2.5 rounded-xl bg-white border border-gray-200 hover:bg-gray-50 text-xs font-bold text-gray-800 transition-colors disabled:opacity-50"
               >
-                {runningRules ? 'Scanning Fleet...' : 'Run Free Rule Agents ($0)'}
+                {runningRules ? 'Scanning Fleet...' : 'Run Free Rule Agents (₦0)'}
               </button>
             </div>
           </div>
@@ -493,7 +513,7 @@ const AiAgentsPage: React.FC = () => {
           {billing && !billing.byok.enabled && billing.isExhausted && (
             <div className="bg-red-50 border border-red-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-xs font-semibold text-red-800">
-                AI Credits are at 0. The 6 rule-based agents continue running at $0 cost, while Claude briefings and Ask Your Fleet are paused until you top up.
+                AI Credits are at 0. The 6 rule-based agents continue running at ₦0 cost, while Claude briefings and Ask Your Fleet are paused until you top up.
               </p>
               <button
                 onClick={() => setShowBuyModal(true)}
@@ -610,7 +630,7 @@ const AiAgentsPage: React.FC = () => {
                 <div className="bg-white border border-gray-200 rounded-2xl p-10 text-center">
                   <p className="text-sm font-bold text-gray-800">No pending proposals</p>
                   <p className="text-xs text-gray-500 mt-1">
-                    All agent proposals have been reviewed. Click &ldquo;Run Free Rule Agents ($0)&rdquo; above to scan your fleet now.
+                    All agent proposals have been reviewed. Click &ldquo;Run Free Rule Agents (₦0)&rdquo; above to scan your fleet now.
                   </p>
                 </div>
               ) : (
@@ -640,7 +660,15 @@ const AiAgentsPage: React.FC = () => {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2.5 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                      {p.proposedAction?.['type'] && ACTION_ROUTE_MAP[String(p.proposedAction['type'])] && (
+                        <button
+                          onClick={() => navigate(ACTION_ROUTE_MAP[String(p.proposedAction!['type'])].path)}
+                          className="px-3.5 py-2 rounded-xl border border-orange-200 bg-orange-50 text-xs font-bold text-orange-700 hover:bg-orange-100"
+                        >
+                          {ACTION_ROUTE_MAP[String(p.proposedAction['type'])].label}
+                        </button>
+                      )}
                       <button
                         onClick={() => handleDismiss(p.id)}
                         disabled={actionBusyId === p.id}
@@ -649,11 +677,15 @@ const AiAgentsPage: React.FC = () => {
                         Dismiss
                       </button>
                       <button
-                        onClick={() => handleApprove(p.id)}
+                        onClick={() => handleApprove(p)}
                         disabled={actionBusyId === p.id}
                         className="px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold disabled:opacity-50"
                       >
-                        {actionBusyId === p.id ? 'Processing...' : 'Approve & Execute'}
+                        {actionBusyId === p.id
+                          ? 'Processing...'
+                          : EXECUTABLE_ACTIONS.has(String(p.proposedAction?.['type'] || ''))
+                          ? 'Approve & Execute'
+                          : 'Approve & Acknowledge'}
                       </button>
                     </div>
                   </div>

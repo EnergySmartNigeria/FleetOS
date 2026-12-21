@@ -76,7 +76,7 @@ export class AiAgentsController {
     }
 
     @Post('run-rules')
-    @ApiOperation({ summary: 'Run all 6 free rule-based agents now ($0 AI cost)' })
+    @ApiOperation({ summary: 'Run all 6 free rule-based agents now (₦0 AI cost)' })
     async runRuleAgents(@CurrentUser() user: any) {
         const companyId = this.ensureCompany(user);
         return this.agentsService.runRuleAgentsForCompany(companyId);

@@ -617,15 +617,20 @@ export class FleetService implements OnModuleInit {
             }
         }
 
-        // Compute today's, weekly (7-day), and monthly (current month) mileage & fuel consumption
+        // Compute today's, weekly (rolling 7-day), and monthly (current calendar month) mileage & fuel consumption in WAT (UTC+1)
         const now = new Date();
-        const todayStart = new Date(now);
-        todayStart.setHours(0, 0, 0, 0);
+        const WAT_OFFSET_MS = 60 * 60 * 1000;
+        const watNow = new Date(now.getTime() + WAT_OFFSET_MS);
+        const todayStart = new Date(Date.UTC(watNow.getUTCFullYear(), watNow.getUTCMonth(), watNow.getUTCDate()) - WAT_OFFSET_MS);
+        const weekStart = new Date(todayStart.getTime() - 6 * 24 * 60 * 60 * 1000); // rolling 7 days including today
+        const monthStart = new Date(Date.UTC(watNow.getUTCFullYear(), watNow.getUTCMonth(), 1) - WAT_OFFSET_MS);
 
-        const weekStart = new Date(todayStart);
-        weekStart.setDate(weekStart.getDate() - 6); // rolling 7 days including today
-
-        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0, 0);
+        // Canonical odometer reading (used consistently across total, daily, weekly, monthly calculations)
+        const formulaOdometer =
+            vehicle.deviceAccumulatedMileage != null && vehicle.initialDeviceMileage != null
+                ? (vehicle.baseOdometer || 0) + (vehicle.deviceAccumulatedMileage - vehicle.initialDeviceMileage)
+                : (vehicle.baseOdometer || 0) + (vehicle.deviceAccumulatedMileage || 0);
+        const resolvedOdometer = Math.max(Number(vehicle.currentMileage || 0), formulaOdometer);
 
         // Fetch all trips once for total fuel + period mileage/fuel rollups
         const allTrips = await this.tripRepository.find({ where: { vehicleId: id } });
@@ -635,7 +640,11 @@ export class FleetService implements OnModuleInit {
             let fuel = 0;
             for (const t of allTrips) {
                 if (t.startTime && new Date(t.startTime) >= since) {
-                    distance += parseFloat(t.distance as any) || 0;
+                    const d = parseFloat(t.distance as any) || 0;
+                    // Guard against corrupted GPS spike trips (> 1,500 km in a single trip)
+                    if (d > 0 && d <= 1500) {
+                        distance += d;
+                    }
                     fuel += parseFloat(t.fuelConsumption as any) || 0;
                 }
             }
@@ -646,57 +655,76 @@ export class FleetService implements OnModuleInit {
         const weekTripStats = sumTripsSince(weekStart);
         const monthTripStats = sumTripsSince(monthStart);
 
-        // Fallback: If trip records haven't closed yet in Jimi, check telemetry deltas
+        // Fallback: If trip records haven't closed yet in Jimi or telemetry_logs were pruned,
+        // check both telemetry_logs AND long-term odometer_history deltas with realistic sanity bounds.
         let todayMileage = todayTripStats.distance;
         let weeklyMileage = weekTripStats.distance;
         let monthlyMileage = monthTripStats.distance;
 
-        if (vehicle.imei && vehicle.currentMileage > 0) {
+        if (resolvedOdometer > 0) {
             const baseOdo = Number(vehicle.baseOdometer || 0);
             const minValidMileage = baseOdo > 0 ? baseOdo : 0.01;
-            // Distance covered since installation cannot exceed (currentMileage - baseOdometer) when baseOdometer is set
             const maxDrivenSinceInstall = baseOdo > 0
-                ? Math.max(0, Number(vehicle.currentMileage) - baseOdo)
+                ? Math.max(0, resolvedOdometer - baseOdo)
                 : Number.POSITIVE_INFINITY;
 
-            const [firstLogToday, firstLogWeek, firstLogMonth] = await Promise.all([
-                this.telemetryRepository.findOne({
-                    where: {
-                        imei: vehicle.imei,
-                        timestamp: MoreThanOrEqual(todayStart),
-                        mileage: MoreThanOrEqual(minValidMileage),
-                    },
-                    order: { timestamp: 'ASC' },
-                }),
-                this.telemetryRepository.findOne({
-                    where: {
-                        imei: vehicle.imei,
-                        timestamp: MoreThanOrEqual(weekStart),
-                        mileage: MoreThanOrEqual(minValidMileage),
-                    },
-                    order: { timestamp: 'ASC' },
-                }),
-                this.telemetryRepository.findOne({
-                    where: {
-                        imei: vehicle.imei,
-                        timestamp: MoreThanOrEqual(monthStart),
-                        mileage: MoreThanOrEqual(minValidMileage),
-                    },
-                    order: { timestamp: 'ASC' },
-                }),
+            const findEarliestReadingSince = async (since: Date): Promise<number | null> => {
+                const [firstTelemetry, firstOdoHist] = await Promise.all([
+                    vehicle.imei
+                        ? this.telemetryRepository.findOne({
+                              where: {
+                                  imei: vehicle.imei,
+                                  timestamp: MoreThanOrEqual(since),
+                                  mileage: MoreThanOrEqual(minValidMileage),
+                              },
+                              order: { timestamp: 'ASC' },
+                          })
+                        : Promise.resolve(null),
+                    this.odometerRepository.findOne({
+                        where: {
+                            vehicleId: id,
+                            createdAt: MoreThanOrEqual(since),
+                            reading: MoreThanOrEqual(minValidMileage),
+                        },
+                        order: { createdAt: 'ASC' },
+                    }),
+                ]);
+
+                const candidates: { ts: number; val: number }[] = [];
+                if (firstTelemetry?.mileage != null && Number(firstTelemetry.mileage) > 0) {
+                    candidates.push({
+                        ts: new Date(firstTelemetry.timestamp).getTime(),
+                        val: Number(firstTelemetry.mileage),
+                    });
+                }
+                if (firstOdoHist?.reading != null && Number(firstOdoHist.reading) > 0) {
+                    candidates.push({
+                        ts: new Date(firstOdoHist.createdAt).getTime(),
+                        val: Number(firstOdoHist.reading),
+                    });
+                }
+                if (candidates.length === 0) return null;
+                candidates.sort((a, b) => a.ts - b.ts);
+                return candidates[0].val;
+            };
+
+            const [earliestToday, earliestWeek, earliestMonth] = await Promise.all([
+                findEarliestReadingSince(todayStart),
+                findEarliestReadingSince(weekStart),
+                findEarliestReadingSince(monthStart),
             ]);
-            if (firstLogToday && firstLogToday.mileage != null && Number(firstLogToday.mileage) > 0) {
-                const delta = Math.min(maxDrivenSinceInstall, Math.max(0, vehicle.currentMileage - Number(firstLogToday.mileage)));
-                todayMileage = Math.max(todayMileage, delta);
-            }
-            if (firstLogWeek && firstLogWeek.mileage != null && Number(firstLogWeek.mileage) > 0) {
-                const delta = Math.min(maxDrivenSinceInstall, Math.max(0, vehicle.currentMileage - Number(firstLogWeek.mileage)));
-                weeklyMileage = Math.max(weeklyMileage, delta);
-            }
-            if (firstLogMonth && firstLogMonth.mileage != null && Number(firstLogMonth.mileage) > 0) {
-                const delta = Math.min(maxDrivenSinceInstall, Math.max(0, vehicle.currentMileage - Number(firstLogMonth.mileage)));
-                monthlyMileage = Math.max(monthlyMileage, delta);
-            }
+
+            const computeSafeDelta = (earliest: number | null, maxRealisticKm: number): number => {
+                if (earliest == null || earliest <= 0 || earliest > resolvedOdometer) return 0;
+                const rawDelta = Math.min(maxDrivenSinceInstall, Math.max(0, resolvedOdometer - earliest));
+                // Reject impossible deltas caused by baseOdometer calibration jumps when baseOdometer was 0
+                if (rawDelta > maxRealisticKm) return 0;
+                return rawDelta;
+            };
+
+            todayMileage = Math.max(todayMileage, computeSafeDelta(earliestToday, 1500));
+            weeklyMileage = Math.max(weeklyMileage, computeSafeDelta(earliestWeek, 10500));
+            monthlyMileage = Math.max(monthlyMileage, computeSafeDelta(earliestMonth, 35000));
         }
 
         weeklyMileage = Math.max(weeklyMileage, todayMileage);
@@ -746,13 +774,6 @@ export class FleetService implements OnModuleInit {
             weekly: buildFuelPeriod(weeklyMileage, weekTripStats.fuel, weekStart),
             monthly: buildFuelPeriod(monthlyMileage, monthTripStats.fuel, monthStart),
         };
-
-        // Ensure currentMileage matches the canonical odometer formula used in reports and never drops below vehicle.currentMileage
-        const formulaOdometer =
-            vehicle.deviceAccumulatedMileage != null && vehicle.initialDeviceMileage != null
-                ? (vehicle.baseOdometer || 0) + (vehicle.deviceAccumulatedMileage - vehicle.initialDeviceMileage)
-                : (vehicle.baseOdometer || 0) + (vehicle.deviceAccumulatedMileage || 0);
-        const resolvedOdometer = Math.max(Number(vehicle.currentMileage || 0), formulaOdometer);
 
         // Reverse-geocode live or last-known coordinates so the Vehicle Details Location card always has a real address
         const rawLat = (location as any)?.latitude ?? (location as any)?.lat ?? vehicle.lastLatitude;
@@ -1398,6 +1419,8 @@ export class FleetService implements OnModuleInit {
                 currentFuelConsumption: vehicle.currentFuelConsumption,
                 currentConsumptionMethod: vehicle.currentConsumptionMethod,
                 // Device Info
+                imei: vehicle.imei || null,
+                cameraImei: vehicle.cameraImei || null,
                 fuelBaseline: vehicle.fuelBaseline,
                 tankCapacity: vehicle.tankCapacity,
                 deviceAccumulatedMileage: vehicle.deviceAccumulatedMileage,
