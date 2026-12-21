@@ -17,6 +17,7 @@ import { fetchVehicles, deleteVehicle } from '@/store/slices/vehiclesSlice';
 import { fetchDriverIntelligence } from '@/store/slices/driverIntelligenceSlice';
 import DriverEnrollmentModal from '@/components/modals/DriverEnrollmentModal';
 import FleetOsLiteOverview from '@/components/FleetOsLiteOverview';
+import FleetStoryBriefCard from '@/components/FleetStoryBriefCard';
 import FleetActivityHeatmapCard from '@/components/FleetActivityHeatmapCard';
 import FleetStatusDonutCard from '@/components/FleetStatusDonutCard';
 import { isFleetOsLiteMode } from '@/utils/platformMode';
@@ -270,6 +271,15 @@ const DashboardPage: React.FC = () => {
             </button>
           ))}
         </div>
+
+        {/* ── Executive Fleet Story Brief ────────────────────────── */}
+        <FleetStoryBriefCard
+          data={data}
+          vehicles={vehicles}
+          intelligenceData={intelligenceData}
+          isLoading={isLoading && isVehiclesLoading}
+          isLite={false}
+        />
 
         {/* ── Inefficient Fuel Behaviour Alert Banner ────────────── */}
         {!isIntelligenceLoading && flaggedDriversAll.length > 0 && (

@@ -585,6 +585,39 @@ export const TransactionReportView: React.FC<TransactionReportViewProps> = ({
           )}
         </section>
 
+        {/* Executive Narrative Story Brief (Appears on Screen & PDF Print) */}
+        {rawRows.length > 0 && (
+          <section className="bg-white rounded-2xl border border-gray-200/90 border-l-4 border-l-orange-500 p-4 shadow-sm report-page-avoid print:break-inside-avoid">
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-orange-600">
+                Executive Fleet Story
+              </span>
+              <span className="text-[10px] font-medium text-gray-400">{dateRangeStr}</span>
+            </div>
+            <p className="text-xs leading-relaxed text-gray-700">
+              Across <strong className="text-gray-900">{dateRangeStr}</strong>, your fleet recorded{' '}
+              <strong className="text-gray-900">{rawRows.length} settled transactions</strong> totaling{' '}
+              <strong className="text-gray-900">{fmt(totalSpend)}</strong> across{' '}
+              <strong className="text-gray-900">{groupedVehicles.size} vehicle {groupedVehicles.size === 1 ? 'group' : 'groups'}</strong>{' '}
+              (averaging <strong className="text-gray-900">{fmt(rawRows.length > 0 ? totalSpend / rawRows.length : 0)}</strong> per transaction).
+              {topVehiclesData.length > 0 && (
+                <>
+                  {' '}
+                  <strong className="text-gray-900">{topVehiclesData[0].name}</strong> accounted for the highest spend at{' '}
+                  <strong className="text-orange-700">{fmt(topVehiclesData[0].spend)}</strong>
+                  {totalSpend > 0 ? ` (${Math.round((topVehiclesData[0].spend / totalSpend) * 100)}% of total spend)` : ''}.
+                </>
+              )}
+              {totalFees > 0 && (
+                <>
+                  {' '}
+                  Total processor fees were <strong className="text-gray-900">{fmt(totalFees)}</strong>.
+                </>
+              )}
+            </p>
+          </section>
+        )}
+
         {/* Search & Filter Bar (Hidden in Print) */}
         <div className="bg-white p-3.5 rounded-2xl border border-gray-200/90 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3 print:hidden">
           <div className="relative flex-1 w-full">

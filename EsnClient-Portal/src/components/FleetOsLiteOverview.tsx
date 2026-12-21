@@ -24,6 +24,7 @@ import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import FleetActivityHeatmapCard from '@/components/FleetActivityHeatmapCard';
 import FleetStatusDonutCard from '@/components/FleetStatusDonutCard';
+import FleetStoryBriefCard from '@/components/FleetStoryBriefCard';
 
 interface FleetOsLiteOverviewProps {
   data: any;
@@ -280,6 +281,15 @@ const FleetOsLiteOverview: React.FC<FleetOsLiteOverviewProps> = ({
               );
             })}
           </div>
+
+          {/* Executive Fleet Story Brief */}
+          <FleetStoryBriefCard
+            data={data}
+            vehicles={vehicles}
+            intelligenceData={intelligenceData}
+            isLoading={isLoading && isVehiclesLoading}
+            isLite={true}
+          />
 
           {/* Driver Safety / Fuel Behaviour Alert Banner */}
           {!isIntelligenceLoading && flaggedDrivers.length > 0 && (
