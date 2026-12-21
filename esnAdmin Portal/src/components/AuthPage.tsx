@@ -46,7 +46,7 @@ const ADMIN_PLATFORMS: Record<
         icon: CreditCard,
       },
       {
-        title: 'Fraud & KYB Oversight',
+        title: 'Fraud & KYC Oversight',
         detail: 'Real-time alerts on suspicious refuels, card misuse, and station variance.',
         icon: ShieldCheck,
       },

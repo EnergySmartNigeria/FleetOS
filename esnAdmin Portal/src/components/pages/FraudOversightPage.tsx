@@ -76,9 +76,9 @@ const FraudOversightPage: React.FC = () => {
     try {
       await apiService.updateCompanyKyb(companyId, status);
       await loadAll();
-      setBanner({ type: 'success', text: `Company KYB status marked as ${status}.` });
+      setBanner({ type: 'success', text: `Company KYC status marked as ${status}.` });
     } catch (err: any) {
-      setBanner({ type: 'error', text: err?.message || 'Failed to update KYB status.' });
+      setBanner({ type: 'error', text: err?.message || 'Failed to update KYC status.' });
     } finally {
       setBusy(false);
     }
@@ -126,10 +126,10 @@ const FraudOversightPage: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, color: '#111827', margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
-            <ShieldAlert size={22} color="#dc2626" /> Cross-Client Fraud Oversight & KYB Center
+            <ShieldAlert size={22} color="#dc2626" /> Cross-Client Fraud Oversight & KYC Center
           </h1>
           <p style={{ fontSize: 13, color: '#6b7280', margin: '4px 0 0' }}>
-            Network-wide fraud alerts, global station blacklists, KYB impersonation screening, Maker-Checker approvals, and Admin 2FA
+            Network-wide fraud alerts, global station blacklists, KYC impersonation screening, Maker-Checker approvals, and Admin 2FA
           </p>
         </div>
         <button
@@ -186,9 +186,9 @@ const FraudOversightPage: React.FC = () => {
           <div style={{ fontSize: 12, color: '#6b7280', marginTop: 2 }}>{kpis.skimmingClusters ?? 0} skimming cluster(s)</div>
         </div>
         <div style={cardStyle}>
-          <div style={{ fontSize: 11, fontWeight: 600, color: '#6b7280', textTransform: 'uppercase' }}>KYB Risk Flagged</div>
+          <div style={{ fontSize: 11, fontWeight: 600, color: '#6b7280', textTransform: 'uppercase' }}>KYC Risk Flagged</div>
           <div style={{ fontSize: 26, fontWeight: 700, color: '#111827', marginTop: 6 }}>{kpis.kybFlaggedCompanies ?? 0}</div>
-          <div style={{ fontSize: 12, color: '#b45309', marginTop: 2 }}>Companies requiring KYB review</div>
+          <div style={{ fontSize: 12, color: '#b45309', marginTop: 2 }}>Companies requiring KYC review</div>
         </div>
         <div style={cardStyle}>
           <div style={{ fontSize: 11, fontWeight: 600, color: '#6b7280', textTransform: 'uppercase' }}>Pending Approvals</div>
@@ -202,7 +202,7 @@ const FraudOversightPage: React.FC = () => {
         {[
           { id: 'alerts', label: `Cross-Client Alerts (${data?.alerts?.length ?? 0})` },
           { id: 'stations', label: `Global Stations & Skimming (${data?.watchlists?.length ?? 0})` },
-          { id: 'kyb', label: `KYB Impersonation Check (${data?.kybReviews?.length ?? 0})` },
+          { id: 'kyb', label: `KYC Impersonation Check (${data?.kybReviews?.length ?? 0})` },
           { id: 'approvals', label: `Approvals & 2FA (${kpis.pendingApprovals ?? 0})` },
         ].map((t) => (
           <button
@@ -369,7 +369,7 @@ const FraudOversightPage: React.FC = () => {
       {tab === 'kyb' && (
         <div style={cardStyle}>
           <h3 style={{ margin: '0 0 12px', fontSize: 15, fontWeight: 700, color: '#111827', display: 'flex', alignItems: 'center', gap: 6 }}>
-            <Building2 size={16} /> Company KYB & Identity Impersonation Screening
+            <Building2 size={16} /> Company KYC & Identity Impersonation Screening
           </h3>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12.5 }}>
@@ -377,7 +377,7 @@ const FraudOversightPage: React.FC = () => {
                 <tr style={{ background: '#f9fafb', textAlign: 'left', color: '#4b5563', borderBottom: '1px solid #e5e7eb' }}>
                   <th style={{ padding: '10px 12px' }}>Company</th>
                   <th style={{ padding: '10px 12px' }}>Contact / Domain</th>
-                  <th style={{ padding: '10px 12px' }}>KYB Score</th>
+                  <th style={{ padding: '10px 12px' }}>KYC Score</th>
                   <th style={{ padding: '10px 12px' }}>Risk Flags</th>
                   <th style={{ padding: '10px 12px' }}>Status</th>
                   <th style={{ padding: '10px 12px' }}>Action</th>

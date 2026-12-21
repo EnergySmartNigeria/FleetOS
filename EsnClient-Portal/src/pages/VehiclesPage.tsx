@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
+import FleetTcoCalculatorCard from '@/components/tools/FleetTcoCalculatorCard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchFleetSummary, adminCreateVehicle, updateVehicle, swapVehicleCard, deleteVehicle } from '@/store/slices/vehiclesSlice';
 import { fetchUnassignedCards, unassignCardFromVehicle } from '@/store/slices/cardsSlice';
@@ -713,6 +714,9 @@ const VehiclesPage: React.FC = () => {
               )}
             </div>
           </div>
+
+          {/* Total Cost of Ownership (TCO) & Cost-per-KM Tool */}
+          <FleetTcoCalculatorCard vehicles={fleetSummary} />
         </div>
       </main>
 

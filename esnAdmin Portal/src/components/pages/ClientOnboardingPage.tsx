@@ -415,7 +415,7 @@ const ClientOnboardingPage: React.FC = () => {
   };
 
   const steps = [
-    { num: 1, label: 'Company & KYB', icon: Building2 },
+    { num: 1, label: 'Company & KYC', icon: Building2 },
     { num: 2, label: 'Regions & Managers', icon: MapPin },
     { num: 3, label: `Vehicles (${vehicles.length})`, icon: Truck },
     { num: 4, label: `Drivers (${drivers.length})`, icon: Users },
@@ -633,7 +633,7 @@ const ClientOnboardingPage: React.FC = () => {
       {/* STEP 1: COMPANY, KYB, LOGO & BILLING */}
       {step === 1 && (
         <div style={cardStyle}>
-          <h2 style={{ fontSize: 16, fontWeight: 700, color: '#111827', margin: '0 0 16px' }}>1. Company Profile, KYB, Logo & Billing</h2>
+          <h2 style={{ fontSize: 16, fontWeight: 700, color: '#111827', margin: '0 0 16px' }}>1. Company Profile, KYC, Logo & Billing</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
             <div style={{ gridColumn: '1 / -1' }}>
               <label style={labelStyle}>Product Tier *</label>

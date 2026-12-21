@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
+import IdlingWasteCalculatorCard from '@/components/tools/IdlingWasteCalculatorCard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchFleetSummary } from '@/store/slices/vehiclesSlice';
 import api from '@/services/api';
@@ -612,6 +613,12 @@ const UtilizationIdlingPage: React.FC = () => {
               </div>
             )}
           </div>
+
+          <IdlingWasteCalculatorCard
+            totalIdleMinutes={evaluatedTrips.reduce((s, t) => s + (t.idleMins || 0), 0)}
+            vehicleCount={vehicles.length}
+            defaultBurnRateLph={idleBurnRateLph}
+          />
         </div>
       </main>
     </DashboardLayout>

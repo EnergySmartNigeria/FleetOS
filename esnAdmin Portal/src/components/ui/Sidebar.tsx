@@ -73,7 +73,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeItem, onItemClick }) => {
       label: 'System',
       items: [
         { id: 'api-monitor', label: 'API & Device Health', icon: Cpu },
-        { id: 'fraud-oversight', label: 'Fraud & KYB Center', icon: ShieldAlert },
+        { id: 'fraud-oversight', label: 'Fraud & KYC Center', icon: ShieldAlert },
         { id: 'user-audit-trail', label: 'User Audit Trail', icon: ClipboardList },
         { id: 'settings', label: 'Platform Settings', icon: ShieldAlert },
         { id: 'profile', label: 'My Profile', icon: UserIcon },

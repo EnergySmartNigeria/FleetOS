@@ -1344,7 +1344,14 @@ export class JimiSyncService {
                                 '24': 'GPS Antenna Cut Alert',
                                 '25': 'Internal Low Battery Alert',
                                 '44': 'Collision Alert',
+                                '45': 'Harsh Acceleration Alert',
+                                '46': 'Harsh Braking Alert',
+                                '47': 'Harsh Cornering Alert',
                                 '48': 'Harsh Cornering Alert',
+                                '134': 'Harsh Acceleration Alert',
+                                '135': 'Harsh Braking Alert',
+                                '136': 'Harsh Acceleration Alert',
+                                '137': 'Harsh Braking Alert',
                                 '50': 'Cover Open Tamper Alert',
                                 '99': 'Device Pull-Out Alert',
                                 '100': 'Device Disassembly Alert',
@@ -1527,14 +1534,25 @@ export class JimiSyncService {
             description = (alarm.alertTypeName && alarm.alertTypeName.toLowerCase().includes('limit'))
                 ? alarm.alertTypeName
                 : `Speeding detected: ${alarm.speed ? Math.round(Number(alarm.speed)) : 'N/A'} km/h.`;
-        } else if (typeId === '31' || typeName.includes('braking') || typeName.includes('sharp brake')) {
+        } else if (
+            ['31', '46', '135', '137'].includes(typeId) ||
+            typeName.includes('braking') ||
+            typeName.includes('brake') ||
+            typeName.includes('decel')
+        ) {
             type = IncidentType.HARSH_BRAKING;
             severity = IncidentSeverity.HIGH;
-            description = 'Harsh braking detected.';
-        } else if (typeId === '30' || typeName.includes('acceleration') || typeName.includes('sharp acceleration')) {
+            description = 'Harsh braking / rapid deceleration detected.';
+        } else if (
+            ['30', '45', '134', '136'].includes(typeId) ||
+            typeName.includes('acceleration') ||
+            typeName.includes('rapid accel') ||
+            typeName.includes('sharp accel') ||
+            typeName.includes('harsh accel')
+        ) {
             type = IncidentType.HARSH_ACCELERATION;
             severity = IncidentSeverity.MEDIUM;
-            description = 'Harsh acceleration detected.';
+            description = 'Harsh acceleration / rapid acceleration detected.';
         } else if (typeId === '28' || typeName.includes('idling') || typeName.includes('idle violation')) {
             type = IncidentType.IDLE_VIOLATION;
             severity = IncidentSeverity.LOW;

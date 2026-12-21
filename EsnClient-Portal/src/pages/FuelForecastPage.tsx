@@ -14,6 +14,7 @@ import {
 } from 'recharts';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
+import CngRoiCalculatorCard from '@/components/tools/CngRoiCalculatorCard';
 import { useAppDispatch, useAppSelector } from '@/store';
 import { fetchFuelForecasts, generateFuelForecastsThunk } from '@/store/slices/fuelForecastSlice';
 
@@ -967,6 +968,12 @@ const FuelForecastPage: React.FC = () => {
 
             </div>
           </div>
+
+          {/* CNG / Dual-Fuel Conversion ROI Calculator */}
+          <CngRoiCalculatorCard
+            defaultFleetSize={forecastData.fleetStats.fleetSize || 5}
+            defaultFuelPrice={forecastData.fleetStats.avgFuelPrice > 500 ? forecastData.fleetStats.avgFuelPrice : 1350}
+          />
         </div>
       </main>
     </DashboardLayout>

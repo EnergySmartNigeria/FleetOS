@@ -2,6 +2,7 @@ import React from 'react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import CardLoadApprovalPanel from '@/components/CardLoadApprovalPanel';
+import CardBudgetPlannerCard from '@/components/tools/CardBudgetPlannerCard';
 import { useAppDispatch, useAppSelector } from '@/store';
 // @ts-expect-error TS6133 - Used in onClick but TS says unused
 import { fetchCards, setFilters, requestNewCard, fetchCardBalance, clearCardBalance, blockFuelCard, unblockFuelCard } from '@/store/slices/cardsSlice';
@@ -612,6 +613,19 @@ const CardsPage: React.FC = () => {
                     </table>
                   </div>
                 </div>
+
+                {/* Card Budget & Top-Up Schedule CSV Planner */}
+                <CardBudgetPlannerCard
+                  cards={cards.map((c) => ({
+                    id: c.id,
+                    vehiclePlate: resolveCardPlate(c) || null,
+                    cardReference: c.cardReference || null,
+                    maskedCardNumber: c.cardNumber || null,
+                    balance: c.balance ?? 0,
+                    status: c.status || null,
+                  }))}
+                  lowBalanceThreshold={Number((user as any)?.companyLowBalanceThreshold ?? 25000)}
+                />
         </div>
       </main>
 
