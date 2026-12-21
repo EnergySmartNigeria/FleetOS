@@ -479,7 +479,7 @@ export class ReportsService {
                    t.metadata as "tMetadata", t.fee, t."runningBalance", 
                    t."onafriqTransactionId", t."transactionDate", t."transactionTime",
                    COALESCE(v.id, cv.id) as "resolvedVehicleId",
-                   COALESCE(v.imei, cv.imei) as "vehicleImei",
+                   COALESCE(NULLIF(TRIM(v.imei), ''), NULLIF(TRIM(cv.imei), ''), NULLIF(TRIM(v."cameraImei"), ''), NULLIF(TRIM(cv."cameraImei"), '')) as "vehicleImei",
                    COALESCE(v."plateNumber", cv."plateNumber") as "plateNumber",
                    COALESCE(v.make, cv.make) as "vehicleMake",
                    COALESCE(v.model, cv.model) as "vehicleModel",

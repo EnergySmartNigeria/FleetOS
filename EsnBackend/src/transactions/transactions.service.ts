@@ -288,23 +288,30 @@ export class TransactionsService {
       return this.transactionRepository.create(r);
     });
 
-    // Enrich with vehicle and card info
-    const vehicleIds = [...new Set(data.map(tx => tx.vehicleId).filter(id => id))];
-    let vehicles = [];
-    if (vehicleIds.length > 0) {
-      vehicles = await this.transactionRepository.query(
-        `SELECT id, "plateNumber" FROM vehicles WHERE id = ANY($1)`,
-        [vehicleIds],
-      );
-    }
-
+    // Enrich with card and vehicle info (including imei & cameraImei so IoT devices are detected accurately)
     const accountIds = [...new Set(data.map(tx => tx.onafriqAccountId).filter(id => id))];
-    let cards = [];
+    let cards: any[] = [];
     if (accountIds.length > 0) {
       cards = await this.onafriqCardRepository.find({
         where: { onafriqAccountId: In(accountIds) },
-        select: ['onafriqAccountId', 'maskedCardNumber', 'printDetails', 'metadata'],
+        select: ['onafriqAccountId', 'vehicleId', 'maskedCardNumber', 'printDetails', 'metadata'],
       });
+    }
+
+    const vehicleIdSet = new Set<string>();
+    for (const tx of data) {
+      if (tx.vehicleId) vehicleIdSet.add(tx.vehicleId);
+    }
+    for (const c of cards) {
+      if (c.vehicleId) vehicleIdSet.add(c.vehicleId);
+    }
+    const vehicleIds = [...vehicleIdSet];
+    let vehicles: any[] = [];
+    if (vehicleIds.length > 0) {
+      vehicles = await this.transactionRepository.query(
+        `SELECT id, "plateNumber", imei, "cameraImei" FROM vehicles WHERE id = ANY($1)`,
+        [vehicleIds],
+      );
     }
 
     // 1. Batch-resolve exact filling stations from station_price_observations (GPS + ArcGIS/OSM/directory matched)
@@ -339,8 +346,10 @@ export class TransactionsService {
       if (tx.type !== TransactionType.CARD_SPEND) return false;
       if (obsByTxId.has(tx.id)) return false;
       const existing = (tx.metadata?.station || tx.merchantName || '').trim();
-      if (existing && existing.toLowerCase() !== 'unknown station') return false;
-      return Boolean(tx.vehicleId);
+      if (existing && existing.toLowerCase() !== 'unknown station' && existing.toLowerCase() !== 'no device installed') return false;
+      const cardForTx = cards.find(c => c.onafriqAccountId === tx.onafriqAccountId);
+      const resolvedVid = tx.vehicleId || cardForTx?.vehicleId;
+      return Boolean(resolvedVid);
     });
 
     if (needGpsLookup.length > 0) {
@@ -352,6 +361,9 @@ export class TransactionsService {
         );
         if (allStations.length > 0) {
           for (const tx of needGpsLookup) {
+            const cardForTx = cards.find(c => c.onafriqAccountId === tx.onafriqAccountId);
+            const resolvedVid = tx.vehicleId || cardForTx?.vehicleId;
+            if (!resolvedVid) continue;
             const swipeDateStr = tx.transactionDate
               ? `${tx.transactionDate}T${tx.transactionTime || '12:00:00'}Z`
               : tx.createdAt?.toISOString?.() || null;
@@ -367,7 +379,7 @@ export class TransactionsService {
                  AND "timestamp" BETWEEN $2::timestamp - INTERVAL '45 minutes' AND $2::timestamp + INTERVAL '45 minutes'
                ORDER BY ABS(EXTRACT(EPOCH FROM ("timestamp" - $2::timestamp))) ASC
                LIMIT 1`,
-              [tx.vehicleId, swipeTime.toISOString()],
+              [resolvedVid, swipeTime.toISOString()],
             );
             const ping = pingRows[0];
             if (!ping) continue;
@@ -408,10 +420,7 @@ export class TransactionsService {
     const enrichedData = data.map(tx => {
       tx.metadata = tx.metadata || {};
 
-      // Attach vehicle
-      const vehicle = vehicles.find(v => v.id === tx.vehicleId);
-      if (vehicle) tx.vehicle = vehicle as any;
-
+      // Attach card & vehicle (resolving via tx.vehicleId OR card.vehicleId)
       const card = cards.find(c => c.onafriqAccountId === tx.onafriqAccountId);
       if (card) {
         tx.metadata.cardInfo = {
@@ -421,9 +430,13 @@ export class TransactionsService {
         };
       }
 
+      const resolvedVehicleId = tx.vehicleId || card?.vehicleId || null;
+      const vehicle = resolvedVehicleId ? vehicles.find(v => v.id === resolvedVehicleId) : null;
+      if (vehicle) tx.vehicle = vehicle as any;
+
       if (tx.type === TransactionType.CARD_SPEND) {
         tx.metadata.vehiclePlate = tx.metadata.vehiclePlate || tx.vehicle?.plateNumber || 'Unknown Vehicle';
-        const hasIotDevice = Boolean(tx.vehicle?.imei && String(tx.vehicle.imei).trim());
+        const hasIotDevice = Boolean(((tx.vehicle as any)?.imei || (tx.vehicle as any)?.cameraImei || '').trim());
         tx.metadata.hasIotDevice = hasIotDevice;
 
         if (!hasIotDevice) {
