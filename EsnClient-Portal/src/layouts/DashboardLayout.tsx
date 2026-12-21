@@ -7,6 +7,7 @@ import {
   BellRing,
   Car,
   CreditCard,
+  Crown,
   Droplets,
   ExternalLink,
   FileCheck2,
@@ -80,6 +81,7 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { id: 'vehicle-maintenance', label: 'Maintenance', path: '/vehicle-maintenance', section: 'Safety & Compliance', icon: Wrench },
 
   { id: 'profile', label: 'Profile', path: '/profile', section: 'Account', icon: UserCircle },
+  { id: 'subscription', label: 'Subscription Plan', path: '/subscription', section: 'Account', icon: Crown },
   { id: 'integrations', label: 'Integrations', path: '/integrations', section: 'Account', icon: Plug },
   { id: 'settings', label: 'Settings', path: '/settings', section: 'Account', icon: Settings },
 ];

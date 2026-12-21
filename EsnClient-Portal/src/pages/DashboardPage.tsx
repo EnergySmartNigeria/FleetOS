@@ -155,7 +155,10 @@ const DashboardPage: React.FC = () => {
 
   // ── Fuel Spend Chart ───────────────────────────────────────────────────────
 
-  const fuelData = data?.fuelSpendOvertime ?? [];
+  const fuelData = (data?.fuelSpendOvertime ?? []).map((d) => ({
+    ...d,
+    amount: Math.abs(Number(d.amount) || 0),
+  }));
 
   // ── Top Vehicles Bar Chart ─────────────────────────────────────────────────
 
@@ -361,6 +364,7 @@ const DashboardPage: React.FC = () => {
                       }}
                     />
                     <YAxis
+                      domain={[0, 'auto']}
                       axisLine={false}
                       tickLine={false}
                       tick={{ fontSize: 12, fill: '#6B7280' }}
@@ -600,6 +604,7 @@ const DashboardPage: React.FC = () => {
                       tick={{ fontSize: 12, fill: '#6B7280' }}
                     />
                     <YAxis
+                      domain={[0, 'auto']}
                       axisLine={false}
                       tickLine={false}
                       tick={{ fontSize: 12, fill: '#6B7280' }}

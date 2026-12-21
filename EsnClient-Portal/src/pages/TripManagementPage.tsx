@@ -1278,6 +1278,7 @@ const TripManagementPage: React.FC = () => {
                         <table className="min-w-full divide-y divide-gray-200 text-xs">
                           <thead className="bg-gray-50 text-gray-500 uppercase text-[11px]">
                             <tr>
+                              <th className="px-4 py-3 text-left font-semibold">Trip Code</th>
                               <th className="px-4 py-3 text-left font-semibold">Date &amp; Time</th>
                               <th className="px-4 py-3 text-left font-semibold">Vehicle &amp; Driver</th>
                               <th className="px-4 py-3 text-left font-semibold">Route</th>
@@ -1315,6 +1316,11 @@ const TripManagementPage: React.FC = () => {
 
                               return (
                                 <tr key={trip.id} className="hover:bg-gray-50/70 transition-colors">
+                                  <td className="px-4 py-3 whitespace-nowrap">
+                                    <span className="font-mono text-[11px] font-bold text-gray-800 bg-gray-100 border border-gray-200 px-2 py-0.5 rounded">
+                                      {formatTripCode(trip)}
+                                    </span>
+                                  </td>
                                   <td className="px-4 py-3 whitespace-nowrap">
                                     <div className="font-semibold text-gray-900">
                                       {trip.startTime
@@ -1860,6 +1866,68 @@ const TripManagementPage: React.FC = () => {
                       Save as Template
                     </button>
                   </div>
+
+                  {/* Scheduled Trips List with Trip Codes */}
+                  {(() => {
+                    const scheduledList = [...(activeTrips || []), ...(trips || [])].filter(
+                      (t: any, idx: number, arr: any[]) =>
+                        String(t?.status || '').toLowerCase() === 'scheduled' &&
+                        arr.findIndex((x) => x.id === t.id) === idx,
+                    );
+                    if (scheduledList.length === 0) return null;
+                    return (
+                      <div className="mb-8 bg-white border border-gray-200 rounded-xl overflow-hidden">
+                        <div className="px-4 py-3 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
+                          <h4 className="text-sm font-semibold text-gray-900">
+                            Scheduled Trips ({scheduledList.length})
+                          </h4>
+                          <span className="text-[11px] text-gray-500">Every scheduled trip is assigned a unique Trip Code</span>
+                        </div>
+                        <div className="overflow-x-auto">
+                          <table className="min-w-full divide-y divide-gray-100 text-xs">
+                            <thead className="bg-gray-50/60 text-gray-500 uppercase text-[10px]">
+                              <tr>
+                                <th className="px-4 py-2.5 text-left font-semibold">Trip Code</th>
+                                <th className="px-4 py-2.5 text-left font-semibold">Trip &amp; Route</th>
+                                <th className="px-4 py-2.5 text-left font-semibold">Vehicle &amp; Driver</th>
+                                <th className="px-4 py-2.5 text-left font-semibold">Scheduled Start</th>
+                                <th className="px-4 py-2.5 text-left font-semibold">Status</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100">
+                              {scheduledList.map((trip: any) => (
+                                <tr key={trip.id} className="hover:bg-gray-50/70">
+                                  <td className="px-4 py-2.5 whitespace-nowrap">
+                                    <span className="font-mono text-[11px] font-bold text-orange-700 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded">
+                                      {formatTripCode(trip)}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-2.5">
+                                    <div className="font-semibold text-gray-900">{getTripDisplayName(trip)}</div>
+                                    <div className="text-[11px] text-gray-500">
+                                      {(trip.startLocation || '—').split(',')[0]} → {(trip.endLocation || '—').split(',')[0]}
+                                    </div>
+                                  </td>
+                                  <td className="px-4 py-2.5 whitespace-nowrap">
+                                    <div className="font-semibold text-gray-900">{getTripDisplayPlate(trip)}</div>
+                                    <div className="text-[11px] text-gray-500">{getTripDisplayDriver(trip)}</div>
+                                  </td>
+                                  <td className="px-4 py-2.5 whitespace-nowrap text-gray-700">
+                                    {trip.scheduledStartTime || trip.startTime
+                                      ? format(new Date(trip.scheduledStartTime || trip.startTime), 'MMM d, yyyy · h:mm a')
+                                      : '—'}
+                                  </td>
+                                  <td className="px-4 py-2.5 whitespace-nowrap">
+                                    <span className="text-[11px] font-semibold uppercase text-amber-700">Scheduled</span>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* Available Resources */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

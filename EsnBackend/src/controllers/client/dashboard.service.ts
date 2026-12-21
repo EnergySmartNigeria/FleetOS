@@ -121,18 +121,18 @@ export class ClientDashboardService {
 
         const rows = await this.transactionRepo.query(`
             SELECT
-                TO_CHAR(DATE_TRUNC('month', t."createdAt"), 'Mon YY') AS "month",
-                SUM(t.amount) AS "amount"
+                TO_CHAR(DATE_TRUNC('month', COALESCE(t."transactionDate"::timestamp, t."createdAt")), 'Mon YY') AS "month",
+                SUM(ABS(t.amount)) AS "amount"
             FROM transactions t
             INNER JOIN users u ON u.id = t."userId"
             WHERE u."companyId" = $1
               AND t.type = 'card_spend'
-              AND t."createdAt" >= $2
-            GROUP BY DATE_TRUNC('month', t."createdAt")
-            ORDER BY DATE_TRUNC('month', t."createdAt") ASC
+              AND COALESCE(t."transactionDate"::timestamp, t."createdAt") >= $2
+            GROUP BY DATE_TRUNC('month', COALESCE(t."transactionDate"::timestamp, t."createdAt"))
+            ORDER BY DATE_TRUNC('month', COALESCE(t."transactionDate"::timestamp, t."createdAt")) ASC
         `, [companyId, sixMonthsAgo]);
 
-        return rows.map((r) => ({ month: r.month, amount: parseFloat(r.amount) || 0 }));
+        return rows.map((r) => ({ month: r.month, amount: Math.abs(parseFloat(r.amount) || 0) }));
     }
 
     // ── Chart: Fuel Consumption Overtime (last 6 months, liters) ─────────────

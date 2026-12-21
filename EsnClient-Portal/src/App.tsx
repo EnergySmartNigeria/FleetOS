@@ -35,6 +35,7 @@ import DriverCameraPage from '@/pages/DriverCameraPage';
 import AiAgentsPage from '@/pages/AiAgentsPage';
 import VendorJobCardPage from '@/pages/VendorJobCardPage';
 import VendorPortalPage from '@/pages/VendorPortalPage';
+import SubscriptionPlanPage from '@/pages/SubscriptionPlanPage';
 
 // Protected Route Component
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -356,6 +357,16 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <IntegrationsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Subscription Plan Page */}
+      <Route
+        path="/subscription"
+        element={
+          <ProtectedRoute>
+            <SubscriptionPlanPage />
           </ProtectedRoute>
         }
       />
