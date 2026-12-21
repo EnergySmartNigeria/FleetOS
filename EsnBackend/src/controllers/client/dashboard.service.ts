@@ -87,7 +87,7 @@ export class ClientDashboardService {
             this.cardRepo.find({ where: { companyId } }),
             this.companyRepo.findOne({ where: { id: companyId } }),
         ]);
-        const lowBalanceThreshold = Number(company?.lowBalanceThreshold ?? 5000);
+        const lowBalanceThreshold = Number(company?.lowBalanceThreshold ?? 25000);
 
         let lowBalance = 0;
         for (const card of cards) {
@@ -243,15 +243,15 @@ export class ClientDashboardService {
 
         const rows = await this.transactionRepo.query(`
             SELECT
-                TO_CHAR(DATE_TRUNC('week', t."createdAt"), 'DD Mon') AS "week",
-                SUM(CASE WHEN t.type = 'wallet_funding' THEN ABS(t.amount) ELSE 0 END) AS "topUp",
+                TO_CHAR(DATE_TRUNC('week', COALESCE(t."transactionDate"::timestamp, t."createdAt")), 'DD Mon') AS "week",
+                SUM(CASE WHEN t.type IN ('wallet_funding', 'card_load') THEN ABS(t.amount) ELSE 0 END) AS "topUp",
                 SUM(CASE WHEN t.type = 'card_spend' THEN ABS(t.amount) ELSE 0 END) AS "consumption"
             FROM transactions t
             INNER JOIN users u ON u.id = t."userId"
             WHERE u."companyId" = $1
-              AND t."createdAt" >= $2
-            GROUP BY DATE_TRUNC('week', t."createdAt")
-            ORDER BY DATE_TRUNC('week', t."createdAt") ASC
+              AND COALESCE(t."transactionDate"::timestamp, t."createdAt") >= $2
+            GROUP BY DATE_TRUNC('week', COALESCE(t."transactionDate"::timestamp, t."createdAt"))
+            ORDER BY DATE_TRUNC('week', COALESCE(t."transactionDate"::timestamp, t."createdAt")) ASC
         `, [companyId, fourWeeksAgo]);
 
         return rows.map((r) => ({
@@ -272,30 +272,45 @@ export class ClientDashboardService {
         const fourWeeksAgo = new Date();
         fourWeeksAgo.setDate(fourWeeksAgo.getDate() - 28);
 
-        // Check if company has any vehicles with Jimi IoT/IMEI
-        const iotCheck = await this.vehicleRepo.query(`
-            SELECT count(*) AS "iotCount" 
-            FROM vehicles 
-            WHERE "companyId" = $1 
-              AND imei IS NOT NULL 
-              AND TRIM(imei) != ''
-        `, [companyId]);
+        // Check if company has any vehicles with Jimi IoT/IMEI or Dashcam IMEI
+        const [iotCheck, priceRows] = await Promise.all([
+            this.vehicleRepo.query(`
+                SELECT count(*) AS "iotCount" 
+                FROM vehicles 
+                WHERE "companyId" = $1 
+                  AND (
+                    (imei IS NOT NULL AND TRIM(imei) != '')
+                    OR ("cameraImei" IS NOT NULL AND TRIM("cameraImei") != '')
+                  )
+            `, [companyId]),
+            this.transactionRepo.query(`
+                SELECT "pricePerLitre"
+                FROM regional_fuel_prices
+                WHERE "fuelType" = 'PMS'
+                  AND (state ILIKE 'Lagos%' OR state ILIKE 'National%')
+                ORDER BY CASE WHEN state ILIKE 'Lagos%' THEN 0 ELSE 1 END, "updatedAt" DESC
+                LIMIT 1
+            `).catch(() => []),
+        ]);
         const iotCount = parseInt(iotCheck[0]?.iotCount, 10) || 0;
+        const benchmarkPricePerLitre = Number(priceRows?.[0]?.pricePerLitre) > 0
+            ? Number(priceRows[0].pricePerLitre)
+            : 1350;
 
         const rows = await this.transactionRepo.query(`
             WITH weekly_pumped AS (
                 SELECT
-                    DATE_TRUNC('week', t."createdAt") AS "week_date",
+                    DATE_TRUNC('week', COALESCE(t."transactionDate"::timestamp, t."createdAt")) AS "week_date",
                     SUM(COALESCE(
-                        (t.metadata->'onafriqData'->>'litres')::float,
-                        (t.metadata->'fuelDetails'->>'litres')::float,
-                        ABS(t.amount) / 1300.0
+                        NULLIF((t.metadata->'onafriqData'->>'litres')::float, 0),
+                        NULLIF((t.metadata->'fuelDetails'->>'litres')::float, 0),
+                        ABS(t.amount) / $3::float
                     )) AS "pumped"
                 FROM transactions t
                 INNER JOIN users u ON u.id = t."userId"
                 WHERE u."companyId" = $1
                   AND t.type = 'card_spend'
-                  AND t."createdAt" >= $2
+                  AND COALESCE(t."transactionDate"::timestamp, t."createdAt") >= $2
                 GROUP BY 1
             ),
             weekly_consumed AS (
@@ -313,8 +328,10 @@ export class ClientDashboardService {
                 FROM trips tr
                 INNER JOIN vehicles v ON v.id = tr."vehicleId"
                 WHERE v."companyId" = $1
-                  AND v.imei IS NOT NULL 
-                  AND TRIM(v.imei) != ''
+                  AND (
+                    (v.imei IS NOT NULL AND TRIM(v.imei) != '')
+                    OR (v."cameraImei" IS NOT NULL AND TRIM(v."cameraImei") != '')
+                  )
                   AND tr.status = 'completed'
                   AND tr."startTime" >= $2
                 GROUP BY 1
@@ -327,7 +344,7 @@ export class ClientDashboardService {
             FROM weekly_pumped p
             FULL OUTER JOIN weekly_consumed c ON p.week_date = c.week_date
             ORDER BY COALESCE(p.week_date, c.week_date) ASC
-        `, [companyId, fourWeeksAgo]);
+        `, [companyId, fourWeeksAgo, benchmarkPricePerLitre]);
 
         return rows.map((r) => {
             const pumped = parseFloat(r.pumpedLiters) || 0;

@@ -64,7 +64,35 @@ export class GeocodingService {
     }
 
     /**
+     * Normalizes, splits comma-separated address segments, and deduplicates case-insensitively
+     * so repeated names like "Opebi, Kosofe, Opebi" can never occur.
+     */
+    private formatAddressParts(rawParts: (string | null | undefined)[]): string | null {
+        const seen = new Set<string>();
+        const cleaned: string[] = [];
+
+        for (const raw of rawParts) {
+            if (!raw) continue;
+            const segments = String(raw).split(',');
+            for (const seg of segments) {
+                const trimmed = seg.trim();
+                if (!trimmed) continue;
+                // Skip pure numeric postal codes
+                if (/^\d{4,}$/.test(trimmed)) continue;
+                const norm = trimmed.toLowerCase().replace(/\s+/g, ' ');
+                if (seen.has(norm)) continue;
+                seen.add(norm);
+                cleaned.push(trimmed);
+            }
+        }
+
+        return cleaned.length > 0 ? cleaned.join(', ') : null;
+    }
+
+    /**
      * Reverse geocodes GPS coordinates (lat, lng) into a human-readable street address.
+     * Uses Photon (OpenStreetMap) first for accurate Nigerian street/suburb/LGA boundaries,
+     * with Esri ArcGIS World Geocoder as fallback.
      */
     async reverseGeocode(lat: number, lng: number): Promise<string | null> {
         const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
@@ -73,59 +101,62 @@ export class GeocodingService {
             return cached.value;
         }
 
-        // 1. Primary: Esri ArcGIS World Geocoder
-        if (!this.isCoolingDown('arcgis_rev')) {
-            try {
-                const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?location=${lng},${lat}&f=pjson`;
-                const arcRes = await firstValueFrom(this.httpService.get(arcUrl, { timeout: 5000 }));
-                const addr = arcRes.data?.address;
-                if (addr) {
-                    const parts = [
-                        addr.Address || addr.ShortLabel || addr.PlaceName,
-                        addr.Neighborhood || addr.District,
-                        addr.City,
-                        addr.Region,
-                    ].filter(Boolean);
-                    const unique = Array.from(new Set(parts));
-                    if (unique.length > 0) {
-                        const formatted = unique.join(', ');
-                        this.reverseCache.set(key, { value: formatted, expiresAt: Date.now() + GeocodingService.HIT_TTL_MS });
-                        return formatted;
-                    }
-                }
-            } catch (err) {
-                this.noteProviderError('arcgis_rev', err, `[${lat}, ${lng}]`);
-            }
-        }
-
-        // 2. Fallback: Photon (OpenStreetMap)
+        // 1. Primary: Photon (OpenStreetMap) — accurate street, suburb, and LGA names in Nigeria
         if (!this.isCoolingDown('photon_rev')) {
             try {
                 const url = `https://photon.komoot.io/reverse?lat=${lat}&lon=${lng}`;
                 const response = await firstValueFrom(
-                    this.httpService.get(url, { timeout: 5000 })
+                    this.httpService.get(url, {
+                        timeout: 5000,
+                        headers: { 'User-Agent': 'FleetOS/1.0 (https://energysmartng.com)' },
+                    }),
                 );
                 const props = response.data?.features?.[0]?.properties;
                 if (props) {
-                    const parts: string[] = [];
                     const streetPart = props.street
                         ? (props.housenumber ? `${props.housenumber} ${props.street}` : props.street)
                         : props.name;
-                    if (streetPart) parts.push(streetPart);
-                    if (props.district && !parts.includes(props.district)) parts.push(props.district);
-                    else if (props.suburb && !parts.includes(props.suburb)) parts.push(props.suburb);
-                    const city = props.city || props.town || props.county;
-                    if (city && !parts.includes(city)) parts.push(city);
-                    if (props.state && !parts.includes(props.state)) parts.push(props.state);
-
-                    if (parts.length > 0) {
-                        const formatted = parts.join(', ');
+                    const formatted = this.formatAddressParts([
+                        streetPart,
+                        props.district || props.suburb || props.locality,
+                        props.city || props.town || props.county,
+                        props.state,
+                    ]);
+                    if (formatted) {
                         this.reverseCache.set(key, { value: formatted, expiresAt: Date.now() + GeocodingService.HIT_TTL_MS });
                         return formatted;
                     }
                 }
             } catch (err) {
                 this.noteProviderError('photon_rev', err, `[${lat}, ${lng}]`);
+            }
+        }
+
+        // 2. Fallback: Esri ArcGIS World Geocoder
+        // Note: ArcGIS City/LGA polygons in Lagos can be mis-shifted (e.g., Opebi -> Kosofe),
+        // so when Neighborhood/District is present alongside MetroArea/Region, prefer MetroArea/Region.
+        if (!this.isCoolingDown('arcgis_rev')) {
+            try {
+                const arcUrl = `https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?location=${lng},${lat}&f=pjson`;
+                const arcRes = await firstValueFrom(this.httpService.get(arcUrl, { timeout: 5000 }));
+                const addr = arcRes.data?.address;
+                if (addr) {
+                    const primaryStreet = addr.Address || addr.ShortLabel || addr.PlaceName;
+                    const localArea = addr.Neighborhood || addr.District;
+                    const cityOrMetro = localArea && addr.MetroArea ? addr.MetroArea : (addr.City || addr.MetroArea);
+                    const formatted = this.formatAddressParts([
+                        primaryStreet,
+                        localArea,
+                        cityOrMetro,
+                        addr.Region,
+                    ]);
+                    if (formatted) {
+                        this.reverseCache.set(key, { value: formatted, expiresAt: Date.now() + GeocodingService.HIT_TTL_MS });
+                        return formatted;
+                    }
+                }
+            } catch (err) {
+                this.noteProviderError('arcgis_rev', err, `[${lat}, ${lng}]`);
             }
         }
 

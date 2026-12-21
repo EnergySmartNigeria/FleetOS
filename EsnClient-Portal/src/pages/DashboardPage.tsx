@@ -169,7 +169,7 @@ const DashboardPage: React.FC = () => {
   const financialTrend = data?.topUpVsConsumptionTrend ?? [];
   const physicalTrend = data?.physicalTopUpVsConsumptionTrend ?? [];
 
-  const activeTrend = trendMode === 'liters' && physicalTrend.length > 0
+  const activeTrend = trendMode === 'liters'
     ? physicalTrend.map((p) => ({
         week: p.week,
         topUp: p.pumpedLiters,
@@ -191,7 +191,7 @@ const DashboardPage: React.FC = () => {
   // ── CSV Export ────────────────────────────────────────────────────────────
 
   const handleExportCSV = () => {
-    const headers = ['Card ID', 'Number', 'Contract ID', 'Running Balance', 'Litres', 'Mileage', 'Tank Capacity', 'Status'];
+    const headers = ['Card ID', 'Number', 'Contract ID', 'Running Balance', 'Litres', 'Odometer (KM)', 'Tank Capacity', 'Status'];
     const rows = vehicles.map((v: any) => [
       `"${v.fuelCardNumber || 'N/A'}"`,
       `"${v.plateNumber || 'N/A'}"`,
@@ -854,7 +854,7 @@ const DashboardPage: React.FC = () => {
                   <th className='px-5 py-3'>Contract ID</th>
                   <th className='px-5 py-3'>Running Balance</th>
                   <th className='px-5 py-3'>Fuel (L)</th>
-                  <th className='px-5 py-3'>Mileage (KM)</th>
+                  <th className='px-5 py-3'>Odometer (KM)</th>
                   <th className='px-5 py-3'>Tank Cap. (L)</th>
                   <th className='px-5 py-3'>Status</th>
                   <th className='px-5 py-3'>Behaviour</th>
