@@ -26,7 +26,6 @@ import {
   Settings,
   Shield,
   ShieldAlert,
-  Sparkles,
   Sun,
   TrendingUp,
   UserCircle,
@@ -50,14 +49,18 @@ interface SidebarItem {
   label: string;
   path: string;
   section: string;
-  icon: LucideIcon;
+  icon: LucideIcon | React.ComponentType<{ className?: string }>;
   liteOnly?: boolean;
 }
+
+const FlaticonAiRobotIcon: React.FC<{ className?: string }> = ({ className }) => (
+  <i className={`fi fi-rr-robot inline-flex items-center justify-center leading-none text-[16px] ${className || ''}`} aria-hidden="true" />
+);
 
 const SIDEBAR_ITEMS: SidebarItem[] = [
   { id: 'overview', label: 'Overview', path: '/dashboard', section: 'Core', icon: LayoutGrid },
   { id: 'command-center', label: 'Command Center', path: '/command-center', section: 'Core', icon: MapIcon },
-  { id: 'ai-agents', label: 'AI Agents', path: '/ai-agents', section: 'Core', icon: Sparkles },
+  { id: 'ai-agents', label: 'AI Agents', path: '/ai-agents', section: 'Core', icon: FlaticonAiRobotIcon },
 
   { id: 'vehicles', label: 'Vehicles', path: '/vehicles', section: 'Fleet & Fuel', icon: Car },
   { id: 'fuel-sensor-monitor', label: 'Fuel Sensor Monitor', path: '/fuel-sensor-monitor', section: 'Fleet & Fuel', icon: Droplets, liteOnly: true },

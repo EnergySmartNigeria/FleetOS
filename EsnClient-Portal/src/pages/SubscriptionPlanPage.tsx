@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Crown, MapPin, Sparkles, Video, ShieldCheck, ArrowRight, Calculator } from 'lucide-react';
+import { Check, Crown, MapPin, Video, ShieldCheck, ArrowRight, Calculator } from 'lucide-react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -257,7 +257,7 @@ const SubscriptionPlanPage: React.FC = () => {
 
                   <div className="flex items-start gap-3">
                     <div className="w-9 h-9 rounded-xl bg-orange-500/20 border border-orange-400/30 flex items-center justify-center shrink-0">
-                      <Sparkles className="w-4 h-4 text-orange-400" />
+                      <i className="fi fi-rr-robot text-orange-400 text-base leading-none" aria-hidden="true" />
                     </div>
                     <div>
                       <p className="text-sm font-bold text-white">FleetOS AI Agents</p>

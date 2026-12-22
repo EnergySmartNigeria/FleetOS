@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   BarChart3,
   PieChart,
-  Sparkles,
   Flame,
   TrendingDown,
   Radio,
@@ -203,7 +202,7 @@ const CompanyPortfolioAnalytics: React.FC<CompanyPortfolioAnalyticsProps> = ({
     <section className="cpa-wrapper">
       <div className="cpa-header">
         <div className="cpa-header-left">
-          <Sparkles size={16} className="cpa-sparkle" />
+          <i className="fi fi-rr-chart-line-up cpa-sparkle" style={{ fontSize: 16, lineHeight: 1 }} aria-hidden="true" />
           <h2>Portfolio Analysis, Rankings &amp; Insights</h2>
           <span className="cpa-pill">30d Forecast: {formatCompactNaira(totalForecast)}</span>
           <InfoTooltip
@@ -437,7 +436,7 @@ const CompanyPortfolioAnalytics: React.FC<CompanyPortfolioAnalyticsProps> = ({
             <div className="cpa-card">
               <div className="cpa-card-head">
                 <h3>
-                  <Sparkles size={15} /> Actionable Insights
+                  <i className="fi fi-rr-bulb" style={{ fontSize: 15, lineHeight: 1 }} aria-hidden="true" /> Actionable Insights
                   <InfoTooltip
                     align="right"
                     title="Automated Commercial & Ops Signals"

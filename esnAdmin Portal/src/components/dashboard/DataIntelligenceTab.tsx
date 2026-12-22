@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { apiService, type ExecutiveIntelligence } from '../../services/api';
-import { Sparkles, AlertTriangle, Flame, Radio, Clock, CreditCard } from 'lucide-react';
+import { AlertTriangle, Flame, Radio, Clock, CreditCard } from 'lucide-react';
 import InfoTooltip from '../ui/InfoTooltip';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -67,7 +67,7 @@ const DataIntelligenceTab: React.FC = () => {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: '14px' }}>
         <div style={{ padding: '16px', borderRadius: '14px', border: '1px solid #e2e8f0', background: '#fff' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 600, color: '#64748b' }}>
-            <Sparkles size={14} color="#f97316" /> 30-Day Forecast
+            <i className="fi fi-rr-chart-line-up" style={{ fontSize: 14, color: '#f97316', lineHeight: 1 }} aria-hidden="true" /> 30-Day Forecast
           </div>
           <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a', marginTop: '6px' }}>
             {formatCurrency(ps.projected30dPlatformSpend)}

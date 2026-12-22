@@ -18,7 +18,6 @@ import {
   MapPin,
   Radio,
   Search,
-  Sparkles,
 } from 'lucide-react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
@@ -240,7 +239,7 @@ const FleetOsLiteOverview: React.FC<FleetOsLiteOverviewProps> = ({
                 onClick={() => navigate('/ai-agents')}
                 className="px-4 py-2 rounded-xl bg-white border border-zinc-200 hover:bg-zinc-50 text-zinc-800 text-xs font-semibold shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer"
               >
-                <Sparkles className="w-3.5 h-3.5 text-teal-600" />
+                <i className="fi fi-rr-microchip text-teal-600 text-sm leading-none" aria-hidden="true" />
                 <span>AI Agents</span>
               </button>
             </div>

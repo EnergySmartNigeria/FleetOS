@@ -36,7 +36,6 @@ import {
   Trash2,
   Wallet,
   Calendar,
-  Sparkles,
   TrendingUp,
   TrendingDown,
   Flame,
@@ -628,7 +627,7 @@ const CompanyPage: React.FC = () => {
                   className={`c360-tab ${detailsTab === 'insights' ? 'active' : ''}`}
                   onClick={() => setDetailsTab('insights')}
                 >
-                  <Sparkles size={15} />
+                  <i className="fi fi-rr-bulb" style={{ fontSize: 15, lineHeight: 1 }} aria-hidden="true" />
                   AI &amp; Data Insights
                 </button>
                 <button
@@ -1392,7 +1391,7 @@ const CompanyPage: React.FC = () => {
               </button>
             </div>
             <div className="intel-forecast-badge">
-              <Sparkles size={13} />
+              <i className="fi fi-rr-microchip" style={{ fontSize: 13, lineHeight: 1 }} aria-hidden="true" />
               <span>30d Forecast: <strong>{formatCurrency(portfolioIntel.summary.projected30dPlatformSpend)}</strong></span>
             </div>
           </div>

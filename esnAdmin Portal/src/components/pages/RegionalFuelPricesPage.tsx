@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bell, Building2, CheckCircle2, CloudDownload, Fuel, ImagePlus, MapPin, Plus, RefreshCw, Save, Sparkles, Trash2, XCircle } from 'lucide-react';
+import { Bell, Building2, CheckCircle2, CloudDownload, Fuel, ImagePlus, MapPin, Plus, RefreshCw, Save, Trash2, XCircle } from 'lucide-react';
 import { apiService, type AdminFuelBrandRecord, type AdminFuelStationRecord, type RegionalFuelPriceRecord, type StationPriceObservationRecord } from '../../services/api';
 import './RegionalFuelPricesPage.css';
 
@@ -631,7 +631,7 @@ const RegionalFuelPricesPage: React.FC = () => {
             disabled={learningLoading}
             title="Compute rolling median ₦/L per state from verified fleet refuels (spend ÷ OBD tank ΔL)"
           >
-            <Sparkles size={15} color="#f97316" />
+            <i className="fi fi-rr-microchip" style={{ fontSize: 15, color: '#f97316', lineHeight: 1 }} aria-hidden="true" />
             <span>{learningLoading ? 'Learning...' : 'Auto-Learn from Fleet'}</span>
           </button>
           <button
