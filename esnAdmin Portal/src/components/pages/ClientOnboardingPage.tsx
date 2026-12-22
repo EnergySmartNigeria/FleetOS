@@ -31,6 +31,13 @@ const NIGERIA_REGIONS = [
 
 const STATION_BRANDS = ['TotalEnergies', 'NNPC Retail', 'Mobil (11Plc)', 'Conoil', 'MRS Oil', 'Oando', 'Ardova', 'Rainoil'];
 
+const ENERGY_TYPE_OPTIONS = [
+  { value: 'PMS' as const, label: '1. PMS (Petrol)', desc: 'Petrol vehicles & station cards', accent: '#f97316', bg: '#fff7ed' },
+  { value: 'DIESEL' as const, label: '2. Diesel (AGO)', desc: 'Heavy trucks, buses & generators', accent: '#0284c7', bg: '#f0f9ff' },
+  { value: 'CNG' as const, label: '3. CNG', desc: 'Compressed Natural Gas / dual-fuel', accent: '#059669', bg: '#ecfdf5' },
+  { value: 'EV' as const, label: '4. EV (Electric)', desc: 'Electric fleet, SoC% & depot charging', accent: '#7c3aed', bg: '#f5f3ff' },
+];
+
 interface HubRow {
   name: string;
   address: string;
@@ -114,6 +121,7 @@ const ClientOnboardingPage: React.FC = () => {
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [company, setCompany] = useState({
     plan: (isLiteMode ? 'FLEETOS_LITE' : 'FLEETOS') as 'FLEETOS' | 'FLEETOS_LITE',
+    energyTypes: ['PMS'] as Array<'PMS' | 'DIESEL' | 'CNG' | 'EV'>,
     legalName: '',
     rcNumber: '',
     taxId: '',
@@ -236,6 +244,7 @@ const ClientOnboardingPage: React.FC = () => {
   };
 
   const addBlankVehicle = () => {
+    const defaultFuel = company.energyTypes[0] === 'DIESEL' ? 'AGO' : (company.energyTypes[0] || 'PMS');
     setVehicles([
       ...vehicles,
       {
@@ -245,7 +254,7 @@ const ClientOnboardingPage: React.FC = () => {
         model: 'Hilux',
         year: '2022',
         vin: '',
-        fuelType: 'PMS',
+        fuelType: defaultFuel,
         tankCapacity: '80',
         lastServiceOdometer: '',
         lastServiceDate: '',
@@ -676,6 +685,42 @@ const ClientOnboardingPage: React.FC = () => {
                 })}
               </div>
             </div>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <label style={labelStyle}>Fleet Energy Type(s) * <span style={{ fontWeight: 400, color: '#6b7280' }}>(select all energy sources this client operates)</span></label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
+                {ENERGY_TYPE_OPTIONS.map((opt) => {
+                  const selected = company.energyTypes.includes(opt.value);
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        const next = selected
+                          ? company.energyTypes.length > 1
+                            ? company.energyTypes.filter((e) => e !== opt.value)
+                            : company.energyTypes
+                          : [...company.energyTypes, opt.value];
+                        setCompany({ ...company, energyTypes: next });
+                      }}
+                      style={{
+                        textAlign: 'left',
+                        padding: '10px 12px',
+                        borderRadius: 10,
+                        border: selected ? `2px solid ${opt.accent}` : '1px solid #d1d5db',
+                        background: selected ? opt.bg : '#ffffff',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: '#111827' }}>{opt.label}</span>
+                        {selected && <CheckCircle2 size={15} color={opt.accent} />}
+                      </div>
+                      <div style={{ fontSize: 11, color: '#6b7280', marginTop: 3 }}>{opt.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div>
               <label style={labelStyle}>Company Legal Name *</label>
               <input style={inputStyle} value={company.legalName} onChange={(e) => setCompany({ ...company, legalName: e.target.value })} placeholder="e.g. IHS Towers Nigeria Ltd" />
@@ -861,9 +906,11 @@ const ClientOnboardingPage: React.FC = () => {
                   <input style={inputStyle} value={v.year} onChange={(e) => setVehicles(vehicles.map((r, i) => i === idx ? { ...r, year: e.target.value } : r))} placeholder="Year" />
                   <select style={inputStyle} value={v.fuelType} onChange={(e) => setVehicles(vehicles.map((r, i) => i === idx ? { ...r, fuelType: e.target.value } : r))}>
                     <option value="PMS">PMS (Petrol)</option>
-                    <option value="AGO">AGO (Diesel)</option>
+                    <option value="AGO">Diesel (AGO)</option>
+                    <option value="CNG">CNG (Compressed Natural Gas)</option>
+                    <option value="EV">EV (Electric Vehicle)</option>
                   </select>
-                  <input type="number" style={inputStyle} value={v.tankCapacity} onChange={(e) => setVehicles(vehicles.map((r, i) => i === idx ? { ...r, tankCapacity: e.target.value } : r))} placeholder="Tank (L)" />
+                  <input type="number" style={inputStyle} value={v.tankCapacity} onChange={(e) => setVehicles(vehicles.map((r, i) => i === idx ? { ...r, tankCapacity: e.target.value } : r))} placeholder="Tank (L) / Battery (kWh)" />
                   <input type="number" style={inputStyle} value={v.lastServiceOdometer} onChange={(e) => setVehicles(vehicles.map((r, i) => i === idx ? { ...r, lastServiceOdometer: e.target.value } : r))} placeholder="Last Odometer (km)" />
                   <input type="date" style={inputStyle} value={v.lastServiceDate} onChange={(e) => setVehicles(vehicles.map((r, i) => i === idx ? { ...r, lastServiceDate: e.target.value } : r))} title="Last Service Date" />
                   <input style={inputStyle} value={v.assignedDriver} onChange={(e) => setVehicles(vehicles.map((r, i) => i === idx ? { ...r, assignedDriver: e.target.value } : r))} placeholder="Assigned Driver" />

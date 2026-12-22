@@ -1,0 +1,21 @@
+# FleetOS — Energy Smart Nigeria Client Portal
+
+> FleetOS is the fleet intelligence, fuel card governance, and IoT telematics platform by Energy Smart Nigeria (ESN). It provides real-time GPS tracking, fuel sensor monitoring, Onafriq fuel card management, trip scheduling & playback, predictive maintenance, driver camera live video wall, and AI Agents for enterprise fleets across Nigeria.
+
+## Key Capabilities
+
+- **Fleet Overview & Executive Brief**: Real-time KPIs, Fleet Activity Heatmap (Trips, Refuels, Alerts), Top-Up vs. Consumption trend, and automated Executive Fleet Brief.
+- **Command Center**: Live GPS map of vehicles in motion with street-level reverse geocoding, speed, ignition status, and geofence alerts.
+- **Fuel Cards & Fraud Guard**: Card balances, low-balance threshold monitoring (default ₦25,000, customizable per client), multi-level Card Load approvals, and pump-to-tank reconciliation.
+- **Trip Management & Calculators**: Multi-stop trip scheduling with Trip Codes, post-trip arrangement logs, route playbacks, and instant Fuel Consumption & Cost calculators.
+- **Vehicle Maintenance**: Work orders with PDF/CSV downloads, workshop vendor portal, and predictive breakdown risk scoring.
+- **Mixed-Energy Fleet Support (PMS, Diesel, CNG & EV)**: Built-in ICE vs. CNG vs. EV Transition ROI Calculator (Band A Grid, Solar+BESS, Public Fast Charger & Diesel-Gen tariffs), CNG/EV readiness modeling, and Scope 1 CO₂ ESG reporting.
+- **Fleet Intelligence OS Advanced (₦7,000/fleet/month)**: Unlocks Driver Camera live video wall & two-way Push-to-Talk intercom, autonomous AI Agents (6 rule-based agents + Daily Ops Briefing & Ask Your Fleet Q&A), and live location of vehicles in motion.
+
+## Links
+
+- [Energy Smart Nigeria Main Website & Full llms.txt](https://energysmartng.com/llms.txt)
+- [ESN Research & Engineering](https://energysmartng.com/research-and-engineering.html)
+- [Client Portal Login](https://client.energysmartng.com/auth)
+- [Subscription Plans](https://client.energysmartng.com/subscription)
+- [Contact & Support](https://energysmartng.com/contact.html)

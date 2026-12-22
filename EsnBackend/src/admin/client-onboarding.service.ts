@@ -114,6 +114,7 @@ export interface CompleteOnboardingPayload {
     stakeholders?: OnboardingStakeholderInput[];
     inviteToken?: string;
     plan?: 'FLEETOS' | 'FLEETOS_LITE';
+    energyTypes?: Array<'PMS' | 'DIESEL' | 'CNG' | 'EV'>;
 
     // Step 3 & 4: Fleet & Drivers
     vehicles?: OnboardingVehicleInput[];
@@ -325,6 +326,12 @@ export class ClientOnboardingService implements OnModuleInit {
                 },
                 fundingModel: payload.fundingModel || 'PREPAID_WALLET',
                 billingCycle: payload.billingCycle || 'MONTHLY',
+                energyTypes: (() => {
+                    const allowed = new Set(['PMS', 'DIESEL', 'CNG', 'EV']);
+                    const raw = Array.isArray(payload.energyTypes) ? payload.energyTypes : [];
+                    const clean = Array.from(new Set(raw.map((e) => String(e || '').toUpperCase()).filter((e) => allowed.has(e))));
+                    return clean.length > 0 ? clean : ['PMS'];
+                })(),
                 cardDeliveryMode: payload.cardDeliveryMode || 'HQ_CENTRAL',
                 preferredStationBrands: Array.isArray(payload.preferredStationBrands) ? payload.preferredStationBrands : [],
                 authorizedCutoffOfficers: payload.authorizedCutoffOfficers?.trim() || null,
@@ -382,6 +389,7 @@ export class ClientOnboardingService implements OnModuleInit {
         (nextPrefs as any).baseSpeedLimit = normalizedBaseSpeedLimit;
         (nextPrefs as any).speedLimitMode = normalizedSpeedLimitMode;
         (nextPrefs as any).productTier = normalizedProductTier;
+        (nextPrefs as any).energyTypes = nextPrefs.onboardingPack.energyTypes;
         (nextPrefs as any).fuelTrackingMode =
             normalizedProductTier === 'FLEETOS_LITE' ? 'HARDWARE_SENSOR' : 'VIRTUAL_CARD';
 
@@ -641,6 +649,7 @@ export class ClientOnboardingService implements OnModuleInit {
         (nextPrefs as any).baseSpeedLimit = normalizedBaseSpeedLimit;
         (nextPrefs as any).speedLimitMode = normalizedSpeedLimitMode;
         (nextPrefs as any).productTier = normalizedProductTier;
+        (nextPrefs as any).energyTypes = nextPrefs.onboardingPack.energyTypes;
         (nextPrefs as any).fuelTrackingMode =
             normalizedProductTier === 'FLEETOS_LITE' ? 'HARDWARE_SENSOR' : 'VIRTUAL_CARD';
 
