@@ -241,3 +241,22 @@ export class ClientRegionalFuelPriceController {
         });
     }
 }
+
+@ApiTags('Driver Energy Stations Directory')
+@ApiBearerAuth()
+@Controller('api/v1/driver/stations')
+@UseGuards(JwtAuthGuard)
+export class DriverStationsController {
+    constructor(private readonly service: RegionalFuelPriceService) {}
+
+    @Get()
+    @ApiOperation({ summary: 'List Admin-approved Filling & EV Charging Stations for the ESN Driver App' })
+    async listStations(
+        @Query('state') state?: string,
+        @Query('brand') brand?: string,
+        @Query('search') search?: string,
+        @Query('stationType') stationType?: string,
+    ) {
+        return this.service.listStations({ state, brand, search, approvedOnly: true, stationType });
+    }
+}

@@ -6,6 +6,7 @@ import { ConfigService } from '@nestjs/config';
 import { RegionalFuelPrice, RegionalFuelType } from './entities/regional-fuel-price.entity';
 import { FuelStation } from './entities/fuel-station.entity';
 import { FuelStationBrand } from './entities/fuel-station-brand.entity';
+import { NIGERIA_EV_STATIONS_SEED } from './data/nigeria-ev-stations.seed';
 import { StationPriceObservation } from './entities/station-price-observation.entity';
 import { FuelLog } from './entities/fuel-log.entity';
 import { Transaction } from '../transactions/entities/transaction.entity';
@@ -188,102 +189,38 @@ export class RegionalFuelPriceService implements OnModuleInit {
     }
 
     async ensureDefaultEvStationsIfEmpty(): Promise<void> {
-        const existingEv = await this.stationRepo
+        // Remove the 5 earlier placeholder EV records if present so the verified 47-station Nigeria EV directory is authoritative
+        const legacyPlaceholderIds = ['seed-ev-lag-01', 'seed-ev-lag-02', 'seed-ev-lag-03', 'seed-ev-abj-01', 'seed-ev-riv-01'];
+        await this.stationRepo
+            .createQueryBuilder()
+            .delete()
+            .from(FuelStation)
+            .where('"externalStationId" IN (:...ids)', { ids: legacyPlaceholderIds })
+            .execute()
+            .catch(() => {});
+
+        const existingRows = await this.stationRepo
             .createQueryBuilder('s')
-            .where('UPPER(COALESCE(s."stationType", \'FUEL\')) IN (:...types)', { types: ['EV', 'HYBRID'] })
-            .getCount();
-        if (existingEv > 0) return;
+            .select(['s.externalStationId'])
+            .where('s."externalStationId" LIKE :prefix', { prefix: 'ng-ev-%' })
+            .getMany();
+        const existingSet = new Set(existingRows.map((r) => r.externalStationId).filter(Boolean));
+
+        const missing = NIGERIA_EV_STATIONS_SEED.filter((s) => !existingSet.has(s.externalStationId));
+        if (missing.length === 0) return;
 
         const now = new Date();
-        const evSeeds: Array<Partial<FuelStation>> = [
-            {
-                externalStationId: 'seed-ev-lag-01',
-                name: 'ESN Partner EV Fast Charge Hub (Victoria Island)',
-                brand: 'ESN Energy Network',
+        const entities = missing.map((s) =>
+            this.stationRepo.create({
+                ...s,
                 stationType: 'EV',
-                state: 'Lagos',
-                city: 'Victoria Island',
-                location: 'Adeola Odeku Street, Victoria Island, Lagos',
-                latitude: 6.4281,
-                longitude: 3.4188,
-                evTariffPerKwh: 260,
-                connectorTypes: 'CCS2, Type 2, GB/T',
-                chargerPowerKw: 60,
-                powerStatus: 'SOLAR_BESS',
                 source: 'Admin Verified EV Network',
                 lastUpdated: now,
-            },
-            {
-                externalStationId: 'seed-ev-lag-02',
-                name: 'Lekki Phase 1 Solar DC Fast Charger',
-                brand: 'ESN Energy Network',
-                stationType: 'EV',
-                state: 'Lagos',
-                city: 'Lekki',
-                location: 'Admiralty Way, Lekki Phase 1, Lagos',
-                latitude: 6.4474,
-                longitude: 3.4723,
-                evTariffPerKwh: 295,
-                connectorTypes: 'CCS2, Type 2, GB/T',
-                chargerPowerKw: 120,
-                powerStatus: 'SOLAR_BESS',
-                source: 'Admin Verified EV Network',
-                lastUpdated: now,
-            },
-            {
-                externalStationId: 'seed-ev-lag-03',
-                name: 'Ikeja GRA EV & Fleet Swap Station',
-                brand: 'Qoray / Partner Hub',
-                stationType: 'EV',
-                state: 'Lagos',
-                city: 'Ikeja',
-                location: 'Isaac John Street, Ikeja GRA, Lagos',
-                latitude: 6.5833,
-                longitude: 3.3568,
-                evTariffPerKwh: 225,
-                connectorTypes: 'Type 2, GB/T, Battery Swap',
-                chargerPowerKw: 22,
-                powerStatus: 'ONLINE',
-                source: 'Admin Verified EV Network',
-                lastUpdated: now,
-            },
-            {
-                externalStationId: 'seed-ev-abj-01',
-                name: 'Abuja Wuse II EV Superhub',
-                brand: 'ESN Energy Network',
-                stationType: 'EV',
-                state: 'FCT Abuja',
-                city: 'Abuja',
-                location: 'Aminu Kano Crescent, Wuse II, FCT Abuja',
-                latitude: 9.0765,
-                longitude: 7.476,
-                evTariffPerKwh: 250,
-                connectorTypes: 'CCS2, Type 2, GB/T',
-                chargerPowerKw: 60,
-                powerStatus: 'SOLAR_BESS',
-                source: 'Admin Verified EV Network',
-                lastUpdated: now,
-            },
-            {
-                externalStationId: 'seed-ev-riv-01',
-                name: 'Port Harcourt GRA EV Charging Point',
-                brand: 'ESN Energy Network',
-                stationType: 'EV',
-                state: 'Rivers',
-                city: 'Port Harcourt',
-                location: 'Aba Road, New GRA, Port Harcourt, Rivers',
-                latitude: 4.8156,
-                longitude: 7.0498,
-                evTariffPerKwh: 275,
-                connectorTypes: 'CCS2, Type 2',
-                chargerPowerKw: 50,
-                powerStatus: 'GEN_BACKED',
-                source: 'Admin Verified EV Network',
-                lastUpdated: now,
-            },
-        ];
-        await this.stationRepo.save(this.stationRepo.create(evSeeds));
-        this.logger.log(`Seeded ${evSeeds.length} initial Nigerian EV charging stations.`);
+            }),
+        );
+        await this.stationRepo.save(entities);
+        this.stationCache = null;
+        this.logger.log(`Synced ${entities.length} verified Nigerian EV charging & swap stations.`);
     }
 
     async ensureAdditionalCorridorEntries(): Promise<void> {

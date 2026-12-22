@@ -240,4 +240,35 @@ export const driverApi = {
       method: 'POST',
       body: JSON.stringify({ content }),
     }),
+
+  getStations: (params?: { stationType?: 'FUEL' | 'EV' | 'ALL'; state?: string; search?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.stationType) qs.set('stationType', params.stationType);
+    if (params?.state && params.state !== 'All') qs.set('state', params.state);
+    if (params?.search) qs.set('search', params.search);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiRequest<{
+      stations: Array<{
+        id: string;
+        name: string;
+        brand: string;
+        stationType?: string;
+        state: string;
+        city: string | null;
+        location: string;
+        latitude: number | null;
+        longitude: number | null;
+        pmsPrice: number | null;
+        agoPrice: number | null;
+        cngPrice?: number | null;
+        evTariffPerKwh?: number | null;
+        connectorTypes?: string | null;
+        chargerPowerKw?: number | null;
+        powerStatus?: string | null;
+        source: string;
+      }>;
+      states: string[];
+      brands: string[];
+    }>(`/driver/stations${suffix}`);
+  },
 };

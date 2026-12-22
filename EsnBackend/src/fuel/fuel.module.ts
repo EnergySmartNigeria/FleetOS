@@ -22,6 +22,7 @@ import { StationRefuelDetectorService } from './station-refuel-detector.service'
 import {
     AdminRegionalFuelPriceController,
     ClientRegionalFuelPriceController,
+    DriverStationsController,
 } from './regional-fuel-price.controller';
 
 @Module({
@@ -45,6 +46,7 @@ import {
         FuelController,
         AdminRegionalFuelPriceController,
         ClientRegionalFuelPriceController,
+        DriverStationsController,
     ],
     providers: [FuelService, FuelConsumptionService, RegionalFuelPriceService, StationRefuelDetectorService],
     exports: [FuelService, FuelConsumptionService, RegionalFuelPriceService, StationRefuelDetectorService],
