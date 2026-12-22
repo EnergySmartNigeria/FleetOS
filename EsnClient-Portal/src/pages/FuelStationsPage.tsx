@@ -51,7 +51,9 @@ const FuelStationsPage: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.get<StationsResponse>('/client/fuel-prices/stations');
+      const res = await api.get<StationsResponse>('/client/fuel-prices/stations', {
+        params: { stationType: 'FUEL' },
+      });
       const payload = res.data;
       setStations(Array.isArray(payload?.stations) ? payload.stations : []);
       setStates(Array.isArray(payload?.states) ? payload.states : []);

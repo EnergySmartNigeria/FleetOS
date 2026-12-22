@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Bell, Building2, CheckCircle2, CloudDownload, Fuel, ImagePlus, MapPin, Plus, RefreshCw, Save, Trash2, XCircle } from 'lucide-react';
+import { BatteryCharging, Bell, Building2, CheckCircle2, CloudDownload, Fuel, ImagePlus, MapPin, Plus, RefreshCw, Save, Trash2, XCircle } from 'lucide-react';
 import { apiService, type AdminFuelBrandRecord, type AdminFuelStationRecord, type RegionalFuelPriceRecord, type StationPriceObservationRecord } from '../../services/api';
 import './RegionalFuelPricesPage.css';
 
@@ -12,7 +12,7 @@ const GPS_PRESETS = [
 ];
 
 const RegionalFuelPricesPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'benchmarks' | 'verification' | 'stations' | 'brands'>('benchmarks');
+  const [activeTab, setActiveTab] = useState<'benchmarks' | 'verification' | 'stations' | 'ev_stations' | 'brands'>('benchmarks');
   const [observations, setObservations] = useState<StationPriceObservationRecord[]>([]);
   const [pendingObsCount, setPendingObsCount] = useState(0);
   const [obsFilter, setObsFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
@@ -40,12 +40,18 @@ const RegionalFuelPricesPage: React.FC = () => {
   const [stationForm, setStationForm] = useState({
     name: '',
     brand: 'TotalEnergies',
+    stationType: 'FUEL' as 'FUEL' | 'EV' | 'HYBRID',
     state: 'Lagos',
     city: '',
     location: '',
     pmsPrice: '',
     agoPrice: '',
     dpkPrice: '',
+    cngPrice: '',
+    evTariffPerKwh: '',
+    connectorTypes: 'CCS2, Type 2, GB/T',
+    chargerPowerKw: '60',
+    powerStatus: 'SOLAR_BESS',
   });
   const [savingStation, setSavingStation] = useState(false);
 
@@ -219,52 +225,85 @@ const RegionalFuelPricesPage: React.FC = () => {
     loadObservations('ALL');
   }, []);
 
-  const approvedStationsCount = useMemo(
-    () => stations.filter((s) => s.isApproved).length,
+  const fuelStationsList = useMemo(
+    () => stations.filter((s) => (s.stationType || 'FUEL').toUpperCase() !== 'EV'),
     [stations],
   );
 
+  const evStationsList = useMemo(
+    () => stations.filter((s) => {
+      const t = (s.stationType || 'FUEL').toUpperCase();
+      return t === 'EV' || t === 'HYBRID';
+    }),
+    [stations],
+  );
+
+  const approvedStationsCount = useMemo(
+    () => fuelStationsList.filter((s) => s.isApproved).length,
+    [fuelStationsList],
+  );
+
+  const approvedEvStationsCount = useMemo(
+    () => evStationsList.filter((s) => s.isApproved).length,
+    [evStationsList],
+  );
+
+  const activeStationsPool = activeTab === 'ev_stations' ? evStationsList : fuelStationsList;
+
   const stationStatesList = useMemo(() => {
-    const pool = stationFilterMode === 'approved' ? stations.filter((s) => s.isApproved) : stations;
+    const pool = stationFilterMode === 'approved' ? activeStationsPool.filter((s) => s.isApproved) : activeStationsPool;
     return Array.from(new Set(pool.map((s) => s.state))).sort();
-  }, [stations, stationFilterMode]);
+  }, [activeStationsPool, stationFilterMode]);
 
   const filteredStations = useMemo(() => {
     const q = stationSearch.trim().toLowerCase();
-    return stations.filter((st) => {
+    return activeStationsPool.filter((st) => {
       if (stationFilterMode === 'approved' && !st.isApproved) return false;
       if (stationStateFilter !== 'All' && st.state !== stationStateFilter) return false;
       if (!q) return true;
-      return `${st.name} ${st.brand} ${st.state} ${st.city || ''} ${st.location}`.toLowerCase().includes(q);
+      return `${st.name} ${st.brand} ${st.state} ${st.city || ''} ${st.location} ${st.connectorTypes || ''}`.toLowerCase().includes(q);
     });
-  }, [stations, stationFilterMode, stationStateFilter, stationSearch]);
+  }, [activeStationsPool, stationFilterMode, stationStateFilter, stationSearch]);
 
-  const openAddStationModal = () => {
+  const openAddStationModal = (defaultType: 'FUEL' | 'EV' = 'FUEL') => {
     setEditingStation(null);
     setStationForm({
       name: '',
-      brand: brands[0]?.name || 'TotalEnergies',
+      brand: defaultType === 'EV' ? 'ESN Energy Network' : (brands[0]?.name || 'TotalEnergies'),
+      stationType: defaultType,
       state: 'Lagos',
       city: '',
       location: '',
       pmsPrice: '',
       agoPrice: '',
       dpkPrice: '',
+      cngPrice: '',
+      evTariffPerKwh: defaultType === 'EV' ? '260' : '',
+      connectorTypes: 'CCS2, Type 2, GB/T',
+      chargerPowerKw: '60',
+      powerStatus: 'SOLAR_BESS',
     });
     setShowStationModal(true);
   };
 
   const openEditStationModal = (st: AdminFuelStationRecord) => {
     setEditingStation(st);
+    const stType = ((st.stationType || 'FUEL').toUpperCase() as 'FUEL' | 'EV' | 'HYBRID');
     setStationForm({
       name: st.name,
       brand: st.brand,
+      stationType: stType,
       state: st.state,
       city: st.city || '',
       location: st.location,
       pmsPrice: st.pmsPrice != null ? String(Math.round(Number(st.pmsPrice))) : '',
       agoPrice: st.agoPrice != null ? String(Math.round(Number(st.agoPrice))) : '',
       dpkPrice: st.dpkPrice != null ? String(Math.round(Number(st.dpkPrice))) : '',
+      cngPrice: st.cngPrice != null ? String(Math.round(Number(st.cngPrice))) : '',
+      evTariffPerKwh: st.evTariffPerKwh != null ? String(Math.round(Number(st.evTariffPerKwh))) : '',
+      connectorTypes: st.connectorTypes || 'CCS2, Type 2, GB/T',
+      chargerPowerKw: st.chargerPowerKw != null ? String(Number(st.chargerPowerKw)) : '60',
+      powerStatus: st.powerStatus || 'SOLAR_BESS',
     });
     setShowStationModal(true);
   };
@@ -279,28 +318,35 @@ const RegionalFuelPricesPage: React.FC = () => {
     setSavingStation(true);
     setBanner(null);
     try {
+      const isEvOrHybrid = stationForm.stationType === 'EV' || stationForm.stationType === 'HYBRID';
       const payload = {
         name: stationForm.name.trim(),
-        brand: stationForm.brand.trim() || 'Independent',
+        brand: stationForm.brand.trim() || (stationForm.stationType === 'EV' ? 'ESN Energy Network' : 'Independent'),
+        stationType: stationForm.stationType,
         state: stationForm.state.trim(),
         city: stationForm.city.trim() || undefined,
         location: stationForm.location.trim(),
-        pmsPrice: toOptNum(stationForm.pmsPrice),
-        agoPrice: toOptNum(stationForm.agoPrice),
-        dpkPrice: toOptNum(stationForm.dpkPrice),
-        source: editingStation?.isApproved ? editingStation.source : 'Admin Directory',
+        pmsPrice: stationForm.stationType === 'EV' ? null : toOptNum(stationForm.pmsPrice),
+        agoPrice: stationForm.stationType === 'EV' ? null : toOptNum(stationForm.agoPrice),
+        dpkPrice: stationForm.stationType === 'EV' ? null : toOptNum(stationForm.dpkPrice),
+        cngPrice: stationForm.stationType === 'EV' ? null : toOptNum(stationForm.cngPrice),
+        evTariffPerKwh: isEvOrHybrid ? toOptNum(stationForm.evTariffPerKwh) : null,
+        connectorTypes: isEvOrHybrid ? (stationForm.connectorTypes.trim() || null) : null,
+        chargerPowerKw: isEvOrHybrid ? toOptNum(stationForm.chargerPowerKw) : null,
+        powerStatus: isEvOrHybrid ? (stationForm.powerStatus || 'ONLINE') : null,
+        source: editingStation?.isApproved ? editingStation.source : (stationForm.stationType === 'EV' ? 'Admin Verified EV Network' : 'Admin Directory'),
       };
       if (editingStation) {
         await apiService.updateAdminFuelStation(editingStation.id, payload);
-        setBanner({ type: 'success', text: `Updated "${payload.name}" in approved Filling Stations directory.` });
+        setBanner({ type: 'success', text: `Updated "${payload.name}" in approved directory.` });
       } else {
         await apiService.createAdminFuelStation(payload);
-        setBanner({ type: 'success', text: `Added "${payload.name}" to approved Filling Stations directory.` });
+        setBanner({ type: 'success', text: `Added "${payload.name}" to approved ${stationForm.stationType === 'EV' ? 'EV Charging' : 'Filling'} Stations directory.` });
       }
       setShowStationModal(false);
       await loadStations();
     } catch (err: any) {
-      setBanner({ type: 'error', text: err?.message || 'Failed to save filling station.' });
+      setBanner({ type: 'error', text: err?.message || 'Failed to save station.' });
     } finally {
       setSavingStation(false);
     }
@@ -726,11 +772,24 @@ const RegionalFuelPricesPage: React.FC = () => {
           className={`rfp-tab-btn ${activeTab === 'stations' ? 'active' : ''}`}
           onClick={() => {
             setActiveTab('stations');
+            setStationStateFilter('All');
             loadStations();
           }}
         >
           <MapPin size={15} />
           <span>Filling Stations ({approvedStationsCount})</span>
+        </button>
+        <button
+          type="button"
+          className={`rfp-tab-btn ${activeTab === 'ev_stations' ? 'active' : ''}`}
+          onClick={() => {
+            setActiveTab('ev_stations');
+            setStationStateFilter('All');
+            loadStations();
+          }}
+        >
+          <BatteryCharging size={15} />
+          <span>EV Charging Stations ({approvedEvStationsCount})</span>
         </button>
         <button
           type="button"
@@ -742,7 +801,7 @@ const RegionalFuelPricesPage: React.FC = () => {
         </button>
       </div>
 
-      {activeTab === 'stations' ? (
+      {activeTab === 'stations' || activeTab === 'ev_stations' ? (
         <div className="rfp-card">
           <div className="rfp-toolbar">
             <div className="rfp-filters">
@@ -753,7 +812,7 @@ const RegionalFuelPricesPage: React.FC = () => {
                   style={{ padding: '6px 12px', fontSize: '12px' }}
                   onClick={() => setStationFilterMode('approved')}
                 >
-                  Approved Only ({approvedStationsCount})
+                  Approved Only ({activeTab === 'ev_stations' ? approvedEvStationsCount : approvedStationsCount})
                 </button>
                 <button
                   type="button"
@@ -761,14 +820,14 @@ const RegionalFuelPricesPage: React.FC = () => {
                   style={{ padding: '6px 12px', fontSize: '12px' }}
                   onClick={() => setStationFilterMode('all')}
                 >
-                  All Discovered ({stations.length})
+                  All ({activeStationsPool.length})
                 </button>
               </div>
               <input
                 type="text"
                 className="rfp-input"
                 style={{ minWidth: '220px' }}
-                placeholder="Search station, brand, street..."
+                placeholder={activeTab === 'ev_stations' ? 'Search EV hub, operator, CCS2/GB/T...' : 'Search station, brand, street...'}
                 value={stationSearch}
                 onChange={(e) => setStationSearch(e.target.value)}
               />
@@ -783,9 +842,13 @@ const RegionalFuelPricesPage: React.FC = () => {
                 ))}
               </select>
             </div>
-            <button type="button" className="rfp-btn rfp-btn-primary" onClick={openAddStationModal}>
+            <button
+              type="button"
+              className="rfp-btn rfp-btn-primary"
+              onClick={() => openAddStationModal(activeTab === 'ev_stations' ? 'EV' : 'FUEL')}
+            >
               <Plus size={15} />
-              <span>Add Approved Station</span>
+              <span>{activeTab === 'ev_stations' ? 'Add EV Charging Station' : 'Add Approved Station'}</span>
             </button>
           </div>
 
@@ -793,10 +856,10 @@ const RegionalFuelPricesPage: React.FC = () => {
             <table className="rfp-table">
               <thead>
                 <tr>
-                  <th>Filling Station</th>
+                  <th>{activeTab === 'ev_stations' ? 'EV Charging Station' : 'Filling Station'}</th>
                   <th>State / Location</th>
-                  <th>PMS (₦/L)</th>
-                  <th>AGO (₦/L)</th>
+                  <th>{activeTab === 'ev_stations' ? 'Tariff (₦/kWh)' : 'PMS (₦/L)'}</th>
+                  <th>{activeTab === 'ev_stations' ? 'Connectors & Output' : 'AGO / CNG'}</th>
                   <th>Status &amp; Source</th>
                   <th>Actions</th>
                 </tr>
@@ -827,12 +890,36 @@ const RegionalFuelPricesPage: React.FC = () => {
                         <div style={{ fontWeight: 600, fontSize: '12px', color: '#374151' }}>{st.state}{st.city ? ` • ${st.city}` : ''}</div>
                         <div style={{ fontSize: '11px', color: '#6b7280', maxWidth: '260px' }}>{st.location}</div>
                       </td>
-                      <td style={{ fontWeight: 700, color: '#ea580c' }}>
-                        {st.pmsPrice != null ? `₦${Math.round(Number(st.pmsPrice)).toLocaleString()}` : '—'}
-                      </td>
-                      <td style={{ fontWeight: 600, color: '#1d4ed8' }}>
-                        {st.agoPrice != null ? `₦${Math.round(Number(st.agoPrice)).toLocaleString()}` : '—'}
-                      </td>
+                      {activeTab === 'ev_stations' ? (
+                        <>
+                          <td style={{ fontWeight: 700, color: '#7c3aed' }}>
+                            {st.evTariffPerKwh != null ? `₦${Math.round(Number(st.evTariffPerKwh)).toLocaleString()}/kWh` : '—'}
+                          </td>
+                          <td>
+                            <div style={{ fontWeight: 600, fontSize: '12px', color: '#111827' }}>
+                              {st.connectorTypes || 'CCS2, Type 2'}
+                            </div>
+                            <div style={{ fontSize: '11px', color: '#059669' }}>
+                              {st.chargerPowerKw != null ? `${Number(st.chargerPowerKw)} kW` : 'AC/DC'}
+                              {st.powerStatus ? ` • ${st.powerStatus.replace(/_/g, ' ')}` : ''}
+                            </div>
+                          </td>
+                        </>
+                      ) : (
+                        <>
+                          <td style={{ fontWeight: 700, color: '#ea580c' }}>
+                            {st.pmsPrice != null ? `₦${Math.round(Number(st.pmsPrice)).toLocaleString()}` : '—'}
+                          </td>
+                          <td style={{ fontWeight: 600, color: '#1d4ed8' }}>
+                            {st.agoPrice != null ? `₦${Math.round(Number(st.agoPrice)).toLocaleString()}` : '—'}
+                            {st.cngPrice != null && (
+                              <div style={{ fontSize: '11px', color: '#059669' }}>
+                                CNG: ₦{Math.round(Number(st.cngPrice)).toLocaleString()}/SCM
+                              </div>
+                            )}
+                          </td>
+                        </>
+                      )}
                       <td>
                         <span
                           className="rfp-badge"
@@ -1689,8 +1776,21 @@ const RegionalFuelPricesPage: React.FC = () => {
       {showStationModal && (
         <div className="rfp-modal-backdrop" onClick={() => setShowStationModal(false)}>
           <div className="rfp-modal" onClick={(e) => e.stopPropagation()}>
-            <h3>{editingStation ? 'Edit Filling Station' : 'Add Approved Filling Station'}</h3>
+            <h3>{editingStation ? `Edit ${stationForm.stationType === 'EV' ? 'EV Charging' : 'Filling'} Station` : `Add Approved ${stationForm.stationType === 'EV' ? 'EV Charging' : 'Filling'} Station`}</h3>
             <form onSubmit={handleSaveStation}>
+              <div className="rfp-form-group">
+                <label>Station Category</label>
+                <select
+                  className="rfp-select"
+                  style={{ width: '100%' }}
+                  value={stationForm.stationType}
+                  onChange={(e) => setStationForm((p) => ({ ...p, stationType: e.target.value as 'FUEL' | 'EV' | 'HYBRID' }))}
+                >
+                  <option value="FUEL">Filling Station (PMS / Diesel / CNG)</option>
+                  <option value="EV">EV Charging Station</option>
+                  <option value="HYBRID">Hybrid Hub (Fuel + EV Charging)</option>
+                </select>
+              </div>
               <div className="rfp-form-group">
                 <label>Station Name</label>
                 <input
@@ -1744,35 +1844,96 @@ const RegionalFuelPricesPage: React.FC = () => {
                   required
                 />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
-                <div className="rfp-form-group">
-                  <label>PMS (₦/L)</label>
-                  <input
-                    type="number"
-                    className="rfp-input"
-                    value={stationForm.pmsPrice}
-                    onChange={(e) => setStationForm((p) => ({ ...p, pmsPrice: e.target.value }))}
-                  />
+              {stationForm.stationType !== 'EV' && (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '10px' }}>
+                  <div className="rfp-form-group">
+                    <label>PMS (₦/L)</label>
+                    <input
+                      type="number"
+                      className="rfp-input"
+                      value={stationForm.pmsPrice}
+                      onChange={(e) => setStationForm((p) => ({ ...p, pmsPrice: e.target.value }))}
+                    />
+                  </div>
+                  <div className="rfp-form-group">
+                    <label>AGO (₦/L)</label>
+                    <input
+                      type="number"
+                      className="rfp-input"
+                      value={stationForm.agoPrice}
+                      onChange={(e) => setStationForm((p) => ({ ...p, agoPrice: e.target.value }))}
+                    />
+                  </div>
+                  <div className="rfp-form-group">
+                    <label>CNG (₦/SCM)</label>
+                    <input
+                      type="number"
+                      className="rfp-input"
+                      value={stationForm.cngPrice}
+                      onChange={(e) => setStationForm((p) => ({ ...p, cngPrice: e.target.value }))}
+                    />
+                  </div>
+                  <div className="rfp-form-group">
+                    <label>DPK (₦/L)</label>
+                    <input
+                      type="number"
+                      className="rfp-input"
+                      value={stationForm.dpkPrice}
+                      onChange={(e) => setStationForm((p) => ({ ...p, dpkPrice: e.target.value }))}
+                    />
+                  </div>
                 </div>
-                <div className="rfp-form-group">
-                  <label>AGO (₦/L)</label>
-                  <input
-                    type="number"
-                    className="rfp-input"
-                    value={stationForm.agoPrice}
-                    onChange={(e) => setStationForm((p) => ({ ...p, agoPrice: e.target.value }))}
-                  />
-                </div>
-                <div className="rfp-form-group">
-                  <label>DPK (₦/L)</label>
-                  <input
-                    type="number"
-                    className="rfp-input"
-                    value={stationForm.dpkPrice}
-                    onChange={(e) => setStationForm((p) => ({ ...p, dpkPrice: e.target.value }))}
-                  />
-                </div>
-              </div>
+              )}
+              {(stationForm.stationType === 'EV' || stationForm.stationType === 'HYBRID') && (
+                <>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
+                    <div className="rfp-form-group">
+                      <label>EV Tariff (₦/kWh)</label>
+                      <input
+                        type="number"
+                        className="rfp-input"
+                        placeholder="e.g. 260"
+                        value={stationForm.evTariffPerKwh}
+                        onChange={(e) => setStationForm((p) => ({ ...p, evTariffPerKwh: e.target.value }))}
+                      />
+                    </div>
+                    <div className="rfp-form-group">
+                      <label>Max Power (kW)</label>
+                      <input
+                        type="number"
+                        className="rfp-input"
+                        placeholder="e.g. 60"
+                        value={stationForm.chargerPowerKw}
+                        onChange={(e) => setStationForm((p) => ({ ...p, chargerPowerKw: e.target.value }))}
+                      />
+                    </div>
+                    <div className="rfp-form-group">
+                      <label>Power Source / Status</label>
+                      <select
+                        className="rfp-select"
+                        style={{ width: '100%' }}
+                        value={stationForm.powerStatus}
+                        onChange={(e) => setStationForm((p) => ({ ...p, powerStatus: e.target.value }))}
+                      >
+                        <option value="SOLAR_BESS">Solar + BESS (Online)</option>
+                        <option value="ONLINE">Band A Grid (Online)</option>
+                        <option value="GEN_BACKED">Generator Backed</option>
+                        <option value="OFFLINE">Temporarily Offline</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className="rfp-form-group">
+                    <label>Supported Connectors</label>
+                    <input
+                      type="text"
+                      className="rfp-input"
+                      placeholder="e.g. CCS2, Type 2, GB/T, Battery Swap"
+                      value={stationForm.connectorTypes}
+                      onChange={(e) => setStationForm((p) => ({ ...p, connectorTypes: e.target.value }))}
+                    />
+                  </div>
+                </>
+              )}
               <div className="rfp-modal-actions">
                 <button type="button" className="rfp-btn rfp-btn-secondary" onClick={() => setShowStationModal(false)}>
                   Cancel

@@ -158,6 +158,9 @@ export class RegionalFuelPriceService implements OnModuleInit {
     ) {}
 
     async onModuleInit() {
+        await this.ensureStationEnergyColumns().catch((err) => {
+            this.logger.warn(`Fuel station EV/CNG column migration notice: ${err.message}`);
+        });
         await this.seedDefaultsIfEmpty().catch((err) => {
             this.logger.warn(`Regional fuel price seed skipped: ${err.message}`);
         });
@@ -170,6 +173,117 @@ export class RegionalFuelPriceService implements OnModuleInit {
         await this.ensureAdditionalCorridorEntries().catch((err) => {
             this.logger.warn(`Fuel station addition sync skipped: ${err.message}`);
         });
+        await this.ensureDefaultEvStationsIfEmpty().catch((err) => {
+            this.logger.warn(`EV charging stations seed skipped: ${err.message}`);
+        });
+    }
+
+    private async ensureStationEnergyColumns(): Promise<void> {
+        await this.stationRepo.manager.query(`ALTER TABLE "fuel_stations" ADD COLUMN IF NOT EXISTS "stationType" varchar(20) NOT NULL DEFAULT 'FUEL'`);
+        await this.stationRepo.manager.query(`ALTER TABLE "fuel_stations" ADD COLUMN IF NOT EXISTS "cngPrice" numeric(10,2)`);
+        await this.stationRepo.manager.query(`ALTER TABLE "fuel_stations" ADD COLUMN IF NOT EXISTS "evTariffPerKwh" numeric(10,2)`);
+        await this.stationRepo.manager.query(`ALTER TABLE "fuel_stations" ADD COLUMN IF NOT EXISTS "connectorTypes" varchar(160)`);
+        await this.stationRepo.manager.query(`ALTER TABLE "fuel_stations" ADD COLUMN IF NOT EXISTS "chargerPowerKw" numeric(8,2)`);
+        await this.stationRepo.manager.query(`ALTER TABLE "fuel_stations" ADD COLUMN IF NOT EXISTS "powerStatus" varchar(40)`);
+    }
+
+    async ensureDefaultEvStationsIfEmpty(): Promise<void> {
+        const existingEv = await this.stationRepo
+            .createQueryBuilder('s')
+            .where('UPPER(COALESCE(s."stationType", \'FUEL\')) IN (:...types)', { types: ['EV', 'HYBRID'] })
+            .getCount();
+        if (existingEv > 0) return;
+
+        const now = new Date();
+        const evSeeds: Array<Partial<FuelStation>> = [
+            {
+                externalStationId: 'seed-ev-lag-01',
+                name: 'ESN Partner EV Fast Charge Hub (Victoria Island)',
+                brand: 'ESN Energy Network',
+                stationType: 'EV',
+                state: 'Lagos',
+                city: 'Victoria Island',
+                location: 'Adeola Odeku Street, Victoria Island, Lagos',
+                latitude: 6.4281,
+                longitude: 3.4188,
+                evTariffPerKwh: 260,
+                connectorTypes: 'CCS2, Type 2, GB/T',
+                chargerPowerKw: 60,
+                powerStatus: 'SOLAR_BESS',
+                source: 'Admin Verified EV Network',
+                lastUpdated: now,
+            },
+            {
+                externalStationId: 'seed-ev-lag-02',
+                name: 'Lekki Phase 1 Solar DC Fast Charger',
+                brand: 'ESN Energy Network',
+                stationType: 'EV',
+                state: 'Lagos',
+                city: 'Lekki',
+                location: 'Admiralty Way, Lekki Phase 1, Lagos',
+                latitude: 6.4474,
+                longitude: 3.4723,
+                evTariffPerKwh: 295,
+                connectorTypes: 'CCS2, Type 2, GB/T',
+                chargerPowerKw: 120,
+                powerStatus: 'SOLAR_BESS',
+                source: 'Admin Verified EV Network',
+                lastUpdated: now,
+            },
+            {
+                externalStationId: 'seed-ev-lag-03',
+                name: 'Ikeja GRA EV & Fleet Swap Station',
+                brand: 'Qoray / Partner Hub',
+                stationType: 'EV',
+                state: 'Lagos',
+                city: 'Ikeja',
+                location: 'Isaac John Street, Ikeja GRA, Lagos',
+                latitude: 6.5833,
+                longitude: 3.3568,
+                evTariffPerKwh: 225,
+                connectorTypes: 'Type 2, GB/T, Battery Swap',
+                chargerPowerKw: 22,
+                powerStatus: 'ONLINE',
+                source: 'Admin Verified EV Network',
+                lastUpdated: now,
+            },
+            {
+                externalStationId: 'seed-ev-abj-01',
+                name: 'Abuja Wuse II EV Superhub',
+                brand: 'ESN Energy Network',
+                stationType: 'EV',
+                state: 'FCT Abuja',
+                city: 'Abuja',
+                location: 'Aminu Kano Crescent, Wuse II, FCT Abuja',
+                latitude: 9.0765,
+                longitude: 7.476,
+                evTariffPerKwh: 250,
+                connectorTypes: 'CCS2, Type 2, GB/T',
+                chargerPowerKw: 60,
+                powerStatus: 'SOLAR_BESS',
+                source: 'Admin Verified EV Network',
+                lastUpdated: now,
+            },
+            {
+                externalStationId: 'seed-ev-riv-01',
+                name: 'Port Harcourt GRA EV Charging Point',
+                brand: 'ESN Energy Network',
+                stationType: 'EV',
+                state: 'Rivers',
+                city: 'Port Harcourt',
+                location: 'Aba Road, New GRA, Port Harcourt, Rivers',
+                latitude: 4.8156,
+                longitude: 7.0498,
+                evTariffPerKwh: 275,
+                connectorTypes: 'CCS2, Type 2',
+                chargerPowerKw: 50,
+                powerStatus: 'GEN_BACKED',
+                source: 'Admin Verified EV Network',
+                lastUpdated: now,
+            },
+        ];
+        await this.stationRepo.save(this.stationRepo.create(evSeeds));
+        this.logger.log(`Seeded ${evSeeds.length} initial Nigerian EV charging stations.`);
     }
 
     async ensureAdditionalCorridorEntries(): Promise<void> {
@@ -359,9 +473,10 @@ export class RegionalFuelPriceService implements OnModuleInit {
         this.logger.log(`Seeded ${seedStations.length} initial Nigerian corridor filling stations.`);
     }
 
-    async listStations(filters?: { state?: string; brand?: string; search?: string; approvedOnly?: boolean }) {
+    async listStations(filters?: { state?: string; brand?: string; search?: string; approvedOnly?: boolean; stationType?: string }) {
         await this.seedDefaultBrandsIfEmpty();
         await this.seedDefaultStationsIfEmpty();
+        await this.ensureDefaultEvStationsIfEmpty();
         const [allStations, benchmarks, allBrands, approvedObs] = await Promise.all([
             this.stationRepo.find({ order: { state: 'ASC', pmsPrice: 'ASC', name: 'ASC' } }),
             this.getCachedPrices(),
@@ -375,7 +490,17 @@ export class RegionalFuelPriceService implements OnModuleInit {
         const isStationApproved = (st: FuelStation): boolean =>
             approvedStationIds.has(st.id) || /^admin\s*(verified|directory)/i.test(st.source || '');
 
-        const baseStations = filters?.approvedOnly ? allStations.filter(isStationApproved) : allStations;
+        const typeFilter = (filters?.stationType || '').trim().toUpperCase();
+        const matchesType = (st: FuelStation): boolean => {
+            const stType = (st.stationType || 'FUEL').toUpperCase();
+            if (!typeFilter || typeFilter === 'ALL') return true;
+            if (typeFilter === 'EV') return stType === 'EV' || stType === 'HYBRID';
+            if (typeFilter === 'FUEL') return stType === 'FUEL' || stType === 'HYBRID';
+            return stType === typeFilter;
+        };
+
+        const typeScopedStations = allStations.filter(matchesType);
+        const baseStations = filters?.approvedOnly ? typeScopedStations.filter(isStationApproved) : typeScopedStations;
 
         const brandLogoMap = new Map<string, string | null>();
         for (const b of allBrands) {
@@ -409,11 +534,17 @@ export class RegionalFuelPriceService implements OnModuleInit {
             const stateAgoAvg = agoBenchmarks.get(st.state.toLowerCase()) ?? agoBenchmarks.get('national default') ?? 1480;
             return {
                 ...st,
+                stationType: (st.stationType || 'FUEL').toUpperCase(),
                 isApproved: isStationApproved(st),
                 logoUrl: brandLogoMap.get((st.brand || '').trim().toLowerCase()) || st.logoUrl || null,
                 pmsPrice: st.pmsPrice != null ? Number(st.pmsPrice) : null,
                 agoPrice: st.agoPrice != null ? Number(st.agoPrice) : null,
                 dpkPrice: st.dpkPrice != null ? Number(st.dpkPrice) : null,
+                cngPrice: st.cngPrice != null ? Number(st.cngPrice) : null,
+                evTariffPerKwh: st.evTariffPerKwh != null ? Number(st.evTariffPerKwh) : null,
+                chargerPowerKw: st.chargerPowerKw != null ? Number(st.chargerPowerKw) : null,
+                connectorTypes: st.connectorTypes || null,
+                powerStatus: st.powerStatus || null,
                 latitude: st.latitude != null ? Number(st.latitude) : null,
                 longitude: st.longitude != null ? Number(st.longitude) : null,
                 statePmsBenchmark: statePmsAvg,
@@ -440,6 +571,7 @@ export class RegionalFuelPriceService implements OnModuleInit {
     async createStation(dto: {
         name: string;
         brand?: string;
+        stationType?: string;
         state: string;
         city?: string | null;
         location: string;
@@ -448,10 +580,18 @@ export class RegionalFuelPriceService implements OnModuleInit {
         pmsPrice?: number | null;
         agoPrice?: number | null;
         dpkPrice?: number | null;
+        cngPrice?: number | null;
+        evTariffPerKwh?: number | null;
+        connectorTypes?: string | null;
+        chargerPowerKw?: number | null;
+        powerStatus?: string | null;
         logoUrl?: string | null;
         source?: string;
     }): Promise<FuelStation> {
         const brand = (dto.brand || 'Independent').trim();
+        const stationType = ['EV', 'HYBRID', 'FUEL'].includes(String(dto.stationType || '').toUpperCase())
+            ? String(dto.stationType).toUpperCase()
+            : 'FUEL';
         // If no logoUrl passed, inherit existing brand logo if any station of this brand already has one
         let resolvedLogo = dto.logoUrl ?? null;
         if (!resolvedLogo && brand) {
@@ -465,6 +605,7 @@ export class RegionalFuelPriceService implements OnModuleInit {
             externalStationId: `admin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
             name: dto.name.trim(),
             brand,
+            stationType,
             state: dto.state.trim(),
             city: dto.city ? dto.city.trim() : null,
             location: dto.location.trim(),
@@ -473,6 +614,11 @@ export class RegionalFuelPriceService implements OnModuleInit {
             pmsPrice: dto.pmsPrice != null && !isNaN(Number(dto.pmsPrice)) ? Number(dto.pmsPrice) : null,
             agoPrice: dto.agoPrice != null && !isNaN(Number(dto.agoPrice)) ? Number(dto.agoPrice) : null,
             dpkPrice: dto.dpkPrice != null && !isNaN(Number(dto.dpkPrice)) ? Number(dto.dpkPrice) : null,
+            cngPrice: dto.cngPrice != null && !isNaN(Number(dto.cngPrice)) ? Number(dto.cngPrice) : null,
+            evTariffPerKwh: dto.evTariffPerKwh != null && !isNaN(Number(dto.evTariffPerKwh)) ? Number(dto.evTariffPerKwh) : null,
+            connectorTypes: dto.connectorTypes ? dto.connectorTypes.trim() : null,
+            chargerPowerKw: dto.chargerPowerKw != null && !isNaN(Number(dto.chargerPowerKw)) ? Number(dto.chargerPowerKw) : null,
+            powerStatus: dto.powerStatus ? dto.powerStatus.trim() : null,
             logoUrl: resolvedLogo,
             source: dto.source || 'Admin Directory',
             lastUpdated: new Date(),
@@ -487,6 +633,7 @@ export class RegionalFuelPriceService implements OnModuleInit {
         dto: {
             name?: string;
             brand?: string;
+            stationType?: string;
             state?: string;
             city?: string | null;
             location?: string;
@@ -495,16 +642,24 @@ export class RegionalFuelPriceService implements OnModuleInit {
             pmsPrice?: number | null;
             agoPrice?: number | null;
             dpkPrice?: number | null;
+            cngPrice?: number | null;
+            evTariffPerKwh?: number | null;
+            connectorTypes?: string | null;
+            chargerPowerKw?: number | null;
+            powerStatus?: string | null;
             logoUrl?: string | null;
             source?: string;
             applyLogoToBrand?: boolean;
         },
     ): Promise<FuelStation> {
         const station = await this.stationRepo.findOne({ where: { id } });
-        if (!station) throw new NotFoundException('Filling station not found');
+        if (!station) throw new NotFoundException('Station not found');
 
         if (dto.name != null && dto.name.trim()) station.name = dto.name.trim();
         if (dto.brand != null && dto.brand.trim()) station.brand = dto.brand.trim();
+        if (dto.stationType != null && ['EV', 'HYBRID', 'FUEL'].includes(String(dto.stationType).toUpperCase())) {
+            station.stationType = String(dto.stationType).toUpperCase();
+        }
         if (dto.state != null && dto.state.trim()) station.state = dto.state.trim();
         if (dto.city !== undefined) station.city = dto.city ? dto.city.trim() : null;
         if (dto.location != null && dto.location.trim()) station.location = dto.location.trim();
@@ -513,6 +668,11 @@ export class RegionalFuelPriceService implements OnModuleInit {
         if (dto.pmsPrice !== undefined) station.pmsPrice = dto.pmsPrice != null && !isNaN(Number(dto.pmsPrice)) ? Number(dto.pmsPrice) : null;
         if (dto.agoPrice !== undefined) station.agoPrice = dto.agoPrice != null && !isNaN(Number(dto.agoPrice)) ? Number(dto.agoPrice) : null;
         if (dto.dpkPrice !== undefined) station.dpkPrice = dto.dpkPrice != null && !isNaN(Number(dto.dpkPrice)) ? Number(dto.dpkPrice) : null;
+        if (dto.cngPrice !== undefined) station.cngPrice = dto.cngPrice != null && !isNaN(Number(dto.cngPrice)) ? Number(dto.cngPrice) : null;
+        if (dto.evTariffPerKwh !== undefined) station.evTariffPerKwh = dto.evTariffPerKwh != null && !isNaN(Number(dto.evTariffPerKwh)) ? Number(dto.evTariffPerKwh) : null;
+        if (dto.connectorTypes !== undefined) station.connectorTypes = dto.connectorTypes ? dto.connectorTypes.trim() : null;
+        if (dto.chargerPowerKw !== undefined) station.chargerPowerKw = dto.chargerPowerKw != null && !isNaN(Number(dto.chargerPowerKw)) ? Number(dto.chargerPowerKw) : null;
+        if (dto.powerStatus !== undefined) station.powerStatus = dto.powerStatus ? dto.powerStatus.trim() : null;
         if (dto.logoUrl !== undefined) station.logoUrl = dto.logoUrl || null;
         if (dto.source != null && dto.source.trim()) station.source = dto.source.trim();
         station.lastUpdated = new Date();

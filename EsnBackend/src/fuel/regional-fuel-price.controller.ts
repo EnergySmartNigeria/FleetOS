@@ -61,18 +61,20 @@ export class AdminRegionalFuelPriceController {
     }
 
     @Get('stations')
-    @ApiOperation({ summary: 'List all filling stations and their current prices' })
+    @ApiOperation({ summary: 'List all filling & EV charging stations and their current prices/tariffs' })
     async listStations(
         @Query('state') state?: string,
         @Query('brand') brand?: string,
         @Query('search') search?: string,
         @Query('approvedOnly') approvedOnly?: string,
+        @Query('stationType') stationType?: string,
     ) {
         return this.service.listStations({
             state,
             brand,
             search,
             approvedOnly: approvedOnly === 'true',
+            stationType,
         });
     }
 
@@ -196,13 +198,14 @@ export class ClientRegionalFuelPriceController {
     }
 
     @Get('stations')
-    @ApiOperation({ summary: 'List Admin-approved filling stations with live locations and verified fuel prices' })
+    @ApiOperation({ summary: 'List Admin-approved filling & EV charging stations with live locations and verified prices/tariffs' })
     async listStations(
         @Query('state') state?: string,
         @Query('brand') brand?: string,
         @Query('search') search?: string,
+        @Query('stationType') stationType?: string,
     ) {
-        return this.service.listStations({ state, brand, search, approvedOnly: true });
+        return this.service.listStations({ state, brand, search, approvedOnly: true, stationType });
     }
 
     @Get('resolve')

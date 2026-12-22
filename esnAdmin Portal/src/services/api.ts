@@ -1294,13 +1294,20 @@ class ApiService {
   async createAdminFuelStation(data: {
     name: string;
     brand: string;
+    stationType?: string;
     state: string;
     city?: string;
     location: string;
     pmsPrice?: number | null;
     agoPrice?: number | null;
     dpkPrice?: number | null;
+    cngPrice?: number | null;
+    evTariffPerKwh?: number | null;
+    connectorTypes?: string | null;
+    chargerPowerKw?: number | null;
+    powerStatus?: string | null;
     logoUrl?: string | null;
+    source?: string;
   }): Promise<AdminFuelStationRecord> {
     return this.request({
       method: 'POST',
@@ -1314,12 +1321,18 @@ class ApiService {
     data: Partial<{
       name: string;
       brand: string;
+      stationType: string;
       state: string;
       city: string;
       location: string;
       pmsPrice: number | null;
       agoPrice: number | null;
       dpkPrice: number | null;
+      cngPrice: number | null;
+      evTariffPerKwh: number | null;
+      connectorTypes: string | null;
+      chargerPowerKw: number | null;
+      powerStatus: string | null;
       logoUrl: string | null;
       source: string;
       applyLogoToBrand: boolean;
@@ -1648,6 +1661,7 @@ export interface AdminFuelStationRecord {
   externalStationId: string | null;
   name: string;
   brand: string;
+  stationType?: string;
   logoUrl: string | null;
   state: string;
   city: string | null;
@@ -1657,6 +1671,11 @@ export interface AdminFuelStationRecord {
   pmsPrice: number | null;
   agoPrice: number | null;
   dpkPrice: number | null;
+  cngPrice?: number | null;
+  evTariffPerKwh?: number | null;
+  connectorTypes?: string | null;
+  chargerPowerKw?: number | null;
+  powerStatus?: string | null;
   source: string;
   isApproved?: boolean;
   lastUpdated: string | null;

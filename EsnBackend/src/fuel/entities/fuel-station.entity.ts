@@ -61,6 +61,30 @@ export class FuelStation {
     @Column('decimal', { precision: 10, scale: 2, nullable: true })
     dpkPrice: number | null;
 
+    @ApiProperty({ example: 'FUEL', description: 'Station category: FUEL, EV, or HYBRID', required: false })
+    @Column({ type: 'varchar', length: 20, default: 'FUEL' })
+    stationType: string;
+
+    @ApiProperty({ example: 280, description: 'CNG price per SCM in NGN', required: false })
+    @Column('decimal', { precision: 10, scale: 2, nullable: true })
+    cngPrice: number | null;
+
+    @ApiProperty({ example: 260, description: 'EV charging tariff per kWh in NGN', required: false })
+    @Column('decimal', { precision: 10, scale: 2, nullable: true })
+    evTariffPerKwh: number | null;
+
+    @ApiProperty({ example: 'CCS2, Type 2, GB/T', description: 'Supported EV charging connectors', required: false })
+    @Column({ type: 'varchar', length: 160, nullable: true })
+    connectorTypes: string | null;
+
+    @ApiProperty({ example: 60, description: 'Max EV charger output in kW', required: false })
+    @Column('decimal', { precision: 8, scale: 2, nullable: true })
+    chargerPowerKw: number | null;
+
+    @ApiProperty({ example: 'SOLAR_BESS', description: 'Live power source / uptime status for EV chargers', required: false })
+    @Column({ type: 'varchar', length: 40, nullable: true })
+    powerStatus: string | null;
+
     @ApiProperty({ example: 'Fuel Price Watch' })
     @Column({ type: 'varchar', length: 80, default: 'Verified Directory' })
     source: string;

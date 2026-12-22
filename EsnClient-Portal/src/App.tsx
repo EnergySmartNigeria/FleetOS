@@ -19,6 +19,7 @@ import FuelSensorMonitorPage from '@/pages/FuelSensorMonitorPage';
 import UtilizationIdlingPage from '@/pages/UtilizationIdlingPage';
 import LiveAlertsFeedPage from '@/pages/LiveAlertsFeedPage';
 import FuelStationsPage from '@/pages/FuelStationsPage';
+import EvChargingStationsPage from '@/pages/EvChargingStationsPage';
 import TripManagementPage from '@/pages/TripManagementPage';
 import VehicleMaintenancePage from '@/pages/VehicleMaintenancePage';
 import ReportsPage from '@/pages/ReportsPage';
@@ -270,6 +271,16 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <FuelStationsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* EV Charging Stations Route (FleetOS + FleetOS Lite) */}
+      <Route
+        path="/ev-charging-stations"
+        element={
+          <ProtectedRoute>
+            <EvChargingStationsPage />
           </ProtectedRoute>
         }
       />
