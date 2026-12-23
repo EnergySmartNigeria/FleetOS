@@ -236,32 +236,71 @@ export class ClientDashboardService {
         });
     }
 
-    // ── Chart: Top-Up vs Consumption Trend (last 4 weeks) ───────────────────
+    // ── Chart: Top-Up vs Consumption Trend (last 4 complete Mon-Sun weeks) ───
     private async getTopUpVsConsumptionTrend(companyId: string): Promise<{ week: string; topUp: number; consumption: number }[]> {
-        const fourWeeksAgo = new Date();
-        fourWeeksAgo.setDate(fourWeeksAgo.getDate() - 28);
-
         const rows = await this.transactionRepo.query(`
+            WITH bounds AS (
+                SELECT
+                    DATE_TRUNC('week', NOW()) - INTERVAL '4 weeks' AS start_week,
+                    DATE_TRUNC('week', NOW()) AS current_week
+            ),
+            weeks AS (
+                SELECT generate_series(
+                    (SELECT start_week FROM bounds),
+                    (SELECT current_week FROM bounds) - INTERVAL '1 week',
+                    INTERVAL '1 week'
+                ) AS week_date
+            ),
+            tx_weekly AS (
+                SELECT
+                    DATE_TRUNC('week', COALESCE(t."transactionDate"::timestamp, t."createdAt")) AS week_date,
+                    SUM(CASE WHEN t.type IN ('wallet_funding', 'card_load') THEN ABS(t.amount) ELSE 0 END) AS "topUp",
+                    SUM(CASE WHEN t.type = 'card_spend' THEN ABS(t.amount) ELSE 0 END) AS "consumption"
+                FROM transactions t
+                INNER JOIN users u ON u.id = t."userId"
+                WHERE u."companyId" = $1
+                  AND COALESCE(t."transactionDate"::timestamp, t."createdAt") >= (SELECT start_week FROM bounds)
+                  AND COALESCE(t."transactionDate"::timestamp, t."createdAt") < (SELECT current_week FROM bounds)
+                GROUP BY 1
+            )
             SELECT
-                TO_CHAR(DATE_TRUNC('week', COALESCE(t."transactionDate"::timestamp, t."createdAt")), 'DD Mon') AS "week",
-                SUM(CASE WHEN t.type IN ('wallet_funding', 'card_load') THEN ABS(t.amount) ELSE 0 END) AS "topUp",
-                SUM(CASE WHEN t.type = 'card_spend' THEN ABS(t.amount) ELSE 0 END) AS "consumption"
-            FROM transactions t
-            INNER JOIN users u ON u.id = t."userId"
-            WHERE u."companyId" = $1
-              AND COALESCE(t."transactionDate"::timestamp, t."createdAt") >= $2
-            GROUP BY DATE_TRUNC('week', COALESCE(t."transactionDate"::timestamp, t."createdAt"))
-            ORDER BY DATE_TRUNC('week', COALESCE(t."transactionDate"::timestamp, t."createdAt")) ASC
-        `, [companyId, fourWeeksAgo]);
+                TO_CHAR(w.week_date, 'DD Mon') AS "week",
+                COALESCE(tx."topUp", 0) AS "topUp",
+                COALESCE(tx."consumption", 0) AS "consumption"
+            FROM weeks w
+            LEFT JOIN tx_weekly tx ON tx.week_date = w.week_date
+            ORDER BY w.week_date ASC
+        `, [companyId]);
 
-        return rows.map((r) => ({
+        const mapped = rows.map((r) => ({
             week: r.week,
             topUp: parseFloat(r.topUp) || 0,
             consumption: parseFloat(r.consumption) || 0,
         }));
+
+        // Fallback for brand-new accounts that only have activity in the current in-progress week
+        if (mapped.every((m) => m.topUp === 0 && m.consumption === 0)) {
+            const currRows = await this.transactionRepo.query(`
+                SELECT
+                    'This Week' AS "week",
+                    SUM(CASE WHEN t.type IN ('wallet_funding', 'card_load') THEN ABS(t.amount) ELSE 0 END) AS "topUp",
+                    SUM(CASE WHEN t.type = 'card_spend' THEN ABS(t.amount) ELSE 0 END) AS "consumption"
+                FROM transactions t
+                INNER JOIN users u ON u.id = t."userId"
+                WHERE u."companyId" = $1
+                  AND COALESCE(t."transactionDate"::timestamp, t."createdAt") >= DATE_TRUNC('week', NOW())
+            `, [companyId]);
+            const topUp = parseFloat(currRows?.[0]?.topUp) || 0;
+            const consumption = parseFloat(currRows?.[0]?.consumption) || 0;
+            if (topUp > 0 || consumption > 0) {
+                return [{ week: 'This Week', topUp, consumption }];
+            }
+        }
+
+        return mapped;
     }
 
-    // ── Chart: Physical Top-Up vs Consumption (Liters, last 4 weeks) ──────────
+    // ── Chart: Physical Top-Up vs Consumption (Liters, last 4 complete weeks) ─
     private async getPhysicalTopUpVsConsumptionTrend(companyId: string): Promise<{ 
         week: string; 
         pumpedLiters: number; 
@@ -269,9 +308,6 @@ export class ClientDashboardService {
         consumptionRate: number | null;
         hasIotData: boolean;
     }[]> {
-        const fourWeeksAgo = new Date();
-        fourWeeksAgo.setDate(fourWeeksAgo.getDate() - 28);
-
         // Check if company has any vehicles with Jimi IoT/IMEI or Dashcam IMEI
         const [iotCheck, priceRows] = await Promise.all([
             this.vehicleRepo.query(`
@@ -298,19 +334,32 @@ export class ClientDashboardService {
             : 1350;
 
         const rows = await this.transactionRepo.query(`
-            WITH weekly_pumped AS (
+            WITH bounds AS (
+                SELECT
+                    DATE_TRUNC('week', NOW()) - INTERVAL '4 weeks' AS start_week,
+                    DATE_TRUNC('week', NOW()) AS current_week
+            ),
+            weeks AS (
+                SELECT generate_series(
+                    (SELECT start_week FROM bounds),
+                    (SELECT current_week FROM bounds) - INTERVAL '1 week',
+                    INTERVAL '1 week'
+                ) AS week_date
+            ),
+            weekly_pumped AS (
                 SELECT
                     DATE_TRUNC('week', COALESCE(t."transactionDate"::timestamp, t."createdAt")) AS "week_date",
                     SUM(COALESCE(
                         NULLIF((t.metadata->'onafriqData'->>'litres')::float, 0),
                         NULLIF((t.metadata->'fuelDetails'->>'litres')::float, 0),
-                        ABS(t.amount) / $3::float
+                        ABS(t.amount) / $2::float
                     )) AS "pumped"
                 FROM transactions t
                 INNER JOIN users u ON u.id = t."userId"
                 WHERE u."companyId" = $1
                   AND t.type = 'card_spend'
-                  AND COALESCE(t."transactionDate"::timestamp, t."createdAt") >= $2
+                  AND COALESCE(t."transactionDate"::timestamp, t."createdAt") >= (SELECT start_week FROM bounds)
+                  AND COALESCE(t."transactionDate"::timestamp, t."createdAt") < (SELECT current_week FROM bounds)
                 GROUP BY 1
             ),
             weekly_consumed AS (
@@ -321,6 +370,7 @@ export class ClientDashboardService {
                         CASE 
                             WHEN v."currentFuelConsumption" > 0 THEN (tr.distance * v."currentFuelConsumption" / 100.0)
                             WHEN v."fuelBaseline" > 0 THEN (tr.distance * v."fuelBaseline" / 100.0)
+                            WHEN tr.distance > 0 THEN (tr.distance * 12.0 / 100.0)
                             ELSE NULL
                         END
                     )) AS "consumed",
@@ -332,19 +382,21 @@ export class ClientDashboardService {
                     (v.imei IS NOT NULL AND TRIM(v.imei) != '')
                     OR (v."cameraImei" IS NOT NULL AND TRIM(v."cameraImei") != '')
                   )
-                  AND tr.status = 'completed'
-                  AND tr."startTime" >= $2
+                  AND tr.status IN ('completed', 'active', 'in_progress')
+                  AND tr."startTime" >= (SELECT start_week FROM bounds)
+                  AND tr."startTime" < (SELECT current_week FROM bounds)
                 GROUP BY 1
             )
             SELECT
-                TO_CHAR(COALESCE(p.week_date, c.week_date), 'DD Mon') AS "week",
+                TO_CHAR(w.week_date, 'DD Mon') AS "week",
                 COALESCE(p.pumped, 0) AS "pumpedLiters",
                 COALESCE(c.consumed, 0) AS "consumedLiters",
                 COALESCE(c."totalDistance", 0) AS "totalDistance"
-            FROM weekly_pumped p
-            FULL OUTER JOIN weekly_consumed c ON p.week_date = c.week_date
-            ORDER BY COALESCE(p.week_date, c.week_date) ASC
-        `, [companyId, fourWeeksAgo, benchmarkPricePerLitre]);
+            FROM weeks w
+            LEFT JOIN weekly_pumped p ON p.week_date = w.week_date
+            LEFT JOIN weekly_consumed c ON c.week_date = w.week_date
+            ORDER BY w.week_date ASC
+        `, [companyId, benchmarkPricePerLitre]);
 
         return rows.map((r) => {
             const pumped = parseFloat(r.pumpedLiters) || 0;

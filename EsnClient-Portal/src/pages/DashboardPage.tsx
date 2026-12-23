@@ -556,7 +556,9 @@ const DashboardPage: React.FC = () => {
               <div>
                 <h3 className='text-lg font-semibold text-gray-900'>Top-Up vs. Consumption Trend</h3>
                 <p className='text-xs text-gray-500 mt-0.5'>
-                  {trendMode === 'liters' ? 'Fuel volume (Litres) & consumption' : 'Financial top-up vs spend'}
+                  {trendMode === 'liters'
+                    ? 'Fuel volume (Litres) & consumption · Last 4 complete weeks'
+                    : 'Financial top-up vs spend · Last 4 complete weeks'}
                 </p>
               </div>
 
