@@ -66,7 +66,7 @@ export const DEFAULT_FRAUD_RULES: FraudRulesConfig = {
     odometerDivergencePct: 8,
     flagOffHours: true,
     flagNonFuelKeywords: true,
-    flagUnverifiedMerchants: true,
+    flagUnverifiedMerchants: false,
     flagMaintenanceRefuel: true,
     autoFreezeOnCritical: false,
 };
@@ -189,6 +189,12 @@ export class FuelFraudService implements OnModuleInit {
               AND fa.status = 'OPEN'
               AND fa."fraudType" IN ('CASHBACK_KICKBACK', 'OVER_BILLING', 'SIDE_PUMPING')
               AND (v."useVirtualFuelTracking" = true OR v.imei IS NULL OR TRIM(v.imei) = '');
+        `).catch(() => {});
+
+        // Remove deprecated Unverified / Fictitious Merchant alerts from Fraud Center
+        await this.dataSource.query(`
+            DELETE FROM fraud_alerts
+            WHERE "fraudType" = 'FICTITIOUS_MERCHANT';
         `).catch(() => {});
     }
 
@@ -896,36 +902,7 @@ export class FuelFraudService implements OnModuleInit {
             }
         }
 
-        // 8. Fictitious / Unverified Merchant
-        if (
-            rules.flagUnverifiedMerchants &&
-            companyId &&
-            merchantName &&
-            !this.matchesNonFuelKeyword(merchantName) &&
-            !this.isKnownFuelMerchant(merchantName, knownStations) &&
-            (!geocoded || (hasActiveFuelSensor && fuelDiff != null && fuelDiff <= 0))
-        ) {
-            const reason = `Unverified Merchant: "${merchantName}" is not in the approved ESN station directory${!geocoded ? ' and could not be geolocated' : ' and produced 0% fuel gain'}.`;
-            await this.upsertFraudAlert({
-                companyId,
-                vehicle,
-                card,
-                transaction,
-                txKey,
-                category: 'COLLUSION_STATION',
-                fraudType: 'FICTITIOUS_MERCHANT',
-                severity: 'HIGH',
-                riskScore: 74,
-                title: `Unverified Merchant: ${merchantName.slice(0, 48)}`,
-                description: reason,
-                amount,
-                merchantName,
-                expectedLiters,
-                evidence: { geocoded, fuelDiff },
-                detectedAt: txTimestamp,
-            });
-            alertsCreated++;
-        }
+        // 8. (Removed) Unverified / Fictitious Merchant check disabled per FleetOS policy
 
         // 9. Card Cloning / Impossible Travel & Foreign Terminal
         if (companyId) {

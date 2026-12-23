@@ -826,9 +826,11 @@ const FraudCenterPage: React.FC = () => {
                           </td>
                           <td className="px-4 py-3">
                             <div className="text-gray-900 font-medium">{row.merchantName}</div>
-                            <span className={`text-[10px] font-semibold ${row.merchantVerified ? 'text-emerald-700' : 'text-amber-700'}`}>
-                              {row.merchantVerified ? '✓ Approved Station' : '⚠ Unverified Merchant'}
-                            </span>
+                            {row.merchantVerified && (
+                              <span className="text-[10px] font-semibold text-emerald-700">
+                                ✓ Approved Station
+                              </span>
+                            )}
                           </td>
                           <td className="px-4 py-3 text-right font-semibold text-gray-900">
                             ₦{row.amount.toLocaleString()}
@@ -925,9 +927,9 @@ const FraudCenterPage: React.FC = () => {
                     { id: 'UNAUTHORIZED_MOVEMENT', label: 'Unauthorized Movement (1)' },
                   ]
                 : [
-                    { id: 'ALL', label: 'All Scenarios (16)' },
+                    { id: 'ALL', label: 'All Scenarios (15)' },
                     { id: 'INTERNAL_DRIVER', label: 'Internal & Driver (7)' },
-                    { id: 'COLLUSION_STATION', label: 'Collusion & Station (4)' },
+                    { id: 'COLLUSION_STATION', label: 'Collusion & Station (3)' },
                     { id: 'EXTERNAL_CYBER', label: 'External & Cyber (5)' },
                   ]
               ).map((cat) => (

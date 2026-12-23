@@ -186,24 +186,6 @@ export const FRAUD_PLAYBOOK_CASES: FraudPlaybookCase[] = [
     },
   },
   {
-    id: 10,
-    fraudType: 'FICTITIOUS_MERCHANT',
-    category: 'COLLUSION_STATION',
-    categoryLabel: 'Collusion & Station-Side Fraud',
-    name: 'Unapproved / Fictitious Stations',
-    summary:
-      'Charges processed on fake or unapproved POS terminals that do not belong to a verified filling station.',
-    howFleetOsCatchesIt:
-      'Checks merchant names against your approved Filling Stations directory and verified fuel brands.',
-    automatedInFleetOS: 'ACTIVE',
-    auditChecklist: {
-      logFields: 'Merchant name, approved station list',
-      passThreshold: 'Matches an approved filling station or brand',
-      redFlagTrigger: 'Unknown merchant or unverified POS terminal',
-      actionIfFlagged: 'Verify station physically and block unapproved POS',
-    },
-  },
-  {
     id: 11,
     fraudType: 'RECEIPT_FORGERY',
     category: 'COLLUSION_STATION',

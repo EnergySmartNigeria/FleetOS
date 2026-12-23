@@ -638,6 +638,31 @@ export class RegionalFuelPriceService implements OnModuleInit {
         return { success: true };
     }
 
+    /**
+     * Hard price ceiling per state & fuel type anchored to DEFAULT_NIGERIA_BENCHMARKS.
+     * State benchmarks may move downward with market drops, but must never exceed their ceiling.
+     */
+    getBenchmarkCeiling(state: string, fuelType: RegionalFuelType): number | null {
+        const normalizedState = (state || '').trim().toLowerCase();
+        const ft = String(fuelType || 'PMS').toUpperCase();
+        if (ft !== 'PMS' && ft !== 'AGO') return null;
+
+        const match =
+            DEFAULT_NIGERIA_BENCHMARKS.find((b) => b.state.trim().toLowerCase() === normalizedState) ||
+            DEFAULT_NIGERIA_BENCHMARKS.find((b) => b.state.trim().toLowerCase() === 'national default');
+
+        if (!match) return null;
+        return ft === 'AGO' ? match.ago : match.pms;
+    }
+
+    private clampToBenchmarkCeiling(state: string, fuelType: RegionalFuelType, price: number): number {
+        const ceiling = this.getBenchmarkCeiling(state, fuelType);
+        if (ceiling != null && price > ceiling) {
+            return ceiling;
+        }
+        return price;
+    }
+
     async seedDefaultsIfEmpty(): Promise<void> {
         const existing = await this.repo.find();
         const existingMap = new Map<string, RegionalFuelPrice>();
@@ -646,6 +671,7 @@ export class RegionalFuelPriceService implements OnModuleInit {
         }
 
         const toSave: RegionalFuelPrice[] = [];
+        const savedIds = new Set<string>();
         for (const item of DEFAULT_NIGERIA_BENCHMARKS) {
             for (const fuelType of ['PMS', 'AGO'] as const) {
                 const targetPrice = fuelType === 'PMS' ? item.pms : item.ago;
@@ -671,14 +697,27 @@ export class RegionalFuelPriceService implements OnModuleInit {
                     found.source = 'System Default (Dec 2026)';
                     found.updatedBy = 'System';
                     toSave.push(found);
+                    savedIds.add(found.id);
                 }
+            }
+        }
+
+        // Enforce state benchmark ceiling on any existing rows (e.g. from previous auto-learn or external syncs)
+        for (const row of existing) {
+            if (savedIds.has(row.id)) continue;
+            const ceiling = this.getBenchmarkCeiling(row.state, row.fuelType);
+            if (ceiling != null && Number(row.pricePerLitre) > ceiling) {
+                row.pricePerLitre = ceiling;
+                row.updatedBy = 'System (Ceiling Cap)';
+                toSave.push(row);
+                savedIds.add(row.id);
             }
         }
 
         if (toSave.length > 0) {
             await this.repo.save(toSave);
             this.priceCache = null;
-            this.logger.log(`Synced ${toSave.length} regional Nigerian fuel price benchmarks (36 states + FCT + National Default).`);
+            this.logger.log(`Synced/capped ${toSave.length} regional Nigerian fuel price benchmarks (ceiling enforced).`);
         }
     }
 
@@ -711,9 +750,16 @@ export class RegionalFuelPriceService implements OnModuleInit {
     ): Promise<RegionalFuelPrice> {
         const state = (dto.state || '').trim();
         const fuelType: RegionalFuelType = (dto.fuelType || 'PMS').toUpperCase() as RegionalFuelType;
+        const requestedPrice = Number(dto.pricePerLitre);
+        const ceiling = this.getBenchmarkCeiling(state, fuelType);
+        if (ceiling != null && requestedPrice > ceiling) {
+            throw new BadRequestException(
+                `State benchmark for ${state} (${fuelType}) cannot exceed the ceiling of ₦${ceiling.toLocaleString()}/L.`,
+            );
+        }
         let existing = await this.repo.findOne({ where: { state, fuelType } });
         if (existing) {
-            existing.pricePerLitre = Number(dto.pricePerLitre);
+            existing.pricePerLitre = requestedPrice;
             if (dto.city !== undefined) existing.city = dto.city ? dto.city.trim() : null;
             if (dto.source) existing.source = dto.source;
             existing.updatedBy = updatedBy || 'Admin';
@@ -722,7 +768,7 @@ export class RegionalFuelPriceService implements OnModuleInit {
                 state,
                 city: dto.city ? dto.city.trim() : null,
                 fuelType,
-                pricePerLitre: Number(dto.pricePerLitre),
+                pricePerLitre: requestedPrice,
                 source: dto.source || 'Admin Benchmark',
                 updatedBy: updatedBy || 'Admin',
             });
@@ -749,7 +795,14 @@ export class RegionalFuelPriceService implements OnModuleInit {
         if (dto.city !== undefined) record.city = dto.city ? dto.city.trim() : null;
         if (dto.fuelType) record.fuelType = dto.fuelType;
         if (dto.pricePerLitre != null && !isNaN(Number(dto.pricePerLitre))) {
-            record.pricePerLitre = Number(dto.pricePerLitre);
+            const requestedPrice = Number(dto.pricePerLitre);
+            const ceiling = this.getBenchmarkCeiling(record.state, record.fuelType);
+            if (ceiling != null && requestedPrice > ceiling) {
+                throw new BadRequestException(
+                    `State benchmark for ${record.state} (${record.fuelType}) cannot exceed the ceiling of ₦${ceiling.toLocaleString()}/L.`,
+                );
+            }
+            record.pricePerLitre = requestedPrice;
         }
         if (dto.source) record.source = dto.source;
         record.updatedBy = updatedBy || 'Admin';
@@ -1114,7 +1167,8 @@ export class RegionalFuelPriceService implements OnModuleInit {
         const updated: Array<{ state: string; fuelType: RegionalFuelType; medianPrice: number; sampleCount: number }> = [];
         for (const bucket of buckets.values()) {
             if (bucket.prices.length < 2) continue;
-            const medianPrice = Math.round(this.computeMedian(bucket.prices));
+            const rawMedian = Math.round(this.computeMedian(bucket.prices));
+            const medianPrice = this.clampToBenchmarkCeiling(bucket.state, bucket.fuelType, rawMedian);
             await this.upsert(
                 {
                     state: bucket.state,
@@ -1272,7 +1326,8 @@ export class RegionalFuelPriceService implements OnModuleInit {
         }
 
         for (const bucket of stateBuckets.values()) {
-            const median = Math.round(this.computeMedian(bucket.prices));
+            const rawMedian = Math.round(this.computeMedian(bucket.prices));
+            const median = this.clampToBenchmarkCeiling(bucket.state, bucket.fuelType, rawMedian);
             const sourceLabel =
                 bucket.prices.length > 1
                     ? `External API (${bucket.prices.length} stations)`
