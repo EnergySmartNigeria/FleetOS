@@ -176,6 +176,20 @@ export class FuelFraudService implements OnModuleInit {
             CREATE INDEX IF NOT EXISTS idx_fraud_alerts_tx_type
             ON fraud_alerts ("transactionId", "fraudType");
         `);
+
+        // Clear legacy false-positive zero-fuel-gain alerts on vehicles using Virtual Tank tracking (no hardware fuel probe)
+        await this.dataSource.query(`
+            UPDATE fraud_alerts fa
+            SET status = 'FALSE_POSITIVE',
+                "resolutionNotes" = 'Auto-cleared: vehicle uses Virtual Tank tracking (no physical fuel sensor installed)',
+                "resolvedBy" = 'System',
+                "resolvedAt" = NOW()
+            FROM vehicles v
+            WHERE fa."vehicleId" = v.id::text
+              AND fa.status = 'OPEN'
+              AND fa."fraudType" IN ('CASHBACK_KICKBACK', 'OVER_BILLING', 'SIDE_PUMPING')
+              AND (v."useVirtualFuelTracking" = true OR v.imei IS NULL OR TRIM(v.imei) = '');
+        `).catch(() => {});
     }
 
     // ── Reference Lookups (Regional Price & Approved Stations) ──────────────────
@@ -595,8 +609,10 @@ export class FuelFraudService implements OnModuleInit {
 
         const maxFuelLevelSinceTx = readings.length > 0 ? Math.max(...readings) : initialFuelLevel;
         const tankCap = vehicle.tankCapacity && vehicle.tankCapacity > 0 ? Number(vehicle.tankCapacity) : null;
+        const isVirtualTank = Boolean(vehicle.useVirtualFuelTracking) || !vehicle.imei || vehicle.imei.trim() === '';
         let actualLitersAdded: number | null = null;
         let fuelDiff: number | null = null;
+        let hasActiveFuelSensor = false;
 
         if (initialFuelLevel != null && maxFuelLevelSinceTx != null) {
             fuelDiff = maxFuelLevelSinceTx - initialFuelLevel;
@@ -604,7 +620,8 @@ export class FuelFraudService implements OnModuleInit {
                 actualLitersAdded = Number(((Math.max(0, fuelDiff) / 100) * tankCap).toFixed(1));
             }
             const elapsedMinutes = (now.getTime() - txTimestamp.getTime()) / (60 * 1000);
-            const hasActiveFuelSensor = initialFuelLevel > 0 || maxFuelLevelSinceTx > 0;
+            // Only treat fuel level as a physical hardware probe when the vehicle is NOT on Virtual Tank tracking
+            hasActiveFuelSensor = !isVirtualTank && (initialFuelLevel > 0 || maxFuelLevelSinceTx > 0);
 
             if (hasActiveFuelSensor && fuelDiff <= 0 && elapsedMinutes >= 10 && amount >= 3000) {
                 const reason = `Fuel vs. Spend Mismatch: ₦${amount.toLocaleString()} (~${expectedLiters ?? '?'}L) debited but tank fuel level did not increase (${initialFuelLevel.toFixed(1)}% → ${maxFuelLevelSinceTx.toFixed(1)}%).`;
@@ -653,6 +670,7 @@ export class FuelFraudService implements OnModuleInit {
                     );
                 }
             } else if (
+                hasActiveFuelSensor &&
                 fuelDiff > 0 &&
                 tankCap &&
                 expectedLiters != null &&
@@ -848,7 +866,7 @@ export class FuelFraudService implements OnModuleInit {
         // 7. Non-Fuel Store Purchases
         if (rules.flagNonFuelKeywords && companyId) {
             const matchedKw = this.matchesNonFuelKeyword(merchantName);
-            const microZeroFuel = amount > 0 && amount < 8000 && fuelDiff != null && fuelDiff <= 0;
+            const microZeroFuel = hasActiveFuelSensor && amount > 0 && amount < 8000 && fuelDiff != null && fuelDiff <= 0;
             if (matchedKw || microZeroFuel) {
                 const reason = matchedKw
                     ? `Non-Fuel Merchant Detected: "${merchantName}" matched non-fuel retail keyword "${matchedKw}" (₦${amount.toLocaleString()}).`
@@ -885,7 +903,7 @@ export class FuelFraudService implements OnModuleInit {
             merchantName &&
             !this.matchesNonFuelKeyword(merchantName) &&
             !this.isKnownFuelMerchant(merchantName, knownStations) &&
-            (!geocoded || (fuelDiff != null && fuelDiff <= 0))
+            (!geocoded || (hasActiveFuelSensor && fuelDiff != null && fuelDiff <= 0))
         ) {
             const reason = `Unverified Merchant: "${merchantName}" is not in the approved ESN station directory${!geocoded ? ' and could not be geolocated' : ' and produced 0% fuel gain'}.`;
             await this.upsertFraudAlert({
