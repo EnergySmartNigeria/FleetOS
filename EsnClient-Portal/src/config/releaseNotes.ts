@@ -11,28 +11,28 @@ export interface ReleaseNotesConfig {
 }
 
 export const LATEST_RELEASE_NOTES: ReleaseNotesConfig = {
-  version: 'v1.21.25',
+  version: 'v1.23.17',
   title: "What's new on FleetOS",
   highlights: [
     {
-      id: 'three-level-card-load',
+      id: 'virtual-tank-fraud-accuracy',
       icon: 'compliance',
-      text: '3-Level Card Load Authorization: distinct Initiator, Reviewer & Approver logins with stage isolation, instant on-site schedule preview, and automated stage email alerts.',
+      text: 'Smarter Fraud Center & Virtual Tank Accuracy: Vehicles using virtual fuel tracking without physical tank sensors no longer trigger false cashback or zero-fuel-gain alerts.',
     },
     {
-      id: 'breakdown-tow-dispatch',
-      icon: 'maintenance',
-      text: 'Vehicle Breakdown & Tow Truck Dispatch: 1-click breakdown reporting with live GPS pin, WhatsApp tow magic-link job cards, and automatic workshop repair handoff on delivery.',
-    },
-    {
-      id: 'shadcn-ui-refresh',
+      id: 'topup-consumption-trend-fix',
       icon: 'speed',
-      text: 'Fresh Fleet Intelligence OS Interface: cleaner shadcn/ui sidebar, frosted header, Fleet Intelligence OS / Lite platform login, and accessible Radix dialogs.',
+      text: 'Accurate 4-Week Top-Up vs. Consumption Trend: Overview charts now align to complete Monday–Sunday weeks and include active trips, eliminating false mid-week drop-offs.',
     },
     {
-      id: 'trip-report-fuel-markers',
+      id: 'ev-directory-multi-energy',
       icon: 'fuel',
-      text: 'Trip Management Report Fuel Markers: reconstructed odometers for VL863 trips, timestamp-matched fuel purchase markers, and standalone refueling rows in WAT.',
+      text: 'EV Charging Directory & Multi-Energy Calculators: Browse 47 Nigerian EV charging & swap hubs (Early Preview) and compare Petrol/Diesel vs. CNG vs. EV fleet savings.',
+    },
+    {
+      id: 'fleet-tools-work-orders',
+      icon: 'maintenance',
+      text: 'Work Order Downloads, Trip Codes & Station Locations: Export maintenance work orders, track unique trip codes, view exact filling stations on transaction CSV/PDF reports, and explore Fleet Intelligence OS Advanced.',
     },
   ],
 };

@@ -100,16 +100,9 @@ const AppUpdateBanner: React.FC = () => {
 
       const userKey = getUserStorageKey(token);
       const seenUserVersion = localStorage.getItem(userKey);
-      const seenGlobalVersion = localStorage.getItem(SEEN_VERSION_PREFIX);
 
-      // Show strictly once per user per release version — never re-open on refresh or minor hotfixes
-      if (
-        seenUserVersion !== LATEST_RELEASE_NOTES.version &&
-        seenGlobalVersion !== LATEST_RELEASE_NOTES.version
-      ) {
-        // Mark seen immediately when displayed so even a manual page refresh won't re-trigger it
-        localStorage.setItem(userKey, LATEST_RELEASE_NOTES.version);
-        localStorage.setItem(SEEN_VERSION_PREFIX, LATEST_RELEASE_NOTES.version);
+      // Show once per user per release version until they explicitly accept or dismiss it
+      if (seenUserVersion !== LATEST_RELEASE_NOTES.version) {
         setShowWhatsNew(true);
       }
     } catch {
@@ -136,8 +129,9 @@ const AppUpdateBanner: React.FC = () => {
       const token = localStorage.getItem('token');
       if (token && token !== 'undefined' && token !== 'null') {
         localStorage.setItem(getUserStorageKey(token), LATEST_RELEASE_NOTES.version);
+      } else {
+        localStorage.setItem(SEEN_VERSION_PREFIX, LATEST_RELEASE_NOTES.version);
       }
-      localStorage.setItem(SEEN_VERSION_PREFIX, LATEST_RELEASE_NOTES.version);
     } catch {
       // Ignore storage errors
     }
