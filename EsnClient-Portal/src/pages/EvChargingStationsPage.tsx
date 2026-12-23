@@ -123,12 +123,17 @@ const EvChargingStationsPage: React.FC = () => {
           {/* Header */}
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
-              <h1 className="text-xl font-semibold tracking-tight text-gray-900 flex items-center gap-2">
-                <BatteryCharging className="w-5 h-5 text-violet-600" />
-                EV Charging Stations &amp; Live Tariffs
-              </h1>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-xl font-semibold tracking-tight text-gray-900 flex items-center gap-2">
+                  <BatteryCharging className="w-5 h-5 text-violet-600" />
+                  EV Charging Stations &amp; Live Tariffs
+                </h1>
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300">
+                  Coming Soon
+                </span>
+              </div>
               <p className="text-xs text-gray-500 mt-0.5">
-                ESN-verified Nigerian EV charging hubs, connector compatibility (CCS2, Type 2, GB/T &amp; Battery Swap), kW output, and power uptime
+                Preview of ESN-verified Nigerian EV charging hubs, connector compatibility (CCS2, Type 2, GB/T &amp; Battery Swap), and live tariffs — full OCPP charging &amp; card settlement launching soon
               </p>
             </div>
             <div className="flex items-center gap-2.5">
@@ -145,6 +150,26 @@ const EvChargingStationsPage: React.FC = () => {
                 {loading ? 'Refreshing...' : 'Refresh'}
               </button>
             </div>
+          </div>
+
+          {/* Coming Soon Banner */}
+          <div className="rounded-xl bg-gradient-to-r from-violet-50 via-amber-50/70 to-orange-50/70 border border-amber-200/90 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-amber-100 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+                <Zap className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-gray-900">
+                  EV Charging Integration — Coming Soon
+                </p>
+                <p className="text-xs text-gray-600 mt-0.5">
+                  Explore our verified 47-station Nigerian EV directory below. Live charger availability, OCPP tap-to-charge, and EV card billing are rolling out soon.
+                </p>
+              </div>
+            </div>
+            <span className="px-3 py-1 rounded-full text-[11px] font-bold bg-amber-500 text-white shrink-0">
+              Early Preview
+            </span>
           </div>
 
           {/* KPI Strip */}
