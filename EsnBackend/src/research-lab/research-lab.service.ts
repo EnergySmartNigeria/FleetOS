@@ -296,7 +296,7 @@ export class ResearchLabService implements OnModuleInit {
       const vTxs = txs.filter((t) => t.vehicleId === v.id);
       const vLogs = fuelLogs.filter((l) => l.vehicleId === v.id);
 
-      const fuelTypeNorm = String(v.fuelType || 'PMS').toUpperCase();
+      const fuelTypeNorm = String((v as any).fuelType || (v as any).energyType || 'PMS').toUpperCase();
       const isDiesel = fuelTypeNorm.includes('DIESEL') || fuelTypeNorm === 'AGO';
       const unitPrice = isDiesel ? agoDefault : pmsDefault;
       const emissionFactor = isDiesel ? EMISSION_FACTORS.AGO_KG_PER_L : EMISSION_FACTORS.PMS_KG_PER_L;
@@ -833,7 +833,7 @@ export class ResearchLabService implements OnModuleInit {
     const vehicleMap = new Map(vehicles.map((v) => [v.id, v]));
     for (const tx of txs) {
       const v = tx.vehicleId ? vehicleMap.get(tx.vehicleId) : null;
-      const ft = String(v?.fuelType || 'PMS').toUpperCase();
+      const ft = String((v as any)?.fuelType || (v as any)?.energyType || 'PMS').toUpperCase();
       const amt = Math.abs(Number(tx.amount || 0));
       if (ft.includes('CNG')) cngScm += amt / 280;
       else if (ft.includes('DIESEL') || ft === 'AGO') agoLitres += amt / agoRate;
