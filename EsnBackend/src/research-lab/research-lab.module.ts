@@ -8,6 +8,7 @@ import { EvBatteryTelemetry } from './entities/ev-battery-telemetry.entity';
 import { KalmanFuelFilterService } from './kalman-fuel-filter.service';
 import { ResearchLabService } from './research-lab.service';
 import { ResearchLabController } from './research-lab.controller';
+import { AdminResearchLabController } from './admin-research-lab.controller';
 import { Vehicle } from '../fleet/entities/vehicle.entity';
 import { Trip } from '../trips/entities/trip.entity';
 import { Transaction } from '../transactions/entities/transaction.entity';
@@ -17,6 +18,7 @@ import { TelemetryLog } from '../fleet/entities/telemetry-log.entity';
 import { TelemetryAlarm } from '../fleet/entities/telemetry-alarm.entity';
 import { FuelStation } from '../fuel/entities/fuel-station.entity';
 import { RegionalFuelPrice } from '../fuel/entities/regional-fuel-price.entity';
+import { Company } from '../users/entities/company.entity';
 
 @Module({
   imports: [
@@ -35,9 +37,10 @@ import { RegionalFuelPrice } from '../fuel/entities/regional-fuel-price.entity';
       TelemetryAlarm,
       FuelStation,
       RegionalFuelPrice,
+      Company,
     ]),
   ],
-  controllers: [ResearchLabController],
+  controllers: [ResearchLabController, AdminResearchLabController],
   providers: [KalmanFuelFilterService, ResearchLabService],
   exports: [KalmanFuelFilterService, ResearchLabService],
 })

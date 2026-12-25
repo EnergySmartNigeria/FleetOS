@@ -72,7 +72,7 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { id: 'fuel-forecast-ml', label: 'Fuel Forecast', path: '/fuel-forecast-ml', section: 'Fleet & Fuel', icon: TrendingUp },
   { id: 'fuel-stations', label: 'Filling Stations', path: '/fuel-stations', section: 'Fleet & Fuel', icon: MapPin },
   { id: 'ev-charging-stations', label: 'EV Charging Stations', path: '/ev-charging-stations', section: 'Fleet & Fuel', icon: BatteryCharging },
-  { id: 'research-lab', label: 'R&E Intelligence Lab', path: '/research-lab', section: 'Fleet & Fuel', icon: FlaskConical },
+  { id: 'research-lab', label: 'Energy & Transition', path: '/research-lab', section: 'Fleet & Fuel', icon: FlaskConical },
   { id: 'trip-mgt', label: 'Trip Management', path: '/trip-mgt', section: 'Fleet & Fuel', icon: Route },
 
   { id: 'cards', label: 'Cards', path: '/cards', section: 'Cards & Finance', icon: CreditCard },

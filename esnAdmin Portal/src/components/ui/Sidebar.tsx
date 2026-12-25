@@ -15,6 +15,7 @@ import {
   Puzzle,
   Wrench,
   Cpu,
+  FlaskConical,
 } from 'lucide-react';
 import { useAdminProduct, type AdminProductMode } from '../../context/AdminProductContext';
 import './Sidebar.css';
@@ -73,6 +74,7 @@ const Sidebar: React.FC<SidebarProps> = ({ activeItem, onItemClick }) => {
       label: 'System',
       items: [
         { id: 'api-monitor', label: 'API & Device Health', icon: Cpu },
+        { id: 'research-lab', label: 'ESN R&E Lab', icon: FlaskConical },
         { id: 'fraud-oversight', label: 'Fraud & KYC Center', icon: ShieldAlert },
         { id: 'user-audit-trail', label: 'User Audit Trail', icon: ClipboardList },
         { id: 'settings', label: 'Platform Settings', icon: ShieldAlert },

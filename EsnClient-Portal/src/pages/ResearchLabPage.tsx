@@ -5,10 +5,7 @@ import {
   Activity,
   BatteryCharging,
   CheckCircle2,
-  Cpu,
   Download,
-  Droplets,
-  FlaskConical,
   Gauge,
   Leaf,
   Play,
@@ -16,27 +13,16 @@ import {
   RefreshCw,
   ShieldCheck,
   Square,
-  Thermometer,
   Zap,
 } from 'lucide-react';
 
-type LabTab =
-  | 'readiness'
-  | 'depot'
-  | 'simulator'
-  | 'carbon'
-  | 'kalman'
-  | 'purity'
-  | 'battery';
+type LabTab = 'readiness' | 'depot' | 'simulator' | 'carbon';
 
-const TABS: Array<{ id: LabTab; label: string; group: 'Software' | 'Physical Lab'; icon: React.ComponentType<{ className?: string }> }> = [
-  { id: 'readiness', label: 'EV/CNG Readiness Audit', group: 'Software', icon: Zap },
-  { id: 'depot', label: 'OCPP & Depot Energy', group: 'Software', icon: BatteryCharging },
-  { id: 'simulator', label: 'Simulator → FleetOS', group: 'Software', icon: Gauge },
-  { id: 'carbon', label: 'Carbon Credit MRV', group: 'Software', icon: Leaf },
-  { id: 'kalman', label: 'Edge & Kalman Slosh', group: 'Physical Lab', icon: Cpu },
-  { id: 'purity', label: 'Fuel Purity Index', group: 'Physical Lab', icon: Droplets },
-  { id: 'battery', label: 'Tropical EV Battery', group: 'Physical Lab', icon: Thermometer },
+const TABS: Array<{ id: LabTab; label: string; icon: React.ComponentType<{ className?: string }> }> = [
+  { id: 'readiness', label: 'EV/CNG Readiness Audit', icon: Zap },
+  { id: 'depot', label: 'OCPP & Depot Energy', icon: BatteryCharging },
+  { id: 'simulator', label: 'Simulator → FleetOS', icon: Gauge },
+  { id: 'carbon', label: 'Carbon Credit MRV', icon: Leaf },
 ];
 
 const fmtNgn = (n: number) => `₦${Math.round(Number(n || 0)).toLocaleString()}`;
@@ -58,38 +44,6 @@ const ResearchLabPage: React.FC = () => {
   const [simulator, setSimulator] = useState<any>(null);
   const [carbon, setCarbon] = useState<any>(null);
   const [carbonMonths, setCarbonMonths] = useState(6);
-
-  const [kalman, setKalman] = useState<any>(null);
-  const [selectedVehicleId, setSelectedVehicleId] = useState<string>('');
-
-  const [purity, setPurity] = useState<any>(null);
-  const [purityForm, setPurityForm] = useState({
-    stationName: '',
-    brand: 'TotalEnergies',
-    state: 'Lagos',
-    fuelType: 'PMS' as 'PMS' | 'AGO',
-    sensorType: 'INLINE_DIELECTRIC' as 'INLINE_DIELECTRIC' | 'OPTICAL_DENSITY' | 'EMPIRICAL_KML',
-    dielectricConstant: '2.12',
-    waterContentPpm: '85',
-    impliedKmPerL: '9.4',
-    baselineKmPerL: '9.6',
-    notes: '',
-  });
-
-  const [battery, setBattery] = useState<any>(null);
-  const [batteryForm, setBatteryForm] = useState({
-    vehiclePlate: '',
-    chemistry: 'LFP' as 'LFP' | 'NMC',
-    packCapacityKwh: '64',
-    socPct: '78',
-    sohPct: '97.2',
-    ambientTempC: '39',
-    packTempC: '43',
-    chargeCRate: '0.6',
-    cycleCount: '145',
-    acLoadKw: '2.6',
-    vibrationG: '1.25',
-  });
 
   const loadActiveTab = useCallback(async () => {
     setLoading(true);
@@ -113,19 +67,13 @@ const ResearchLabPage: React.FC = () => {
         setSimulator(await researchLabApi.getSimulatorBridge());
       } else if (activeTab === 'carbon') {
         setCarbon(await researchLabApi.getCarbonMrv(carbonMonths));
-      } else if (activeTab === 'kalman') {
-        setKalman(await researchLabApi.getEdgeKalman(selectedVehicleId || undefined));
-      } else if (activeTab === 'purity') {
-        setPurity(await researchLabApi.getFuelPurity());
-      } else if (activeTab === 'battery') {
-        setBattery(await researchLabApi.getTropicalBattery());
       }
     } catch (err: any) {
-      setBanner({ type: 'error', text: err?.response?.data?.message || err?.message || 'Failed to load R&E Lab data.' });
+      setBanner({ type: 'error', text: err?.response?.data?.message || err?.message || 'Failed to load Energy & Transition data.' });
     } finally {
       setLoading(false);
     }
-  }, [activeTab, readinessMonths, carbonMonths, selectedVehicleId]);
+  }, [activeTab, readinessMonths, carbonMonths]);
 
   useEffect(() => {
     loadActiveTab();
@@ -174,12 +122,12 @@ const ResearchLabPage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-xs font-semibold mb-2">
-              <FlaskConical className="w-3.5 h-3.5" />
-              ESN Research &amp; Engineering · FleetOS Graduation &amp; Physical Lab
+              <Zap className="w-3.5 h-3.5" />
+              FleetOS Energy Transition &amp; Sustainability Suite
             </div>
-            <h1 className="text-2xl font-bold text-gray-900 tracking-tight">R&amp;E Intelligence Lab</h1>
+            <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Energy &amp; Transition Hub</h1>
             <p className="text-sm text-gray-500 mt-1">
-              Applied Mathematics, Chemistry &amp; Physics engines feeding stronger ground truth into FleetOS &amp; FleetOS Lite.
+              EV/CNG fleet conversion audits, OCPP Solar+BESS+Gen depot charging, Driving Simulator ROI, and verified Scope 1 Carbon MRV.
             </p>
           </div>
           <button
@@ -188,7 +136,7 @@ const ResearchLabPage: React.FC = () => {
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50 shadow-sm"
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-            Refresh Lab
+            Refresh
           </button>
         </div>
 
@@ -205,7 +153,7 @@ const ResearchLabPage: React.FC = () => {
           </div>
         )}
 
-        {/* 7-Module Tab Bar */}
+        {/* 4-Module Client Tab Bar */}
         <div className="flex flex-wrap gap-2 pb-1">
           {TABS.map((t) => {
             const Icon = t.icon;
@@ -222,13 +170,6 @@ const ResearchLabPage: React.FC = () => {
               >
                 <Icon className="w-3.5 h-3.5" />
                 <span>{t.label}</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded-md ${
-                    active ? 'bg-white/15 text-orange-200' : t.group === 'Physical Lab' ? 'bg-purple-50 text-purple-700' : 'bg-orange-50 text-orange-700'
-                  }`}
-                >
-                  {t.group === 'Physical Lab' ? 'Lab' : 'OS'}
-                </span>
               </button>
             );
           })}
@@ -685,341 +626,6 @@ const ResearchLabPage: React.FC = () => {
                 <div className="text-2xl font-bold text-orange-900 mt-1">${carbon.estimatedCarbonValueUsd}</div>
                 <div className="text-[11px] text-orange-700">≈ {fmtNgn(carbon.estimatedCarbonValueNgn)}</div>
               </div>
-            </div>
-          </div>
-        )}
-
-        {/* ── TAB 5: EDGE FIRMWARE & KALMAN TANK-SLOSH LAB ── */}
-        {activeTab === 'kalman' && kalman && (
-          <div className="space-y-5">
-            <div className="bg-white p-4 rounded-2xl border border-gray-200 flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-bold text-gray-900">1D Kalman Tank-Slosh Filter &amp; Edge Hardening Monitor</h2>
-                <p className="text-xs text-gray-500">{kalman.sourceLabel}</p>
-              </div>
-              <select
-                value={selectedVehicleId}
-                onChange={(e) => setSelectedVehicleId(e.target.value)}
-                className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold"
-              >
-                <option value="">Auto-select IoT Vehicle</option>
-                {(kalman.vehicles || []).map((v: any) => (
-                  <option key={v.id} value={v.id}>
-                    {v.plateNumber} {v.hasImei ? '(IoT)' : '(Virtual)'}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-              <div className="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200">
-                <div className="text-xs text-emerald-700 font-semibold">Slosh Noise Reduction</div>
-                <div className="text-2xl font-bold text-emerald-900 mt-1">{kalman.noiseReductionPct}%</div>
-                <div className="text-[11px] text-emerald-700">{kalman.rawNoiseStdDevPct}% → {kalman.kalmanNoiseStdDevPct}%</div>
-              </div>
-              <div className="bg-white p-4 rounded-2xl border border-gray-200">
-                <div className="text-xs text-gray-500">Slosh Spikes Rejected</div>
-                <div className="text-2xl font-bold text-orange-600 mt-1">{kalman.sloshSpikesRejected}</div>
-              </div>
-              <div className="bg-white p-4 rounded-2xl border border-gray-200">
-                <div className="text-xs text-gray-500">Offline Buffer Recoveries</div>
-                <div className="text-2xl font-bold text-blue-700 mt-1">{kalman.offlineBufferRecoveries}</div>
-              </div>
-              <div className="bg-white p-4 rounded-2xl border border-gray-200">
-                <div className="text-xs text-gray-500">Voltage Surges (&gt;15.2V)</div>
-                <div className="text-2xl font-bold text-red-600 mt-1">{kalman.voltageSurgeEvents}</div>
-              </div>
-              <div className="bg-white p-4 rounded-2xl border border-gray-200">
-                <div className="text-xs text-gray-500">Brownouts (&lt;11.4V)</div>
-                <div className="text-2xl font-bold text-amber-600 mt-1">{kalman.voltageBrownoutEvents}</div>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
-              <div className="overflow-x-auto max-h-96">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 uppercase sticky top-0">
-                    <tr>
-                      <th className="px-4 py-2.5">Timestamp</th>
-                      <th className="px-4 py-2.5 text-right">Raw Probe %</th>
-                      <th className="px-4 py-2.5 text-right">Kalman Ground Truth %</th>
-                      <th className="px-4 py-2.5 text-right">Speed (km/h)</th>
-                      <th className="px-4 py-2.5 text-right">Voltage (V)</th>
-                      <th className="px-4 py-2.5">Edge Filter Event</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100">
-                    {(kalman.series || []).slice(-25).reverse().map((row: any, idx: number) => (
-                      <tr key={idx} className={row.sloshRejected ? 'bg-orange-50/50' : ''}>
-                        <td className="px-4 py-2 font-mono text-gray-600">{new Date(row.timestamp).toLocaleTimeString()}</td>
-                        <td className="px-4 py-2 text-right text-gray-500">{row.rawFuelPct}%</td>
-                        <td className="px-4 py-2 text-right font-bold text-emerald-700">{row.kalmanFuelPct}%</td>
-                        <td className="px-4 py-2 text-right text-gray-700">{row.speedKmh}</td>
-                        <td className="px-4 py-2 text-right font-mono">{row.voltageV != null ? `${row.voltageV}V` : '—'}</td>
-                        <td className="px-4 py-2">
-                          {row.sloshRejected && <span className="px-2 py-0.5 rounded bg-orange-100 text-orange-800 font-bold mr-1">Slosh Rejected</span>}
-                          {row.voltageAnomaly !== 'NONE' && <span className="px-2 py-0.5 rounded bg-red-100 text-red-700 font-bold mr-1">{row.voltageAnomaly}</span>}
-                          {row.offlineGapMinutes > 0 && <span className="px-2 py-0.5 rounded bg-blue-100 text-blue-700 font-bold">Offline Re-sync ({row.offlineGapMinutes}m)</span>}
-                          {!row.sloshRejected && row.voltageAnomaly === 'NONE' && row.offlineGapMinutes === 0 && <span className="text-gray-400">Clean</span>}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ── TAB 6: CHEMISTRY / FUEL PURITY INDEX ── */}
-        {activeTab === 'purity' && purity && (
-          <div className="space-y-5">
-            <div className="bg-white p-5 rounded-2xl border border-gray-200 space-y-3">
-              <h2 className="text-base font-bold text-gray-900">Log Inline Dielectric / Optical Fuel Quality Sample</h2>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <input
-                  placeholder="Filling Station Name *"
-                  value={purityForm.stationName}
-                  onChange={(e) => setPurityForm({ ...purityForm, stationName: e.target.value })}
-                  className="px-3 py-2 rounded-lg border border-gray-200 text-xs"
-                />
-                <input
-                  placeholder="State (e.g. Lagos)"
-                  value={purityForm.state}
-                  onChange={(e) => setPurityForm({ ...purityForm, state: e.target.value })}
-                  className="px-3 py-2 rounded-lg border border-gray-200 text-xs"
-                />
-                <select
-                  value={purityForm.fuelType}
-                  onChange={(e) => setPurityForm({ ...purityForm, fuelType: e.target.value as any })}
-                  className="px-3 py-2 rounded-lg border border-gray-200 text-xs"
-                >
-                  <option value="PMS">PMS (Petrol)</option>
-                  <option value="AGO">AGO (Diesel)</option>
-                </select>
-                <input
-                  type="number"
-                  step="0.01"
-                  placeholder="Dielectric Constant (2.0–2.4)"
-                  value={purityForm.dielectricConstant}
-                  onChange={(e) => setPurityForm({ ...purityForm, dielectricConstant: e.target.value })}
-                  className="px-3 py-2 rounded-lg border border-gray-200 text-xs"
-                />
-                <input
-                  type="number"
-                  placeholder="Water Content (ppm, <200)"
-                  value={purityForm.waterContentPpm}
-                  onChange={(e) => setPurityForm({ ...purityForm, waterContentPpm: e.target.value })}
-                  className="px-3 py-2 rounded-lg border border-gray-200 text-xs"
-                />
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder="Implied km/L"
-                  value={purityForm.impliedKmPerL}
-                  onChange={(e) => setPurityForm({ ...purityForm, impliedKmPerL: e.target.value })}
-                  className="px-3 py-2 rounded-lg border border-gray-200 text-xs"
-                />
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder="Vehicle Baseline km/L"
-                  value={purityForm.baselineKmPerL}
-                  onChange={(e) => setPurityForm({ ...purityForm, baselineKmPerL: e.target.value })}
-                  className="px-3 py-2 rounded-lg border border-gray-200 text-xs"
-                />
-                <button
-                  onClick={async () => {
-                    if (!purityForm.stationName.trim()) return;
-                    await researchLabApi.recordFuelQuality({
-                      stationName: purityForm.stationName,
-                      brand: purityForm.brand,
-                      state: purityForm.state,
-                      fuelType: purityForm.fuelType,
-                      sensorType: purityForm.sensorType,
-                      dielectricConstant: Number(purityForm.dielectricConstant),
-                      waterContentPpm: Number(purityForm.waterContentPpm),
-                      impliedKmPerL: Number(purityForm.impliedKmPerL),
-                      baselineKmPerL: Number(purityForm.baselineKmPerL),
-                    });
-                    setPurityForm({ ...purityForm, stationName: '' });
-                    setBanner({ type: 'success', text: 'Recorded fuel quality sample and updated Nigeria Station Purity Index.' });
-                    loadActiveTab();
-                  }}
-                  className="px-4 py-2 rounded-xl bg-orange-600 text-white text-xs font-bold hover:bg-orange-700"
-                >
-                  Record &amp; Score Sample
-                </button>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-200 flex items-center justify-between">
-                <h3 className="text-sm font-bold text-gray-900">Nigeria Filling Station Purity Index</h3>
-                <span className="text-xs text-gray-500">{purity.summary.totalSamplesLogged} lab/sensor samples logged</span>
-              </div>
-              <table className="w-full text-left text-xs">
-                <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 uppercase">
-                  <tr>
-                    <th className="px-4 py-2.5">Station</th>
-                    <th className="px-4 py-2.5">State / Fuel</th>
-                    <th className="px-4 py-2.5 text-right">Samples</th>
-                    <th className="px-4 py-2.5 text-right">Purity Score</th>
-                    <th className="px-4 py-2.5">Grade</th>
-                    <th className="px-4 py-2.5">Adulteration Risk</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {(purity.index.length > 0 ? purity.index : purity.referenceDirectory).map((row: any, idx: number) => (
-                    <tr key={idx}>
-                      <td className="px-4 py-2.5 font-bold text-gray-900">{row.stationName}</td>
-                      <td className="px-4 py-2.5 text-gray-600">{row.state} · {row.fuelType}</td>
-                      <td className="px-4 py-2.5 text-right">{row.samples}</td>
-                      <td className="px-4 py-2.5 text-right font-bold">{row.purityScore != null ? `${row.purityScore}/100` : '—'}</td>
-                      <td className="px-4 py-2.5 font-bold text-emerald-700">{row.grade}</td>
-                      <td className="px-4 py-2.5">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                            row.adulterationRisk === 'LOW'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : row.adulterationRisk === 'HIGH'
-                                ? 'bg-red-100 text-red-800'
-                                : 'bg-gray-100 text-gray-600'
-                          }`}
-                        >
-                          {row.adulterationRisk}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* ── TAB 7: TROPICAL EV BATTERY STUDY (35–45°C LFP vs NMC) ── */}
-        {activeTab === 'battery' && battery && (
-          <div className="space-y-5">
-            <div className="bg-purple-50/70 p-4 rounded-2xl border border-purple-200 text-xs text-purple-900 font-medium">
-              <strong>Empirical Tropical Finding:</strong> {battery.summary.recommendedChemistry}
-            </div>
-
-            <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden">
-              <div className="px-4 py-3 border-b border-gray-200 font-bold text-sm text-gray-900">
-                Arrhenius Tropical Degradation Model (25°C – 45°C Nigerian Duty Cycle, 0.7C + A/C Load)
-              </div>
-              <table className="w-full text-left text-xs">
-                <thead className="bg-gray-50 border-b border-gray-200 text-gray-500 uppercase">
-                  <tr>
-                    <th className="px-4 py-2.5">Ambient Temp (°C)</th>
-                    <th className="px-4 py-2.5 text-right">LFP Annual Fade</th>
-                    <th className="px-4 py-2.5 text-right">NMC Annual Fade</th>
-                    <th className="px-4 py-2.5 text-right">LFP 5-Yr Retained SoH</th>
-                    <th className="px-4 py-2.5 text-right">NMC 5-Yr Retained SoH</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {battery.thermalCurve.map((pt: any) => (
-                    <tr key={pt.ambientTempC} className={pt.ambientTempC >= 35 ? 'bg-amber-50/40' : ''}>
-                      <td className="px-4 py-2.5 font-bold text-gray-900">{pt.ambientTempC}°C</td>
-                      <td className="px-4 py-2.5 text-right text-emerald-700 font-semibold">-{pt.lfpAnnualFadePct}%/yr</td>
-                      <td className="px-4 py-2.5 text-right text-red-700 font-semibold">-{pt.nmcAnnualFadePct}%/yr</td>
-                      <td className="px-4 py-2.5 text-right font-bold text-emerald-800">{pt.lfpSoH5Yr}%</td>
-                      <td className="px-4 py-2.5 text-right font-bold text-red-800">{pt.nmcSoH5Yr}%</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Log BMS Telemetry Sample */}
-            <div className="bg-white p-5 rounded-2xl border border-gray-200 space-y-3">
-              <h3 className="text-sm font-bold text-gray-900">Record EV BMS Thermal &amp; SoH Sample</h3>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-                <input
-                  placeholder="EV Plate *"
-                  value={batteryForm.vehiclePlate}
-                  onChange={(e) => setBatteryForm({ ...batteryForm, vehiclePlate: e.target.value })}
-                  className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs"
-                />
-                <select
-                  value={batteryForm.chemistry}
-                  onChange={(e) => setBatteryForm({ ...batteryForm, chemistry: e.target.value as any })}
-                  className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs"
-                >
-                  <option value="LFP">LFP Chemistry</option>
-                  <option value="NMC">NMC Chemistry</option>
-                </select>
-                <input
-                  type="number"
-                  placeholder="Ambient °C"
-                  value={batteryForm.ambientTempC}
-                  onChange={(e) => setBatteryForm({ ...batteryForm, ambientTempC: e.target.value })}
-                  className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs"
-                />
-                <input
-                  type="number"
-                  step="0.1"
-                  placeholder="Current SoH %"
-                  value={batteryForm.sohPct}
-                  onChange={(e) => setBatteryForm({ ...batteryForm, sohPct: e.target.value })}
-                  className="px-3 py-1.5 rounded-lg border border-gray-200 text-xs"
-                />
-                <button
-                  onClick={async () => {
-                    if (!batteryForm.vehiclePlate.trim()) return;
-                    await researchLabApi.recordBatterySample({
-                      vehiclePlate: batteryForm.vehiclePlate,
-                      chemistry: batteryForm.chemistry,
-                      packCapacityKwh: Number(batteryForm.packCapacityKwh),
-                      socPct: Number(batteryForm.socPct),
-                      sohPct: Number(batteryForm.sohPct),
-                      ambientTempC: Number(batteryForm.ambientTempC),
-                      packTempC: Number(batteryForm.packTempC),
-                      chargeCRate: Number(batteryForm.chargeCRate),
-                      cycleCount: Number(batteryForm.cycleCount),
-                      acLoadKw: Number(batteryForm.acLoadKw),
-                      vibrationG: Number(batteryForm.vibrationG),
-                    });
-                    setBatteryForm({ ...batteryForm, vehiclePlate: '' });
-                    setBanner({ type: 'success', text: 'Recorded EV BMS thermal sample and computed 1/3/5-year SoH projection.' });
-                    loadActiveTab();
-                  }}
-                  className="px-4 py-1.5 rounded-xl bg-purple-700 text-white text-xs font-bold hover:bg-purple-800"
-                >
-                  Log BMS Sample
-                </button>
-              </div>
-
-              {battery.samples.length > 0 && (
-                <div className="pt-3 border-t border-gray-100 overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="text-gray-500 uppercase">
-                      <tr>
-                        <th className="py-2">Vehicle</th>
-                        <th className="py-2">Chemistry</th>
-                        <th className="py-2 text-right">Ambient / Pack °C</th>
-                        <th className="py-2 text-right">Current SoH</th>
-                        <th className="py-2 text-right">1-Yr / 3-Yr / 5-Yr Projected SoH</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-100">
-                      {battery.samples.map((s: any) => (
-                        <tr key={s.id}>
-                          <td className="py-2 font-bold text-gray-900">{s.vehiclePlate}</td>
-                          <td className="py-2 font-semibold">{s.chemistry} ({s.packCapacityKwh} kWh)</td>
-                          <td className="py-2 text-right">{s.ambientTempC}°C / {s.packTempC}°C</td>
-                          <td className="py-2 text-right font-bold">{s.sohPct}%</td>
-                          <td className="py-2 text-right font-mono text-purple-800">
-                            {s.projectedSoH1Yr}% → {s.projectedSoH3Yr}% → {s.projectedSoH5Yr}%
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
             </div>
           </div>
         )}

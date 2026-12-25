@@ -11,28 +11,28 @@ export interface ReleaseNotesConfig {
 }
 
 export const LATEST_RELEASE_NOTES: ReleaseNotesConfig = {
-  version: 'v1.24.0',
+  version: 'v1.24.1',
   title: "What's new on FleetOS",
   highlights: [
     {
-      id: 're-intelligence-lab',
+      id: 'ev-cng-readiness-audit',
+      icon: 'fuel',
+      text: 'Automated 6-Month EV/CNG Readiness Audit: Analyze real GPS trips and fuel spend to pinpoint which vehicles should convert to EV or CNG first with projected Naira payback.',
+    },
+    {
+      id: 'ocpp-depot-energy',
       icon: 'speed',
-      text: 'New R&E Intelligence Lab: Run Automated 6-Month EV/CNG Readiness Audits, manage OCPP Solar+BESS+Gen Depot Charging, and bridge Driving Simulator training directly to 90-day fuel & safety ROI.',
+      text: 'OCPP & Depot Smart Charging: Manage depot EV chargers with RFID/QR sessions, inverter load-balancing, and Solar + BESS + Grid + Gen blended ₦/kWh billing.',
+    },
+    {
+      id: 'simulator-bridge',
+      icon: 'maintenance',
+      text: 'Simulator → FleetOS Bridge: Auto-assign targeted ESN Driving Simulator modules from 30-day harsh-driving telemetry alerts and verify 90-day fuel & safety ROI.',
     },
     {
       id: 'carbon-mrv-export',
       icon: 'compliance',
-      text: 'Tamper-Evident Carbon Credit MRV: Generate ISO-14064 Scope 1 CO₂ audit reports with SHA-256 verification hashes and one-click CSV/JSON exports for CNG & EV fleets.',
-    },
-    {
-      id: 'kalman-purity-tropical-ev',
-      icon: 'fuel',
-      text: 'Physical R&E Lab Telemetry: Live 1D Kalman Tank-Slosh Filter & surge monitor, Nigeria Filling Station Purity Index (inline dielectric/optical sensing), and 35–45°C Tropical EV Battery SoH study.',
-    },
-    {
-      id: 'industry-onboarding',
-      icon: 'maintenance',
-      text: 'Client Industry & Service-Tier Intelligence: Onboarding now captures industry vertical and Cards / Cards+IoT / IoT-Only deployment models.',
+      text: 'Tamper-Evident Carbon Credit MRV: Generate ISO-14064 Scope 1 CO₂ audit certificates with SHA-256 verification hashes and one-click CSV/JSON exports.',
     },
   ],
 };

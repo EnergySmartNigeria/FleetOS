@@ -17,6 +17,7 @@ import { TelemetryLog } from '../fleet/entities/telemetry-log.entity';
 import { TelemetryAlarm } from '../fleet/entities/telemetry-alarm.entity';
 import { FuelStation } from '../fuel/entities/fuel-station.entity';
 import { RegionalFuelPrice } from '../fuel/entities/regional-fuel-price.entity';
+import { Company } from '../users/entities/company.entity';
 import { TransactionType } from '../common/enums/transaction-type.enum';
 
 const EMISSION_FACTORS = {
@@ -103,6 +104,8 @@ export class ResearchLabService implements OnModuleInit {
     private readonly stationRepo: Repository<FuelStation>,
     @InjectRepository(RegionalFuelPrice)
     private readonly benchmarkRepo: Repository<RegionalFuelPrice>,
+    @InjectRepository(Company)
+    private readonly companyRepo: Repository<Company>,
     private readonly kalmanFilter: KalmanFuelFilterService,
     private readonly dataSource: DataSource,
   ) {}
@@ -1255,5 +1258,235 @@ export class ResearchLabService implements OnModuleInit {
       recordedAt: new Date(),
     });
     return this.batteryRepo.save(entity);
+  }
+
+  // ── 8. ADMIN CROSS-FLEET ESN R&E LAB METHODS ───────────────────────────────
+
+  async getAdminEdgeKalmanOverview(vehicleId?: string) {
+    const vehicles = await this.vehicleRepo.find({ order: { plateNumber: 'ASC' }, take: 200 });
+    const targetVehicle =
+      (vehicleId ? vehicles.find((v) => v.id === vehicleId) : null) ||
+      vehicles.find((v) => v.imei && v.imei.trim() !== '') ||
+      vehicles[0] ||
+      null;
+
+    let rawSamples: RawFuelTelemetrySample[] = [];
+    let sourceLabel = 'Live Cross-Fleet IoT Telemetry';
+
+    if (targetVehicle) {
+      const logs = await this.telemetryRepo.find({
+        where: { vehicleId: targetVehicle.id },
+        order: { timestamp: 'DESC' },
+        take: 120,
+      });
+      rawSamples = logs
+        .map((l) => {
+          const fuel = l.fuelLevel != null ? Number(l.fuelLevel) : l.remainingFuelPercentage != null ? Number(l.remainingFuelPercentage) : NaN;
+          return {
+            timestamp: l.timestamp,
+            rawFuelPct: fuel,
+            speedKmh: l.speed != null ? Number(l.speed) : 0,
+            voltageV: null,
+          };
+        })
+        .filter((s) => Number.isFinite(s.rawFuelPct) && s.rawFuelPct > 0);
+    }
+
+    if (rawSamples.length < 5) {
+      sourceLabel = 'Nigerian Highway Slosh Testbench (No live probe readings for selected vehicle)';
+      const nowMs = Date.now();
+      let baseFuel = 78.0;
+      rawSamples = Array.from({ length: 36 }).map((_, idx) => {
+        const ts = new Date(nowMs - (36 - idx) * 5 * 60 * 1000);
+        baseFuel = Math.max(20, baseFuel - 0.35);
+        const slosh = idx === 7 ? -9.8 : idx === 15 ? 8.6 : idx === 24 ? -11.2 : Math.sin(idx * 1.7) * 1.6;
+        const voltage = idx === 19 ? 15.8 : idx === 28 ? 11.1 : 13.8;
+        return {
+          timestamp: ts,
+          rawFuelPct: Number(Math.max(0, Math.min(100, baseFuel + slosh)).toFixed(2)),
+          speedKmh: idx % 10 === 0 ? 0 : 48 + (idx % 18),
+          voltageV: voltage,
+          isBufferedOffline: idx === 12 || idx === 26,
+        };
+      });
+    }
+
+    const filtered = this.kalmanFilter.filterSeries(rawSamples);
+    return {
+      sourceLabel,
+      selectedVehicle: targetVehicle
+        ? { id: targetVehicle.id, plateNumber: targetVehicle.plateNumber, imei: targetVehicle.imei || null }
+        : null,
+      vehicles: vehicles.map((v) => ({ id: v.id, plateNumber: v.plateNumber, hasImei: Boolean(v.imei) })),
+      ...filtered,
+    };
+  }
+
+  async getAdminFuelPurityIndex() {
+    const [observations, stations] = await Promise.all([
+      this.qualityRepo.find({ order: { observedAt: 'DESC' }, take: 300 }),
+      this.stationRepo.find({ where: { stationType: 'FUEL' }, take: 30 }),
+    ]);
+
+    const stationMap = new Map<
+      string,
+      {
+        stationName: string;
+        brand: string;
+        state: string;
+        fuelType: string;
+        samples: number;
+        totalScore: number;
+        maxWaterPpm: number | null;
+        avgDielectric: number | null;
+        lastObservedAt: Date;
+      }
+    >();
+
+    for (const obs of observations) {
+      const key = `${obs.stationName.toLowerCase()}|${obs.fuelType}`;
+      const curr = stationMap.get(key) || {
+        stationName: obs.stationName,
+        brand: obs.brand || 'Independent',
+        state: obs.state || 'Lagos',
+        fuelType: obs.fuelType,
+        samples: 0,
+        totalScore: 0,
+        maxWaterPpm: null,
+        avgDielectric: null,
+        lastObservedAt: obs.observedAt,
+      };
+      curr.samples++;
+      curr.totalScore += Number(obs.purityScore || 90);
+      if (obs.waterContentPpm != null) curr.maxWaterPpm = Math.max(curr.maxWaterPpm ?? 0, Number(obs.waterContentPpm));
+      if (obs.dielectricConstant != null) curr.avgDielectric = Number(obs.dielectricConstant);
+      stationMap.set(key, curr);
+    }
+
+    const index = Array.from(stationMap.values()).map((s) => {
+      const avgScore = Math.round(s.totalScore / Math.max(1, s.samples));
+      return {
+        ...s,
+        purityScore: avgScore,
+        grade: avgScore >= 94 ? 'A+' : avgScore >= 85 ? 'A' : avgScore >= 72 ? 'B' : 'C',
+        adulterationRisk: avgScore >= 85 ? 'LOW' : avgScore >= 72 ? 'MODERATE' : 'HIGH',
+      };
+    });
+
+    const referenceDirectory = stations.slice(0, 12).map((st) => ({
+      stationName: st.name,
+      brand: st.brand || 'Verified Brand',
+      state: st.state,
+      fuelType: st.pmsPrice ? 'PMS' : 'AGO',
+      samples: 0,
+      purityScore: null as number | null,
+      grade: 'UNSCORED',
+      adulterationRisk: 'PENDING',
+    }));
+
+    return {
+      summary: {
+        totalSamplesLogged: observations.length,
+        stationsRanked: index.length,
+        highRiskStations: index.filter((i) => i.adulterationRisk === 'HIGH').length,
+        avgPurityScore: index.length ? Math.round(index.reduce((a, b) => a + b.purityScore, 0) / index.length) : null,
+      },
+      index: index.sort((a, b) => b.purityScore - a.purityScore),
+      recentObservations: observations.slice(0, 25),
+      referenceDirectory,
+    };
+  }
+
+  async getAdminTropicalEvBatteryStudy() {
+    const samples = await this.batteryRepo.find({ order: { recordedAt: 'DESC' }, take: 100 });
+    const thermalCurve = [25, 30, 35, 38, 40, 42, 45].map((tempC) => {
+      const lfp = this.projectTropicalSoH({ chemistry: 'LFP', currentSoH: 100, ambientTempC: tempC, chargeCRate: 0.7, acLoadKw: 2.5, vibrationG: 1.2 });
+      const nmc = this.projectTropicalSoH({ chemistry: 'NMC', currentSoH: 100, ambientTempC: tempC, chargeCRate: 0.7, acLoadKw: 2.5, vibrationG: 1.2 });
+      return {
+        ambientTempC: tempC,
+        lfpAnnualFadePct: lfp.annualFadePct,
+        nmcAnnualFadePct: nmc.annualFadePct,
+        lfpSoH5Yr: lfp.yr5,
+        nmcSoH5Yr: nmc.yr5,
+      };
+    });
+
+    return {
+      summary: {
+        samplesRecorded: samples.length,
+        avgPackTempC: samples.length ? Number((samples.reduce((s, x) => s + Number(x.packTempC), 0) / samples.length).toFixed(1)) : 41.2,
+        avgSoHPct: samples.length ? Number((samples.reduce((s, x) => s + Number(x.sohPct), 0) / samples.length).toFixed(1)) : 96.4,
+        recommendedChemistry: 'LFP (Lithium Iron Phosphate) — superior thermal stability at 38–45°C Nigerian ambient',
+      },
+      thermalCurve,
+      samples,
+    };
+  }
+
+  async getAdminIndustryIntelligence() {
+    const [companies, vehicles] = await Promise.all([
+      this.companyRepo.find({ order: { createdAt: 'DESC' } }),
+      this.vehicleRepo.find({ select: ['id', 'companyId', 'imei'] }),
+    ]);
+
+    const vehCountByCompany = new Map<string, { total: number; iot: number }>();
+    for (const v of vehicles) {
+      if (!v.companyId) continue;
+      const curr = vehCountByCompany.get(v.companyId) || { total: 0, iot: 0 };
+      curr.total++;
+      if (v.imei && v.imei.trim() !== '') curr.iot++;
+      vehCountByCompany.set(v.companyId, curr);
+    }
+
+    const industryMap = new Map<
+      string,
+      {
+        industry: string;
+        totalClients: number;
+        cardsOnly: number;
+        cardsAndIot: number;
+        iotOnly: number;
+        totalVehicles: number;
+        iotVehicles: number;
+      }
+    >();
+
+    for (const c of companies) {
+      const industry = (c.industry || (c.preferences as any)?.onboardingPack?.industry || 'Unspecified').trim();
+      const rawTier =
+        c.serviceTier ||
+        (c.preferences as any)?.onboardingPack?.serviceTier ||
+        ((c.preferences as any)?.productTier === 'FLEETOS_LITE' ? 'IOT_ONLY' : 'CARDS_AND_IOT');
+      const vStats = vehCountByCompany.get(c.id) || { total: 0, iot: 0 };
+
+      const bucket = industryMap.get(industry) || {
+        industry,
+        totalClients: 0,
+        cardsOnly: 0,
+        cardsAndIot: 0,
+        iotOnly: 0,
+        totalVehicles: 0,
+        iotVehicles: 0,
+      };
+      bucket.totalClients++;
+      if (rawTier === 'CARDS_ONLY') bucket.cardsOnly++;
+      else if (rawTier === 'IOT_ONLY') bucket.iotOnly++;
+      else bucket.cardsAndIot++;
+      bucket.totalVehicles += vStats.total;
+      bucket.iotVehicles += vStats.iot;
+      industryMap.set(industry, bucket);
+    }
+
+    const rows = Array.from(industryMap.values()).sort((a, b) => b.totalClients - a.totalClients);
+    return {
+      summary: {
+        totalClients: companies.length,
+        industriesTracked: rows.filter((r) => r.industry !== 'Unspecified').length,
+        cardsOnlyClients: rows.reduce((s, r) => s + r.cardsOnly, 0),
+        cardsAndIotClients: rows.reduce((s, r) => s + r.cardsAndIot, 0),
+        iotOnlyClients: rows.reduce((s, r) => s + r.iotOnly, 0),
+      },
+      industries: rows,
+    };
   }
 }

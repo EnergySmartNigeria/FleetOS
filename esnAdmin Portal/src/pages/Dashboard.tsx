@@ -29,6 +29,7 @@ import UserAuditTrailPage from '../components/pages/UserAuditTrailPage';
 import ClientOnboardingPage from '../components/pages/ClientOnboardingPage';
 import AnalyticsPage from '../components/pages/AnalyticsPage';
 import ApiMonitorPage from '../components/pages/ApiMonitorPage';
+import ResearchEngineeringLabPage from '../components/pages/ResearchEngineeringLabPage';
 import AdminDeviceHealthPanel from '../components/dashboard/AdminDeviceHealthPanel';
 import { useAdminProduct } from '../context/AdminProductContext';
 import {
@@ -409,6 +410,8 @@ const Dashboard: React.FC = () => {
               <AnalyticsPage />
             ) : activeMenuItem === 'api-monitor' ? (
               <ApiMonitorPage />
+            ) : activeMenuItem === 'research-lab' ? (
+              <ResearchEngineeringLabPage />
             ) : activeMenuItem === 'fraud-oversight' ? (
               <FraudOversightPage />
             ) : activeMenuItem === 'user-audit-trail' ? (

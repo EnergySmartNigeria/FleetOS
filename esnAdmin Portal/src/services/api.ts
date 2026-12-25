@@ -1511,6 +1511,31 @@ class ApiService {
     });
   }
 
+  async getAdminEdgeKalman<T = any>(vehicleId?: string): Promise<T> {
+    const q = vehicleId ? `?vehicleId=${encodeURIComponent(vehicleId)}` : '';
+    return this.request<T>({ method: 'GET', url: `admin/research-lab/edge-kalman${q}` });
+  }
+
+  async getAdminFuelPurity<T = any>(): Promise<T> {
+    return this.request<T>({ method: 'GET', url: 'admin/research-lab/fuel-purity' });
+  }
+
+  async recordAdminFuelQuality<T = any>(payload: Record<string, any>): Promise<T> {
+    return this.request<T>({ method: 'POST', url: 'admin/research-lab/fuel-purity/observations', data: payload });
+  }
+
+  async getAdminTropicalBattery<T = any>(): Promise<T> {
+    return this.request<T>({ method: 'GET', url: 'admin/research-lab/tropical-ev-battery' });
+  }
+
+  async recordAdminBatterySample<T = any>(payload: Record<string, any>): Promise<T> {
+    return this.request<T>({ method: 'POST', url: 'admin/research-lab/tropical-ev-battery/samples', data: payload });
+  }
+
+  async getAdminIndustryIntelligence<T = any>(): Promise<T> {
+    return this.request<T>({ method: 'GET', url: 'admin/research-lab/industry-intelligence' });
+  }
+
   async getApiMonitorLogs<T = any>(queryString: string): Promise<T> {
     return this.request<T>({
       method: 'GET',
