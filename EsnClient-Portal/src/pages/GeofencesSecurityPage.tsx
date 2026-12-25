@@ -23,6 +23,11 @@ const RLPopup = Popup as any;
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import {
+  isGeofenceSoundEnabled,
+  setGeofenceSoundEnabled,
+  playGeofenceExitSound,
+} from '@/utils/geofenceAlertSound';
+import {
   getSecurityOverview,
   createGeofence,
   updateGeofence,
@@ -128,6 +133,7 @@ const GeofencesSecurityPage: React.FC = () => {
   const [data, setData] = useState<SecurityOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'geofences' | 'alerts' | 'policy' | 'audit'>('geofences');
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isGeofenceSoundEnabled());
   const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Map & Zone Creation State
@@ -396,7 +402,31 @@ const GeofencesSecurityPage: React.FC = () => {
                   Draw operating &amp; restricted zones, enforce after-hours curfew, cross-protect fuel cards, and execute one-click security responses.
                 </p>
               </div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !soundEnabled;
+                    setGeofenceSoundEnabled(next);
+                    setSoundEnabled(next);
+                    if (next) playGeofenceExitSound(true);
+                  }}
+                  title="Toggle audible chime when any vehicle leaves its geofenced zone"
+                  className={`px-3 py-2 border rounded-lg text-sm font-medium ${
+                    soundEnabled
+                      ? 'bg-orange-50 border-orange-300 text-orange-700 hover:bg-orange-100'
+                      : 'bg-white border-gray-300 text-gray-500 hover:bg-gray-50'
+                  }`}
+                >
+                  {soundEnabled ? 'Alert Sound: On' : 'Alert Sound: Muted'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => playGeofenceExitSound(true)}
+                  className="px-3 py-2 bg-white border border-gray-300 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  Test Sound
+                </button>
                 <button
                   type="button"
                   onClick={loadData}

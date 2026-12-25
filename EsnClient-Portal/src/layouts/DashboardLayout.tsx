@@ -39,6 +39,7 @@ import {
 import { useAppSelector } from '@/store';
 import { isFleetOsLiteMode } from '@/utils/platformMode';
 import NotificationsDrawer, { useNotificationsFeed } from '@/components/NotificationsDrawer';
+import GeofenceAlertWatcher from '@/components/GeofenceAlertWatcher';
 import { openSupportPortalSso } from '@/utils/supportSso';
 import esnLogo from '@/assets/esn.jpeg';
 
@@ -524,6 +525,9 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
       <div className="flex-1 flex flex-col overflow-hidden bg-zinc-50/60">
         {children}
       </div>
+
+      {/* Global Geofence Exit Sound & Live Alert Watcher */}
+      <GeofenceAlertWatcher />
 
       {/* Notifications Center Slide-Over Drawer */}
       <NotificationsDrawer
