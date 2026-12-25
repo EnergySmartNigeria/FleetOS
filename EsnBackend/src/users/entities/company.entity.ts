@@ -19,6 +19,14 @@ export class Company {
     @Column({ unique: true })
     legalName: string;
 
+    @ApiProperty({ example: 'Logistics & Haulage', description: 'Client industry vertical for market & energy segmentation', required: false })
+    @Column({ type: 'varchar', length: 120, nullable: true })
+    industry: string | null;
+
+    @ApiProperty({ example: 'CARDS_AND_IOT', description: 'Service deployment tier (CARDS_ONLY, CARDS_AND_IOT, IOT_ONLY)', required: false })
+    @Column({ type: 'varchar', length: 40, nullable: true })
+    serviceTier: string | null;
+
     @ApiProperty({ example: 'TAX-123456', description: 'Tax Identification Number', required: false })
     @Column({ nullable: true })
     taxId: string;

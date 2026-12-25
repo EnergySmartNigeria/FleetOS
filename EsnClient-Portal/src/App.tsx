@@ -20,6 +20,7 @@ import UtilizationIdlingPage from '@/pages/UtilizationIdlingPage';
 import LiveAlertsFeedPage from '@/pages/LiveAlertsFeedPage';
 import FuelStationsPage from '@/pages/FuelStationsPage';
 import EvChargingStationsPage from '@/pages/EvChargingStationsPage';
+import ResearchLabPage from '@/pages/ResearchLabPage';
 import TripManagementPage from '@/pages/TripManagementPage';
 import VehicleMaintenancePage from '@/pages/VehicleMaintenancePage';
 import ReportsPage from '@/pages/ReportsPage';
@@ -281,6 +282,16 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <EvChargingStationsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* R&E Intelligence Lab Route (FleetOS + FleetOS Lite) */}
+      <Route
+        path="/research-lab"
+        element={
+          <ProtectedRoute>
+            <ResearchLabPage />
           </ProtectedRoute>
         }
       />

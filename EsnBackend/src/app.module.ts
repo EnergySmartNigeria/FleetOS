@@ -25,6 +25,12 @@ import { AdminModule } from './admin/admin.module';
 import { EmailModule } from './email/email.module';
 import { AiAgentsModule } from './ai-agents/ai-agents.module';
 import { DriverAppModule } from './driver-app/driver-app.module';
+import { ResearchLabModule } from './research-lab/research-lab.module';
+import { DepotCharger } from './research-lab/entities/depot-charger.entity';
+import { DepotChargingSession } from './research-lab/entities/charging-session.entity';
+import { SimulatorAssignment } from './research-lab/entities/simulator-assignment.entity';
+import { FuelQualityObservation } from './research-lab/entities/fuel-quality-observation.entity';
+import { EvBatteryTelemetry } from './research-lab/entities/ev-battery-telemetry.entity';
 import { AiAgentProposal } from './ai-agents/entities/ai-agent-proposal.entity';
 import { AiUsageLog } from './ai-agents/entities/ai-usage-log.entity';
 import { AiCreditRequest } from './ai-agents/entities/ai-credit-request.entity';
@@ -154,6 +160,11 @@ import { ApiMonitorController } from './controllers/admin/api-monitor.controller
           AiAgentProposal,
           AiUsageLog,
           AiCreditRequest,
+          DepotCharger,
+          DepotChargingSession,
+          SimulatorAssignment,
+          FuelQualityObservation,
+          EvBatteryTelemetry,
         ],
         autoLoadEntities: true,
         synchronize: configService.get('database.synchronize'),
@@ -182,6 +193,7 @@ import { ApiMonitorController } from './controllers/admin/api-monitor.controller
     IntegrationsModule,
     AiAgentsModule,
     DriverAppModule,
+    ResearchLabModule,
     // Repositories for Client Dashboard & API Monitor
     TypeOrmModule.forFeature([Vehicle, OnafriqCard, Transaction, FuelTransaction, Report, Wallet, Company, ApiRequestLog]),
   ],

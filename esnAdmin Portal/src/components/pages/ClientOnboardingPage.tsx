@@ -31,6 +31,20 @@ const NIGERIA_REGIONS = [
 
 const STATION_BRANDS = ['TotalEnergies', 'NNPC Retail', 'Mobil (11Plc)', 'Conoil', 'MRS Oil', 'Oando', 'Ardova', 'Rainoil'];
 
+const INDUSTRY_OPTIONS = [
+  'Logistics & Haulage',
+  'Telecoms & TowerCo',
+  'Banking & Financial Services',
+  'FMCG & Distribution',
+  'Oil & Gas / Energy',
+  'Ride-Hailing & Mobility',
+  'Construction & Engineering',
+  'Healthcare & Pharma',
+  'E-Commerce & Last-Mile',
+  'Public Sector / Government',
+  'Other',
+];
+
 const ENERGY_TYPE_OPTIONS = [
   { value: 'PMS' as const, label: '1. PMS (Petrol)', desc: 'Petrol vehicles & station cards', accent: '#f97316', bg: '#fff7ed' },
   { value: 'DIESEL' as const, label: '2. Diesel (AGO)', desc: 'Heavy trucks, buses & generators', accent: '#0284c7', bg: '#f0f9ff' },
@@ -121,6 +135,8 @@ const ClientOnboardingPage: React.FC = () => {
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [company, setCompany] = useState({
     plan: (isLiteMode ? 'FLEETOS_LITE' : 'FLEETOS') as 'FLEETOS' | 'FLEETOS_LITE',
+    industry: '',
+    serviceTier: (isLiteMode ? 'IOT_ONLY' : 'CARDS_AND_IOT') as 'CARDS_ONLY' | 'CARDS_AND_IOT' | 'IOT_ONLY',
     energyTypes: ['PMS'] as Array<'PMS' | 'DIESEL' | 'CNG' | 'EV'>,
     legalName: '',
     rcNumber: '',
@@ -724,6 +740,31 @@ const ClientOnboardingPage: React.FC = () => {
             <div>
               <label style={labelStyle}>Company Legal Name *</label>
               <input style={inputStyle} value={company.legalName} onChange={(e) => setCompany({ ...company, legalName: e.target.value })} placeholder="e.g. IHS Towers Nigeria Ltd" />
+            </div>
+            <div>
+              <label style={labelStyle}>Client Industry *</label>
+              <select
+                style={inputStyle}
+                value={company.industry}
+                onChange={(e) => setCompany({ ...company, industry: e.target.value })}
+              >
+                <option value="">Select client industry...</option>
+                {INDUSTRY_OPTIONS.map((ind) => (
+                  <option key={ind} value={ind}>{ind}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label style={labelStyle}>Service Deployment Model</label>
+              <select
+                style={inputStyle}
+                value={company.serviceTier}
+                onChange={(e) => setCompany({ ...company, serviceTier: e.target.value as 'CARDS_ONLY' | 'CARDS_AND_IOT' | 'IOT_ONLY' })}
+              >
+                <option value="CARDS_AND_IOT">Fuel Cards + IoT Telemetry (FleetOS Full)</option>
+                <option value="CARDS_ONLY">Fuel Cards Only</option>
+                <option value="IOT_ONLY">IoT Telemetry Only (FleetOS Lite)</option>
+              </select>
             </div>
             <div>
               <label style={labelStyle}>Company Logo</label>

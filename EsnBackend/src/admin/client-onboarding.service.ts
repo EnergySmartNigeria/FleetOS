@@ -90,6 +90,8 @@ export interface OnboardingDriverInput {
 export interface CompleteOnboardingPayload {
     // Step 1: Company, KYB & Billing
     legalName: string;
+    industry?: string;
+    serviceTier?: 'CARDS_ONLY' | 'CARDS_AND_IOT' | 'IOT_ONLY';
     rcNumber?: string;
     taxId?: string;
     address?: string;
@@ -318,6 +320,8 @@ export class ClientOnboardingService implements OnModuleInit {
                 flagMaintenanceRefuel: true,
             },
             onboardingPack: {
+                industry: payload.industry?.trim() || null,
+                serviceTier: payload.serviceTier || (payload.plan === 'FLEETOS_LITE' ? 'IOT_ONLY' : 'CARDS_AND_IOT'),
                 rcNumber: payload.rcNumber?.trim() || null,
                 financeContact: {
                     name: payload.financeContactName?.trim() || null,
@@ -394,6 +398,8 @@ export class ClientOnboardingService implements OnModuleInit {
             normalizedProductTier === 'FLEETOS_LITE' ? 'HARDWARE_SENSOR' : 'VIRTUAL_CARD';
 
         await this.companyRepo.update(company.id, {
+            industry: payload.industry?.trim() || null,
+            serviceTier: payload.serviceTier || (normalizedProductTier === 'FLEETOS_LITE' ? 'IOT_ONLY' : 'CARDS_AND_IOT'),
             taxId: payload.taxId?.trim() || undefined,
             address: payload.address?.trim() || undefined,
             logoUrl: savedLogoUrl || undefined,
