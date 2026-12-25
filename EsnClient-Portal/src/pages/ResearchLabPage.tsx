@@ -121,8 +121,7 @@ const ResearchLabPage: React.FC = () => {
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-xs font-semibold mb-2">
-              <Zap className="w-3.5 h-3.5" />
+            <div className="text-[11px] font-bold uppercase tracking-wider text-orange-600 mb-1">
               FleetOS Energy Transition &amp; Sustainability Suite
             </div>
             <h1 className="text-2xl font-bold text-gray-900 tracking-tight">Energy &amp; Transition Hub</h1>
@@ -133,16 +132,16 @@ const ResearchLabPage: React.FC = () => {
           <button
             onClick={loadActiveTab}
             disabled={loading}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-gray-200 text-sm font-semibold text-gray-700 hover:bg-gray-50 shadow-sm"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50"
           >
-            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </button>
         </div>
 
         {banner && (
           <div
-            className={`px-4 py-3 rounded-xl text-sm font-medium flex items-center justify-between border ${
+            className={`px-4 py-3 rounded-lg text-sm font-medium flex items-center justify-between border ${
               banner.type === 'success'
                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
                 : 'bg-red-50 border-red-200 text-red-800'
@@ -153,8 +152,8 @@ const ResearchLabPage: React.FC = () => {
           </div>
         )}
 
-        {/* 4-Module Client Tab Bar */}
-        <div className="flex flex-wrap gap-2 pb-1">
+        {/* 4-Module Client Tab Bar (clean underline tabs — no pills) */}
+        <div className="flex flex-wrap gap-6 border-b border-gray-200">
           {TABS.map((t) => {
             const Icon = t.icon;
             const active = activeTab === t.id;
@@ -162,10 +161,10 @@ const ResearchLabPage: React.FC = () => {
               <button
                 key={t.id}
                 onClick={() => setActiveTab(t.id)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
+                className={`inline-flex items-center gap-2 pb-3 text-xs font-semibold border-b-2 transition-colors -mb-px ${
                   active
-                    ? 'bg-gray-900 text-white border-gray-900 shadow-sm'
-                    : 'bg-white text-gray-700 border-gray-200 hover:border-orange-300 hover:bg-orange-50/40'
+                    ? 'border-orange-600 text-orange-600'
+                    : 'border-transparent text-gray-500 hover:text-gray-900'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -247,15 +246,15 @@ const ResearchLabPage: React.FC = () => {
                             <td className="px-4 py-3 font-semibold text-gray-800">{fmtNgn(v.monthlyIceCostNgn)}</td>
                             <td className="px-4 py-3">
                               <span
-                                className={`inline-flex px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                                className={`text-xs font-bold ${
                                   v.recommendation === 'EV_READY'
-                                    ? 'bg-purple-100 text-purple-800'
+                                    ? 'text-purple-700'
                                     : v.recommendation === 'CNG_IDEAL'
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : 'bg-gray-100 text-gray-700'
+                                      ? 'text-emerald-700'
+                                      : 'text-gray-600'
                                 }`}
                               >
-                                {v.recommendation === 'EV_READY' ? '⚡ EV Ready' : v.recommendation === 'CNG_IDEAL' ? '🌿 CNG Ideal' : 'Keep ICE'}
+                                {v.recommendation === 'EV_READY' ? 'EV Ready' : v.recommendation === 'CNG_IDEAL' ? 'CNG Ideal' : 'Keep ICE'}
                               </span>
                             </td>
                             <td className="px-4 py-3 text-right font-bold text-emerald-700">{fmtNgn(v.projectedAnnualSavingsNgn)}</td>
@@ -361,12 +360,12 @@ const ResearchLabPage: React.FC = () => {
                       </div>
                     </div>
                     <span
-                      className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
+                      className={`text-xs font-bold uppercase tracking-wide ${
                         ch.status === 'CHARGING'
-                          ? 'bg-orange-100 text-orange-800'
+                          ? 'text-orange-600'
                           : ch.status === 'AVAILABLE'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-red-100 text-red-700'
+                            ? 'text-emerald-700'
+                            : 'text-red-600'
                       }`}
                     >
                       {ch.status}

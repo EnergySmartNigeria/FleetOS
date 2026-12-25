@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Cpu, Droplets, Thermometer, Building2, RefreshCw, FlaskConical } from 'lucide-react';
+import { Cpu, Droplets, Thermometer, Building2, RefreshCw } from 'lucide-react';
 import { apiService } from '../../services/api';
 
 type AdminLabTab = 'kalman' | 'purity' | 'battery' | 'industry';
@@ -87,8 +87,8 @@ const ResearchEngineeringLabPage: React.FC = () => {
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, background: '#fff7ed', border: '1px solid #fed7aa', color: '#c2410c', fontSize: 11, fontWeight: 700, marginBottom: 6 }}>
-            <FlaskConical size={13} /> ESN HQ · Physical R&amp;E Lab &amp; Data Bureau
+          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#ea580c', marginBottom: 4 }}>
+            ESN HQ · Physical R&amp;E Lab &amp; Data Bureau
           </div>
           <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: '#111827' }}>ESN Research &amp; Engineering Lab</h1>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#6b7280' }}>
@@ -98,21 +98,21 @@ const ResearchEngineeringLabPage: React.FC = () => {
         <button
           onClick={loadTab}
           disabled={loading}
-          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 10, border: '1px solid #e5e7eb', background: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '8px 14px', borderRadius: 8, border: '1px solid #e5e7eb', background: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
         >
           <RefreshCw size={14} /> {loading ? 'Refreshing...' : 'Refresh Lab'}
         </button>
       </div>
 
       {banner && (
-        <div style={{ padding: '10px 14px', borderRadius: 10, fontSize: 12, fontWeight: 600, background: banner.type === 'success' ? '#ecfdf5' : '#fef2f2', color: banner.type === 'success' ? '#065f46' : '#991b1b', border: `1px solid ${banner.type === 'success' ? '#a7f3d0' : '#fecaca'}`, display: 'flex', justifyContent: 'space-between' }}>
+        <div style={{ padding: '10px 14px', borderRadius: 8, fontSize: 12, fontWeight: 600, background: banner.type === 'success' ? '#ecfdf5' : '#fef2f2', color: banner.type === 'success' ? '#065f46' : '#991b1b', border: `1px solid ${banner.type === 'success' ? '#a7f3d0' : '#fecaca'}`, display: 'flex', justifyContent: 'space-between' }}>
           <span>{banner.text}</span>
           <button onClick={() => setBanner(null)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontWeight: 700 }}>✕</button>
         </div>
       )}
 
-      {/* Tabs */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+      {/* Clean Underline Tabs (No Pills) */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 22, borderBottom: '1px solid #e5e7eb' }}>
         {[
           { id: 'kalman' as const, label: 'Edge & Kalman Slosh Lab', icon: Cpu },
           { id: 'purity' as const, label: 'Fuel Purity & Adulteration Index', icon: Droplets },
@@ -129,12 +129,13 @@ const ResearchEngineeringLabPage: React.FC = () => {
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: 7,
-                padding: '9px 14px',
-                borderRadius: 10,
-                border: active ? '1px solid #111827' : '1px solid #e5e7eb',
-                background: active ? '#111827' : '#ffffff',
-                color: active ? '#ffffff' : '#374151',
-                fontSize: 12,
+                padding: '0 0 11px 0',
+                border: 'none',
+                borderBottom: active ? '2px solid #ea580c' : '2px solid transparent',
+                marginBottom: -1,
+                background: 'transparent',
+                color: active ? '#ea580c' : '#6b7280',
+                fontSize: 12.5,
                 fontWeight: 700,
                 cursor: 'pointer',
               }}
@@ -199,9 +200,9 @@ const ResearchEngineeringLabPage: React.FC = () => {
                       <td style={{ padding: '8px 14px', textAlign: 'right' }}>{r.speedKmh} km/h</td>
                       <td style={{ padding: '8px 14px', textAlign: 'right', fontFamily: 'monospace' }}>{r.voltageV != null ? `${r.voltageV}V` : '—'}</td>
                       <td style={{ padding: '8px 14px' }}>
-                        {r.sloshRejected && <span style={{ padding: '2px 7px', borderRadius: 6, background: '#ffedd5', color: '#9a3412', fontWeight: 700, fontSize: 11, marginRight: 4 }}>Slosh Rejected</span>}
-                        {r.voltageAnomaly !== 'NONE' && <span style={{ padding: '2px 7px', borderRadius: 6, background: '#fee2e2', color: '#991b1b', fontWeight: 700, fontSize: 11, marginRight: 4 }}>{r.voltageAnomaly}</span>}
-                        {r.offlineGapMinutes > 0 && <span style={{ padding: '2px 7px', borderRadius: 6, background: '#dbeafe', color: '#1e40af', fontWeight: 700, fontSize: 11 }}>Offline Re-sync ({r.offlineGapMinutes}m)</span>}
+                        {r.sloshRejected && <span style={{ color: '#c2410c', fontWeight: 700, fontSize: 11, marginRight: 8 }}>Slosh Rejected</span>}
+                        {r.voltageAnomaly !== 'NONE' && <span style={{ color: '#dc2626', fontWeight: 700, fontSize: 11, marginRight: 8 }}>{r.voltageAnomaly}</span>}
+                        {r.offlineGapMinutes > 0 && <span style={{ color: '#1d4ed8', fontWeight: 700, fontSize: 11 }}>Offline Re-sync ({r.offlineGapMinutes}m)</span>}
                         {!r.sloshRejected && r.voltageAnomaly === 'NONE' && r.offlineGapMinutes === 0 && <span style={{ color: '#9ca3af' }}>Clean</span>}
                       </td>
                     </tr>
