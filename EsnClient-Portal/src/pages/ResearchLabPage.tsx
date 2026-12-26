@@ -240,8 +240,24 @@ const ResearchLabPage: React.FC = () => {
                               <div className="text-gray-500">{v.makeModel} · {v.currentFuelType}</div>
                             </td>
                             <td className="px-4 py-3">
-                              <div className="font-semibold text-gray-900">{v.dailyAvgKm} km/day</div>
-                              <div className="text-gray-400">{v.monthlyKm.toLocaleString()} km/mo ({v.dataSource})</div>
+                              {v.isStationary ? (
+                                <>
+                                  <div className="font-semibold text-gray-900">Stationary Asset</div>
+                                  <div className="text-gray-400">
+                                    {v.monthlyLitres > 0 ? `~${v.monthlyLitres.toLocaleString()} L/mo` : 'Non-moving generator'}
+                                  </div>
+                                </>
+                              ) : v.recommendation === 'PENDING_DATA' ? (
+                                <>
+                                  <div className="font-semibold text-gray-400">—</div>
+                                  <div className="text-gray-400">{v.dataSource}</div>
+                                </>
+                              ) : (
+                                <>
+                                  <div className="font-semibold text-gray-900">{v.dailyAvgKm} km/day</div>
+                                  <div className="text-gray-400">{v.monthlyKm.toLocaleString()} km/mo ({v.dataSource})</div>
+                                </>
+                              )}
                             </td>
                             <td className="px-4 py-3 font-semibold text-gray-800">{fmtNgn(v.monthlyIceCostNgn)}</td>
                             <td className="px-4 py-3">
@@ -251,10 +267,22 @@ const ResearchLabPage: React.FC = () => {
                                     ? 'text-purple-700'
                                     : v.recommendation === 'CNG_IDEAL'
                                       ? 'text-emerald-700'
-                                      : 'text-gray-600'
+                                      : v.recommendation === 'SOLAR_BESS'
+                                        ? 'text-amber-700'
+                                        : v.recommendation === 'PENDING_DATA'
+                                          ? 'text-gray-400'
+                                          : 'text-gray-600'
                                 }`}
                               >
-                                {v.recommendation === 'EV_READY' ? 'EV Ready' : v.recommendation === 'CNG_IDEAL' ? 'CNG Ideal' : 'Keep ICE'}
+                                {v.recommendation === 'EV_READY'
+                                  ? 'EV Ready'
+                                  : v.recommendation === 'CNG_IDEAL'
+                                    ? 'CNG Ideal'
+                                    : v.recommendation === 'SOLAR_BESS'
+                                      ? 'Solar + BESS'
+                                      : v.recommendation === 'PENDING_DATA'
+                                        ? 'Pending Data'
+                                        : 'Keep ICE'}
                               </span>
                             </td>
                             <td className="px-4 py-3 text-right font-bold text-emerald-700">{fmtNgn(v.projectedAnnualSavingsNgn)}</td>

@@ -290,9 +290,15 @@ export class ResearchLabService implements OnModuleInit {
 
     let evCandidates = 0;
     let cngCandidates = 0;
+    let solarBessCandidates = 0;
     let keepIceCount = 0;
     let totalAnnualSavingsNgn = 0;
     let totalAnnualCo2SavedTonnes = 0;
+
+    const isStationaryGenerator = (v: Vehicle): boolean => {
+      const text = `${v.plateNumber || ''} ${v.make || ''} ${v.model || ''} ${(v as any).vehicleType || ''}`.toLowerCase();
+      return /\b(generator|genset|gen[\s\-_]?set|power\s*plant|mikano|perkins|mantrac|marapco|elepaq|sumec)\b/i.test(text);
+    };
 
     const rows = vehicles.map((v) => {
       const vTrips = trips.filter((t) => t.vehicleId === v.id);
@@ -309,15 +315,70 @@ export class ResearchLabService implements OnModuleInit {
       const totalCardSpend = vTxs.reduce((s, t) => s + Math.abs(Number(t.amount || 0)), 0);
       const totalLogLitres = vLogs.reduce((s, l) => s + Math.max(0, Number(l.amount || 0)), 0);
       const totalLogCost = vLogs.reduce((s, l) => s + Math.max(0, Number(l.cost || 0)), 0);
+      const totalSpend = Math.max(totalCardSpend, totalLogCost);
+
+      // Stationary Generators do NOT travel kilometres — evaluate for Solar + BESS hybridization instead
+      if (isStationaryGenerator(v)) {
+        const monthlyGenSpend = totalSpend > 0 ? totalSpend / windowMonths : 0;
+        const monthlyGenLitres = monthlyGenSpend > 0 ? monthlyGenSpend / unitPrice : totalLogLitres / windowMonths;
+        const annualGenSavings = Math.round(monthlyGenSpend * 12 * 0.65); // ~65% fuel cut via Solar PV + BESS hybrid
+        const solarCapex = 8_500_000;
+        const solarPayback = annualGenSavings > 0 ? Number((solarCapex / (annualGenSavings / 12)).toFixed(1)) : 0;
+        const annualCo2Saved = Number(((monthlyGenLitres * 12 * emissionFactor * 0.65) / 1000).toFixed(2));
+
+        solarBessCandidates++;
+        totalAnnualSavingsNgn += annualGenSavings;
+        totalAnnualCo2SavedTonnes += annualCo2Saved;
+
+        return {
+          vehicleId: v.id,
+          plateNumber: v.plateNumber,
+          makeModel: `${v.make || ''} ${v.model || ''}`.trim() || 'Stationary Generator',
+          currentFuelType: isDiesel ? 'AGO' : 'PMS',
+          isStationary: true,
+          dataSource: totalSpend > 0 ? 'Stationary Fuel Spend' : 'Stationary Asset',
+          dailyAvgKm: 0,
+          monthlyKm: 0,
+          monthlyLitres: Math.round(monthlyGenLitres),
+          monthlyIceCostNgn: Math.round(monthlyGenSpend),
+          recommendation: 'SOLAR_BESS' as const,
+          rationale:
+            monthlyGenSpend > 0
+              ? `Stationary generator (~${Math.round(monthlyGenLitres).toLocaleString()} L/mo, no road km). Hybridize with Depot Solar PV + BESS to cut fuel burn by ~65%.`
+              : 'Stationary generator (non-moving asset). Track generator fuel spend to size a Solar PV + BESS hybrid replacement.',
+          projectedAnnualSavingsNgn: annualGenSavings,
+          paybackMonths: solarPayback,
+          annualCo2SavedTonnes: annualCo2Saved,
+        };
+      }
 
       // Reconcile actual monthly km and spend across GPS trips, card spend, and fuel logs
-      const totalSpend = Math.max(totalCardSpend, totalLogCost);
       const impliedLitres = totalSpend > 0 ? totalSpend / unitPrice : totalLogLitres;
       const impliedKmFromFuel = impliedLitres > 0 ? (impliedLitres / baselineL100) * 100 : 0;
       const effectiveTotalKm = totalTripKm > 50 ? totalTripKm : impliedKmFromFuel;
 
+      if (effectiveTotalKm <= 0) {
+        return {
+          vehicleId: v.id,
+          plateNumber: v.plateNumber,
+          makeModel: `${v.make || ''} ${v.model || ''}`.trim() || 'Commercial Vehicle',
+          currentFuelType: isDiesel ? 'AGO' : 'PMS',
+          isStationary: false,
+          dataSource: 'No GPS / Fuel Data Yet',
+          dailyAvgKm: 0,
+          monthlyKm: 0,
+          monthlyLitres: 0,
+          monthlyIceCostNgn: 0,
+          recommendation: 'PENDING_DATA' as const,
+          rationale: 'No GPS trips or fuel spend recorded in this period yet — audit will populate automatically once telemetry or card spend arrives.',
+          projectedAnnualSavingsNgn: 0,
+          paybackMonths: 0,
+          annualCo2SavedTonnes: 0,
+        };
+      }
+
       const activeDays = Math.max(30, windowMonths * 26); // ~26 operating days/month
-      const dailyAvgKm = effectiveTotalKm > 0 ? effectiveTotalKm / activeDays : 85; // fallback duty cycle estimate if brand new
+      const dailyAvgKm = effectiveTotalKm / activeDays;
       const monthlyKm = dailyAvgKm * 26;
       const monthlyLitres = (monthlyKm / 100) * baselineL100;
       const monthlyIceCost = monthlyLitres * unitPrice;
@@ -393,6 +454,7 @@ export class ResearchLabService implements OnModuleInit {
         totalVehiclesAudited: rows.length,
         evReadyCount: evCandidates,
         cngIdealCount: cngCandidates,
+        solarBessCount: solarBessCandidates,
         keepIceCount,
         totalAnnualSavingsNgn: Math.round(totalAnnualSavingsNgn),
         totalAnnualCo2SavedTonnes: Number(totalAnnualCo2SavedTonnes.toFixed(2)),
