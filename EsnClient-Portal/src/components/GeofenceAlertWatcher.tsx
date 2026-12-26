@@ -103,7 +103,7 @@ const GeofenceAlertWatcher: React.FC = () => {
       {activeBreaches.map((b) => (
         <div
           key={b.id}
-          className="rounded-xl bg-white border-l-4 border-l-red-600 border border-red-200 shadow-xl p-4 text-gray-900"
+          className="rounded-xl bg-white border border-red-200 shadow-xl p-4 text-gray-900"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-start gap-2.5 min-w-0">
