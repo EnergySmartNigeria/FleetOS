@@ -264,7 +264,22 @@ const DriverIntelligencePage: React.FC = () => {
             </div>
           </div>
           <div className="bg-white rounded-xl p-6 border border-gray-100 shadow-sm flex flex-col justify-between">
-            <h3 className="text-sm font-medium text-gray-500">Estimated Monthly Waste</h3>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-sm font-medium text-gray-500">Estimated Monthly Waste</h3>
+              <div className="relative group">
+                <button
+                  type="button"
+                  aria-label="How Estimated Monthly Waste is calculated"
+                  className="w-5 h-5 rounded-full border border-gray-300 text-gray-500 hover:text-gray-800 hover:border-gray-500 flex items-center justify-center text-[11px] font-bold"
+                >
+                  i
+                </button>
+                <div className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity absolute right-0 top-7 z-30 w-72 p-3 rounded-lg bg-gray-900 text-white text-xs leading-relaxed shadow-xl">
+                  <div className="font-semibold text-orange-300 mb-1">What is Estimated Monthly Waste?</div>
+                  Estimates fuel &amp; wear cost lost to poor driving habits across your fleet: excessive engine idling (₦100/min) plus harsh braking, acceleration &amp; cornering events (₦500/event).
+                </div>
+              </div>
+            </div>
             <div className="mt-4 flex items-baseline">
               <span className="text-4xl font-bold text-gray-900">{formatCurrency(data?.estimatedMonthlyWaste || 0)}</span>
             </div>

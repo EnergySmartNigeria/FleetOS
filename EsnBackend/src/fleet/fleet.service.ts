@@ -2459,19 +2459,34 @@ export class FleetService implements OnModuleInit {
             };
         }
 
-        // Single aggregation query for all incident counts instead of 2 * N queries
-        const incidentCounts = await this.incidentRepository
-            .createQueryBuilder('incident')
-            .innerJoin('incident.driver', 'driver')
-            .where('driver.companyId = :companyId', { companyId })
-            .select(['incident.driverId AS "driverId"', 'incident.type AS "type"', 'COUNT(incident.id) AS "count"'])
-            .groupBy('incident.driverId')
-            .addGroupBy('incident.type')
-            .getRawMany();
+        // Single aggregation query for all incident counts (both by driverId AND by vehicleId so unassigned-driver incidents aren't dropped)
+        const [incidentCounts, vehicleIncidentCounts, companyVehicles] = await Promise.all([
+            this.incidentRepository
+                .createQueryBuilder('incident')
+                .innerJoin('incident.driver', 'driver')
+                .where('driver.companyId = :companyId', { companyId })
+                .select(['incident.driverId AS "driverId"', 'incident.type AS "type"', 'COUNT(incident.id) AS "count"'])
+                .groupBy('incident.driverId')
+                .addGroupBy('incident.type')
+                .getRawMany(),
+            this.incidentRepository
+                .createQueryBuilder('incident')
+                .innerJoin('incident.vehicle', 'vehicle')
+                .where('vehicle.companyId = :companyId', { companyId })
+                .select(['incident.vehicleId AS "vehicleId"', 'incident.type AS "type"', 'COUNT(incident.id) AS "count"'])
+                .groupBy('incident.vehicleId')
+                .addGroupBy('incident.type')
+                .getRawMany(),
+            this.vehicleRepository.find({ where: { companyId } }),
+        ]);
 
         const countMap = new Map<string, number>();
         for (const row of incidentCounts) {
             countMap.set(`${row.driverId}_${row.type}`, parseInt(row.count, 10) || 0);
+        }
+        const vehIncidentMap = new Map<string, number>();
+        for (const row of vehicleIncidentCounts) {
+            vehIncidentMap.set(`${row.vehicleId}_${row.type}`, parseInt(row.count, 10) || 0);
         }
 
         // Fetch company base speed limit & last 30 days of completed post-trip data for automatic driver intelligence
@@ -2515,25 +2530,41 @@ export class FleetService implements OnModuleInit {
             });
         }
 
-        // Aggregate Harsh Cornering hardware alarms per vehicle (last 30 days) so Command Center alerts reflect immediately
-        const corneringByVehicle = new Map<string, number>();
+        // Aggregate ALL harsh driving & safety hardware alarms per vehicle (last 30 days)
+        // directly from telemetry_alarms — the exact same source Command Center displays.
+        const alarmsByVehicle = new Map<
+            string,
+            { braking: number; accel: number; cornering: number; speeding: number; idling: number }
+        >();
         try {
-            const cornerRows = await this.vehicleRepository.manager.query(
-                `SELECT ta."vehicleId" AS "vehicleId", COUNT(ta.id)::int AS "count"
+            const alarmRows = await this.vehicleRepository.manager.query(
+                `SELECT ta."vehicleId" AS "vehicleId",
+                        CAST(ta."alertTypeId" AS text) AS "alertTypeId",
+                        LOWER(COALESCE(ta."alertTypeName", ta."alarmType", '')) AS "label"
                  FROM telemetry_alarms ta
                  INNER JOIN vehicles v ON v.id = ta."vehicleId"
                  WHERE v."companyId" = $1
-                   AND COALESCE(ta."alarmTime", ta."createdAt") >= $2
-                   AND (
-                     CAST(ta."alertTypeId" AS text) IN ('32', '47', '48')
-                     OR LOWER(COALESCE(ta."alertTypeName", ta."alarmType", '')) LIKE '%corner%'
-                     OR LOWER(COALESCE(ta."alertTypeName", ta."alarmType", '')) LIKE '%sharp turn%'
-                   )
-                 GROUP BY ta."vehicleId"`,
+                   AND COALESCE(ta."alarmTime", ta."createdAt") >= $2`,
                 [companyId, since30d],
             );
-            for (const row of cornerRows || []) {
-                corneringByVehicle.set(row.vehicleId, Number(row.count || 0));
+            for (const row of alarmRows || []) {
+                const vid = row.vehicleId;
+                if (!vid) continue;
+                const tid = String(row.alertTypeId || '').trim();
+                const lbl = String(row.label || '');
+                const b = alarmsByVehicle.get(vid) || { braking: 0, accel: 0, cornering: 0, speeding: 0, idling: 0 };
+                if (['31', '46', '135', '137'].includes(tid) || lbl.includes('brak') || lbl.includes('decel')) {
+                    b.braking++;
+                } else if (['30', '45', '134', '136'].includes(tid) || lbl.includes('accel')) {
+                    b.accel++;
+                } else if (['32', '47', '48'].includes(tid) || lbl.includes('corner') || lbl.includes('sharp turn')) {
+                    b.cornering++;
+                } else if (tid === '1' || lbl.includes('speed')) {
+                    b.speeding++;
+                } else if (tid === '28' || lbl.includes('idl')) {
+                    b.idling++;
+                }
+                alarmsByVehicle.set(vid, b);
             }
         } catch {
             // non-blocking if schema differs
@@ -2545,20 +2576,37 @@ export class FleetService implements OnModuleInit {
 
         const driverItems: DriverIntelligenceItemDto[] = [];
         for (const driver of drivers) {
-            const assignedVehicle = driver.vehicles && driver.vehicles.length > 0 ? driver.vehicles[0] : null;
+            const cleanLastInit = driver.lastName === '-' ? '' : (driver.lastName || '');
+            const driverFullNameLower = [driver.firstName, cleanLastInit].filter(Boolean).join(' ').trim().toLowerCase();
+
+            // Match vehicles via FK relation OR assignedDriver text name so alarms on assigned vehicles always link
+            const linkedVehiclesMap = new Map<string, any>();
+            for (const v of driver.vehicles || []) {
+                linkedVehiclesMap.set(v.id, v);
+            }
+            if (driverFullNameLower) {
+                for (const v of companyVehicles) {
+                    const assignedLower = String(v.assignedDriver || '').trim().toLowerCase();
+                    if (assignedLower && (assignedLower === driverFullNameLower || assignedLower.includes(driverFullNameLower) || driverFullNameLower.includes(assignedLower))) {
+                        linkedVehiclesMap.set(v.id, v);
+                    }
+                }
+            }
+            const linkedVehicles = Array.from(linkedVehiclesMap.values());
+            const assignedVehicle = linkedVehicles.length > 0 ? linkedVehicles[0] : null;
             const hasIot = Boolean(assignedVehicle && assignedVehicle.imei && assignedVehicle.imei.trim() !== '');
             const effectiveSpeedLimit = Number(
                 (assignedVehicle as any)?.speedLimit || companyBaseSpeedLimit || 100,
             );
 
             // Evaluate completed post-trip telemetry for all vehicles assigned to this driver (no trip scheduling required)
-            const driverVehicleIds = (driver.vehicles || []).map((v) => v.id);
+            const driverVehicleIds = linkedVehicles.map((v) => v.id);
             let postTripSpeedingCount = 0;
             let postTripIdlingMin = 0;
             let tripsEvaluated = 0;
             for (const vid of driverVehicleIds) {
                 const vTrips = postTripsByVehicle.get(vid) || [];
-                const vObj = (driver.vehicles || []).find((v) => v.id === vid);
+                const vObj = linkedVehicles.find((v) => v.id === vid);
                 const vLimit = Number((vObj as any)?.speedLimit || companyBaseSpeedLimit || 100);
                 for (const tr of vTrips) {
                     tripsEvaluated++;
@@ -2571,12 +2619,46 @@ export class FleetService implements OnModuleInit {
                 }
             }
 
-            const harshBrakingCount = countMap.get(`${driver.id}_Harsh Braking`) || 0;
-            const incidentSpeedingCount = countMap.get(`${driver.id}_Speeding`) || 0;
+            // Combine driver-linked incidents, vehicle-linked incidents, and direct hardware telemetry_alarms
+            const alarmTotals = driverVehicleIds.reduce(
+                (acc, vid) => {
+                    const a = alarmsByVehicle.get(vid);
+                    if (a) {
+                        acc.braking += a.braking;
+                        acc.accel += a.accel;
+                        acc.cornering += a.cornering;
+                        acc.speeding += a.speeding;
+                        acc.idling += a.idling;
+                    }
+                    return acc;
+                },
+                { braking: 0, accel: 0, cornering: 0, speeding: 0, idling: 0 },
+            );
+            const vehIncSum = (type: string) =>
+                driverVehicleIds.reduce((s, vid) => s + (vehIncidentMap.get(`${vid}_${type}`) || 0), 0);
+
+            const harshBrakingCount = Math.max(
+                countMap.get(`${driver.id}_Harsh Braking`) || 0,
+                vehIncSum('Harsh Braking'),
+                alarmTotals.braking,
+            );
+            const incidentSpeedingCount = Math.max(
+                countMap.get(`${driver.id}_Speeding`) || 0,
+                vehIncSum('Speeding'),
+                alarmTotals.speeding,
+            );
             const speedingCount = Math.max(incidentSpeedingCount, postTripSpeedingCount);
-            const harshAccelCount = countMap.get(`${driver.id}_Harsh Acceleration`) || 0;
-            const harshCorneringCount = driverVehicleIds.reduce((sum, vid) => sum + (corneringByVehicle.get(vid) || 0), 0);
-            const idleIncidentsCount = countMap.get(`${driver.id}_Idle Violation`) || 0;
+            const harshAccelCount = Math.max(
+                countMap.get(`${driver.id}_Harsh Acceleration`) || 0,
+                vehIncSum('Harsh Acceleration'),
+                alarmTotals.accel,
+            );
+            const harshCorneringCount = alarmTotals.cornering;
+            const idleIncidentsCount = Math.max(
+                countMap.get(`${driver.id}_Idle Violation`) || 0,
+                vehIncSum('Idle Violation'),
+                alarmTotals.idling,
+            );
             const idlingMin = Math.max(idleIncidentsCount * 15, postTripIdlingMin);
 
             // Aligned scoring logic with Driver Performance scorecard (65% Safety + 35% Fuel Efficiency)
@@ -2608,7 +2690,7 @@ export class FleetService implements OnModuleInit {
             totalScore += score;
             if (score < 50) flaggedCount++;
             
-            totalWaste += (idlingMin * 100) + (harshBrakingCount * 500);
+            totalWaste += (idlingMin * 100) + ((harshBrakingCount + harshAccelCount + harshCorneringCount) * 500);
 
             const cleanLast = driver.lastName === '-' ? '' : driver.lastName;
             const names = [driver.firstName, cleanLast].filter(Boolean);
