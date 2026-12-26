@@ -167,6 +167,7 @@ const DriverIntelligencePage: React.FC = () => {
       if (alertTypeFilter === 'Speeding' && !t.includes('speed')) return false;
       if (alertTypeFilter === 'Harsh Braking' && !t.includes('brak')) return false;
       if (alertTypeFilter === 'Harsh Acceleration' && !t.includes('accel')) return false;
+      if (alertTypeFilter === 'Harsh Cornering' && !t.includes('corner') && !t.includes('sharp turn')) return false;
       if (alertTypeFilter === 'Idling' && !t.includes('idl')) return false;
       if (
         alertTypeFilter === 'Tamper' &&
@@ -215,7 +216,7 @@ const DriverIntelligencePage: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Driver Intelligence</h1>
-            <p className="text-sm text-gray-500 mt-1">Track driver safety alerts (overspeeding, harsh braking, harsh acceleration) and fuel efficiency</p>
+            <p className="text-sm text-gray-500 mt-1">Track driver safety alerts (overspeeding, harsh braking, harsh acceleration, harsh cornering) and fuel efficiency</p>
           </div>
           <div className="inline-flex bg-gray-200/80 p-1 rounded-lg self-start">
             <button
@@ -325,6 +326,7 @@ const DriverIntelligencePage: React.FC = () => {
                     <th className="py-3 px-6 font-medium">Overspeeding</th>
                     <th className="py-3 px-6 font-medium">Harsh Braking</th>
                     <th className="py-3 px-6 font-medium">Harsh Accel</th>
+                    <th className="py-3 px-6 font-medium">Harsh Cornering</th>
                     <th className="py-3 px-6 font-medium">Idling (Min)</th>
                     <th className="py-3 px-6 font-medium">Consumption</th>
                     <th className="py-3 px-6 font-medium">Score</th>
@@ -335,17 +337,18 @@ const DriverIntelligencePage: React.FC = () => {
                 <tbody className="divide-y divide-gray-100 bg-white">
                   {isLoading ? (
                     <tr>
-                      <td colSpan={11} className="py-8 text-center text-gray-500">Loading driver data...</td>
+                      <td colSpan={12} className="py-8 text-center text-gray-500">Loading driver data...</td>
                     </tr>
                   ) : filteredDrivers.length === 0 ? (
                     <tr>
-                      <td colSpan={11} className="py-8 text-center text-gray-500">No drivers found matching criteria.</td>
+                      <td colSpan={12} className="py-8 text-center text-gray-500">No drivers found matching criteria.</td>
                     </tr>
                   ) : (
                     filteredDrivers.map((driver, index) => {
                       const initialsBgColor = index % 3 === 0 ? 'bg-orange-100 text-orange-600' : index % 2 === 0 ? 'bg-amber-100 text-amber-600' : 'bg-red-100 text-red-600';
                       const speedingCount = (driver as any).speeding ?? 0;
                       const harshAccelCount = (driver as any).harshAcceleration ?? 0;
+                      const harshCorneringCount = (driver as any).harshCornering ?? 0;
                       return (
                         <tr key={driver.id} className="hover:bg-gray-50/50 transition-colors">
                           <td className="py-4 px-6 flex items-center space-x-3">
@@ -372,8 +375,13 @@ const DriverIntelligencePage: React.FC = () => {
                             </span>
                           </td>
                           <td className="py-4 px-6 text-sm">
-                            <span className={harshAccelCount > 0 ? 'px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 font-semibold' : 'text-gray-700'}>
+                            <span className={harshAccelCount > 0 ? 'text-amber-700 font-bold' : 'text-gray-700'}>
                               {harshAccelCount}
+                            </span>
+                          </td>
+                          <td className="py-4 px-6 text-sm">
+                            <span className={harshCorneringCount > 0 ? 'text-purple-700 font-bold' : 'text-gray-700'}>
+                              {harshCorneringCount}
                             </span>
                           </td>
                           <td className="py-4 px-6 text-sm text-gray-700">{driver.idlingMin}</td>
@@ -443,6 +451,7 @@ const DriverIntelligencePage: React.FC = () => {
                   <option value="Speeding">Overspeeding</option>
                   <option value="Harsh Braking">Harsh Braking</option>
                   <option value="Harsh Acceleration">Harsh Acceleration</option>
+                  <option value="Harsh Cornering">Harsh Cornering</option>
                   <option value="Idling">Excessive Idling</option>
                   <option value="Tamper">Device Tamper / Unplug</option>
                 </select>

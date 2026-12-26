@@ -2515,6 +2515,30 @@ export class FleetService implements OnModuleInit {
             });
         }
 
+        // Aggregate Harsh Cornering hardware alarms per vehicle (last 30 days) so Command Center alerts reflect immediately
+        const corneringByVehicle = new Map<string, number>();
+        try {
+            const cornerRows = await this.vehicleRepository.manager.query(
+                `SELECT ta."vehicleId" AS "vehicleId", COUNT(ta.id)::int AS "count"
+                 FROM telemetry_alarms ta
+                 INNER JOIN vehicles v ON v.id = ta."vehicleId"
+                 WHERE v."companyId" = $1
+                   AND COALESCE(ta."alarmTime", ta."createdAt") >= $2
+                   AND (
+                     CAST(ta."alertTypeId" AS text) IN ('32', '47', '48')
+                     OR LOWER(COALESCE(ta."alertTypeName", ta."alarmType", '')) LIKE '%corner%'
+                     OR LOWER(COALESCE(ta."alertTypeName", ta."alarmType", '')) LIKE '%sharp turn%'
+                   )
+                 GROUP BY ta."vehicleId"`,
+                [companyId, since30d],
+            );
+            for (const row of cornerRows || []) {
+                corneringByVehicle.set(row.vehicleId, Number(row.count || 0));
+            }
+        } catch {
+            // non-blocking if schema differs
+        }
+
         let totalScore = 0;
         let flaggedCount = 0;
         let totalWaste = 0;
@@ -2551,13 +2575,14 @@ export class FleetService implements OnModuleInit {
             const incidentSpeedingCount = countMap.get(`${driver.id}_Speeding`) || 0;
             const speedingCount = Math.max(incidentSpeedingCount, postTripSpeedingCount);
             const harshAccelCount = countMap.get(`${driver.id}_Harsh Acceleration`) || 0;
+            const harshCorneringCount = driverVehicleIds.reduce((sum, vid) => sum + (corneringByVehicle.get(vid) || 0), 0);
             const idleIncidentsCount = countMap.get(`${driver.id}_Idle Violation`) || 0;
             const idlingMin = Math.max(idleIncidentsCount * 15, postTripIdlingMin);
 
             // Aligned scoring logic with Driver Performance scorecard (65% Safety + 35% Fuel Efficiency)
 
             const safetyDeductions =
-                speedingCount * 5 + harshBrakingCount * 5 + harshAccelCount * 4 + idleIncidentsCount * 3;
+                speedingCount * 5 + harshBrakingCount * 5 + harshAccelCount * 4 + harshCorneringCount * 4 + idleIncidentsCount * 3;
             const safetyScore = Math.max(0, 100 - safetyDeductions);
 
             // Fuel consumption rate only applies to vehicles with Jimi IoT / IMEI
@@ -2606,6 +2631,8 @@ export class FleetService implements OnModuleInit {
                     enrollmentReason = `${speedingCount} overspeeding alert(s) • Coaching recommended`;
                 } else if (harshBrakingCount > 0) {
                     enrollmentReason = 'Harsh braking detected • Coaching recommended';
+                } else if (harshCorneringCount > 0) {
+                    enrollmentReason = `${harshCorneringCount} harsh cornering alert(s) • Coaching recommended`;
                 } else {
                     enrollmentReason = 'Moderate efficiency • Room for improvement';
                 }
@@ -2620,6 +2647,7 @@ export class FleetService implements OnModuleInit {
                 harshBraking: harshBrakingCount,
                 speeding: speedingCount,
                 harshAcceleration: harshAccelCount,
+                harshCornering: harshCorneringCount,
                 idlingMin,
                 consumption,
                 hasIot,
