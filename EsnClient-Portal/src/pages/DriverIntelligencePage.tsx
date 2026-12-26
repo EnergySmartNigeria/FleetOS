@@ -337,7 +337,24 @@ const DriverIntelligencePage: React.FC = () => {
                   <tr className="bg-gray-50 border-b border-gray-100 text-xs font-semibold text-gray-500 uppercase tracking-wider">
                     <th className="py-3 px-6 font-medium">Driver</th>
                     <th className="py-3 px-6 font-medium">Vehicle</th>
-                    <th className="py-3 px-6 font-medium">Efficiency</th>
+                    <th className="py-3 px-6 font-medium">
+                      <div className="inline-flex items-center gap-1.5">
+                        <span>Efficiency</span>
+                        <div className="relative group normal-case tracking-normal font-normal">
+                          <button
+                            type="button"
+                            aria-label="How Efficiency is calculated"
+                            className="w-4 h-4 rounded-full border border-gray-300 text-gray-500 hover:text-gray-800 hover:border-gray-500 flex items-center justify-center text-[10px] font-bold"
+                          >
+                            i
+                          </button>
+                          <div className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity absolute left-0 top-6 z-30 w-72 p-3 rounded-lg bg-gray-900 text-white text-xs leading-relaxed shadow-xl text-left">
+                            <div className="font-semibold text-orange-300 mb-1">How Efficiency is Calculated</div>
+                            Based on IoT fuel economy (km/L benchmarked against 10 km/L = 100%), minus 3% per harsh braking event and 2% per excessive idling violation. Shows &ldquo;—&rdquo; for vehicles without IoT telemetry.
+                          </div>
+                        </div>
+                      </div>
+                    </th>
                     <th className="py-3 px-6 font-medium">Overspeeding</th>
                     <th className="py-3 px-6 font-medium">Harsh Braking</th>
                     <th className="py-3 px-6 font-medium">Harsh Accel</th>
