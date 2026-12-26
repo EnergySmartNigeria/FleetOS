@@ -112,23 +112,28 @@ const CommandCenterPage: React.FC = () => {
     );
   };
 
-  // Track vehicles with a tamper alarm or incident within the last 24h
-  const recentTamperVehicleIds = useMemo(() => {
+  // Track the latest tamper alarm/incident timestamp per vehicle within the last 24h
+  const latestTamperByVehicle = useMemo(() => {
     const cutoff = Date.now() - 24 * 60 * 60 * 1000;
-    const set = new Set<string>();
+    const map = new Map<string, number>();
+    const bump = (vid: string, ts: number) => {
+      if (!vid || ts < cutoff) return;
+      const prev = map.get(vid) || 0;
+      if (ts > prev) map.set(vid, ts);
+    };
     for (const a of hardwareAlarms) {
       const ts = new Date(a.alarmTime || a.createdAt || 0).getTime();
-      if (ts >= cutoff && isTamperSignal(a.alertTypeName || a.alarmType, (a as any).alertTypeId)) {
-        set.add(a.vehicleId);
+      if (isTamperSignal(a.alertTypeName || a.alarmType, (a as any).alertTypeId)) {
+        bump(a.vehicleId, ts);
       }
     }
     for (const inc of safetyIncidents) {
       const ts = new Date(inc.timestamp || 0).getTime();
-      if (ts >= cutoff && isTamperSignal(inc.type)) {
-        set.add(inc.vehicleId);
+      if (isTamperSignal(inc.type)) {
+        bump(inc.vehicleId, ts);
       }
     }
-    return set;
+    return map;
   }, [hardwareAlarms, safetyIncidents]);
 
   // Process vehicle data
@@ -155,8 +160,18 @@ const CommandCenterPage: React.FC = () => {
       const hbRecent = hbMs > 0 && (nowMs - hbMs) <= 30 * 60 * 1000;
       const isConsideredOnline = Boolean(actualOnline) && (hbMs === 0 || hbRecent);
 
+      // A tamper alert only keeps the vehicle in active 'Alert' state if it occurred within the last 15 mins
+      // OR the tracker has not yet reconnected with a newer live heartbeat after the tamper event.
+      const latestTamperMs = latestTamperByVehicle.get(vehKey) || 0;
+      const hasRecoveredAfterTamper =
+        latestTamperMs > 0 &&
+        isConsideredOnline &&
+        hbMs > latestTamperMs + 2 * 60 * 1000 &&
+        nowMs - latestTamperMs > 15 * 60 * 1000;
+      const isActiveTamper = latestTamperMs > 0 && !hasRecoveredAfterTamper;
+
       // Determine Status & Flags based on available telemetry
-      if (recentTamperVehicleIds.has(vehKey)) {
+      if (isActiveTamper) {
         status = 'Alert';
         flag = 'Tamper Alert';
       } else if (!isConsideredOnline) {
@@ -233,7 +248,7 @@ const CommandCenterPage: React.FC = () => {
         consumptionLabel,
       };
     });
-  }, [vehicles, recentTamperVehicleIds, livePositions]);
+  }, [vehicles, latestTamperByVehicle, livePositions]);
 
   // Vehicles with valid GPS coordinates for the map (with small spider offset when parked together)
   const mappedVehicles = useMemo(() => {
@@ -384,15 +399,27 @@ const CommandCenterPage: React.FC = () => {
     });
 
     const stateItems = vehicleStatusData
-      .filter((v) => v.status === 'Alert' || v.status === 'Offline')
+      .filter((v) => (v.status === 'Alert' && v.flag !== 'Tamper Alert') || v.status === 'Offline')
       .slice(0, 8)
       .map((v) => ({
         ...v,
         source: 'state' as const,
-        isTamper: v.flag === 'Tamper Alert',
+        isTamper: false,
       }));
 
-    return [...alarmItems, ...incidentItems, ...stateItems]
+    // Deduplicate tamper incident rows that mirror a hardware alarm for the same vehicle within 2 minutes
+    const dedupedIncidents = incidentItems.filter((inc) => {
+      if (!inc.isTamper) return true;
+      const incMs = new Date(inc.lastHeartbeat || 0).getTime();
+      return !alarmItems.some(
+        (al) =>
+          al.isTamper &&
+          al.id === inc.id &&
+          Math.abs(new Date(al.lastHeartbeat || 0).getTime() - incMs) <= 2 * 60 * 1000
+      );
+    });
+
+    return [...alarmItems, ...dedupedIncidents, ...stateItems]
       .sort((a, b) => {
         if (a.isTamper !== b.isTamper) return a.isTamper ? -1 : 1;
         return new Date(b.lastHeartbeat || 0).getTime() - new Date(a.lastHeartbeat || 0).getTime();
