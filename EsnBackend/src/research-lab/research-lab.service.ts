@@ -1668,7 +1668,7 @@ export class ResearchLabService implements OnModuleInit {
     const fuelDebits = recentTx.filter((t) => {
       const amt = Math.abs(Number(t.amount || 0));
       const type = String((t as any).type || '').toUpperCase();
-      return amt >= 2000 && (type.includes('DEBIT') || type.includes('PURCHASE') || type.includes('FUEL') || type === TransactionType.FUEL_PURCHASE);
+      return amt >= 2000 && (type.includes('DEBIT') || type.includes('PURCHASE') || type.includes('FUEL'));
     });
 
     const amounts = fuelDebits.map((t) => Math.abs(Number(t.amount || 0)));
