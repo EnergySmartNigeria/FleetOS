@@ -1551,4 +1551,202 @@ export class ResearchLabService implements OnModuleInit {
       industries: rows,
     };
   }
+
+  async runAdminAutomatedExperiments(variancePct = 15, fuelPriceShiftPct = 0) {
+    const safeVariance = Math.min(50, Math.max(5, Number(variancePct) || 15));
+    const safePriceShift = Math.min(50, Math.max(-30, Number(fuelPriceShiftPct) || 0));
+    const now = Date.now();
+    const sevenDaysAgo = new Date(now - 7 * 24 * 60 * 60 * 1000);
+    const ninetyDaysAgo = new Date(now - 90 * 24 * 60 * 60 * 1000);
+    const thirtyDaysAgo = new Date(now - 30 * 24 * 60 * 60 * 1000);
+
+    const [vehicles, recentLogs, recentTx, benchmarks] = await Promise.all([
+      this.vehicleRepo.find(),
+      this.telemetryRepo.find({
+        where: { timestamp: MoreThanOrEqual(sevenDaysAgo) },
+        order: { timestamp: 'DESC' },
+        take: 1500,
+      }).catch(() => []),
+      this.txRepo.find({
+        where: { createdAt: MoreThanOrEqual(ninetyDaysAgo) },
+        order: { createdAt: 'DESC' },
+        take: 1000,
+      }).catch(() => []),
+      this.benchmarkRepo.find().catch(() => []),
+    ]);
+
+    // 1. Silent Telemetry & Model-Drift Audit
+    const latestLogByVeh = new Map<string, TelemetryLog>();
+    let speedSpikeCount = 0;
+    let voltageAnomalyCount = 0;
+    let stationaryDriftCount = 0;
+    const vehById = new Map(vehicles.map((v) => [v.id, v]));
+    const driftFindings: Array<{ plate: string; issue: string; detail: string; severity: 'HIGH' | 'MEDIUM' | 'LOW' }> = [];
+    const seenIssueKeys = new Set<string>();
+
+    const isStationary = (v?: Vehicle) => {
+      if (!v) return false;
+      const text = `${v.plateNumber || ''} ${v.make || ''} ${v.model || ''} ${(v as any).vehicleType || ''}`.toUpperCase();
+      return /GENERATOR|GENSET|MIKANO|PERKINS|CUMMINS|MARAPCO|STATIONARY/.test(text);
+    };
+
+    for (const log of recentLogs) {
+      if (!latestLogByVeh.has(log.vehicleId)) {
+        latestLogByVeh.set(log.vehicleId, log);
+      }
+      const v = vehById.get(log.vehicleId);
+      const plate = v?.plateNumber || log.vehicleId.slice(0, 8);
+      const speed = Number((log as any).speed || 0);
+      const volt = Number((log as any).batteryVoltage || (log as any).externalVoltage || 0);
+
+      if (speed > 180) {
+        speedSpikeCount++;
+        const k = `SPD|${plate}`;
+        if (!seenIssueKeys.has(k) && driftFindings.length < 20) {
+          seenIssueKeys.add(k);
+          driftFindings.push({
+            plate,
+            issue: 'GPS Speed Spike',
+            detail: `Reported ${speed.toFixed(0)} km/h (above 180 km/h physical ceiling)`,
+            severity: 'HIGH',
+          });
+        }
+      }
+      if (isStationary(v) && speed > 5) {
+        stationaryDriftCount++;
+        const k = `STAT|${plate}`;
+        if (!seenIssueKeys.has(k) && driftFindings.length < 20) {
+          seenIssueKeys.add(k);
+          driftFindings.push({
+            plate,
+            issue: 'Stationary Asset GPS Drift',
+            detail: `Generator/stationary asset logged ${speed.toFixed(1)} km/h`,
+            severity: 'MEDIUM',
+          });
+        }
+      }
+      if (volt > 0 && (volt < 11.4 || volt > 15.2)) {
+        voltageAnomalyCount++;
+        const k = `VOLT|${plate}`;
+        if (!seenIssueKeys.has(k) && driftFindings.length < 20) {
+          seenIssueKeys.add(k);
+          driftFindings.push({
+            plate,
+            issue: 'Voltage Surge / Brownout',
+            detail: `Bus voltage ${volt.toFixed(2)}V outside 11.4–15.2V nominal band`,
+            severity: 'MEDIUM',
+          });
+        }
+      }
+    }
+
+    const iotVehicles = vehicles.filter((v) => v.imei && v.imei.trim() !== '');
+    let staleTrackerCount = 0;
+    for (const v of iotVehicles) {
+      const last = latestLogByVeh.get(v.id);
+      const lastTs = last?.timestamp ? new Date(last.timestamp).getTime() : 0;
+      if (!lastTs || now - lastTs > 72 * 60 * 60 * 1000) {
+        staleTrackerCount++;
+        if (driftFindings.length < 20) {
+          driftFindings.push({
+            plate: v.plateNumber,
+            issue: 'Silent / Stale Tracker (>72h)',
+            detail: lastTs ? `Last ping ${Math.round((now - lastTs) / 3600000)}h ago` : 'No telemetry packet in last 7 days',
+            severity: 'LOW',
+          });
+        }
+      }
+    }
+
+    const totalChecks = Math.max(1, iotVehicles.length + recentLogs.length);
+    const totalAnomalies = speedSpikeCount + voltageAnomalyCount + stationaryDriftCount + staleTrackerCount;
+    const integrityScorePct = Number(Math.max(40, 100 - (totalAnomalies / totalChecks) * 100).toFixed(1));
+
+    // 2. Fraud Threshold Shadow Backtester (90-day debit replay)
+    const pmsPrices = benchmarks.filter((b) => String(b.fuelType).toUpperCase() === 'PMS').map((b) => Number(b.pricePerLitre)).filter((n) => n > 200);
+    const avgPmsPrice = pmsPrices.length ? pmsPrices.reduce((a, b) => a + b, 0) / pmsPrices.length : 1050;
+    const fuelDebits = recentTx.filter((t) => {
+      const amt = Math.abs(Number(t.amount || 0));
+      const type = String((t as any).type || '').toUpperCase();
+      return amt >= 2000 && (type.includes('DEBIT') || type.includes('PURCHASE') || type.includes('FUEL') || type === TransactionType.FUEL_PURCHASE);
+    });
+
+    const amounts = fuelDebits.map((t) => Math.abs(Number(t.amount || 0)));
+    const avgTicket = amounts.length ? amounts.reduce((a, b) => a + b, 0) / amounts.length : 45000;
+    const thresholds = [10, 15, 20, 25, 30];
+    const sweepResults = thresholds.map((pct) => {
+      const ceiling = avgTicket * (1 + pct / 100);
+      const flagged = amounts.filter((a) => a > ceiling);
+      const exposureNgn = Math.round(flagged.reduce((s, a) => s + (a - avgTicket), 0));
+      return {
+        varianceThresholdPct: pct,
+        flaggedCount: flagged.length,
+        flagRatePct: amounts.length ? Number(((flagged.length / amounts.length) * 100).toFixed(1)) : 0,
+        estimatedExposureNgn: exposureNgn,
+        isSelected: pct === safeVariance,
+      };
+    });
+
+    const activeCeiling = avgTicket * (1 + safeVariance / 100);
+    const activeFlagged = amounts.filter((a) => a > activeCeiling);
+
+    // 3. EV / CNG / Solar-BESS Macro Price-Sensitivity Simulator
+    const thirtyDaySpend = fuelDebits
+      .filter((t) => new Date(t.createdAt).getTime() >= thirtyDaysAgo.getTime())
+      .reduce((s, t) => s + Math.abs(Number(t.amount || 0)), 0);
+    const baseMonthlySpend = thirtyDaySpend > 0 ? thirtyDaySpend : Math.max(1, vehicles.length) * 185000;
+    const scenarios = [
+      { label: 'Current Baseline (0%)', fuelShiftPct: 0, gridShiftPct: 0 },
+      { label: 'PMS/AGO +15% Inflation', fuelShiftPct: 15, gridShiftPct: 5 },
+      { label: 'PMS/AGO +30% Shock', fuelShiftPct: 30, gridShiftPct: 10 },
+      { label: 'Grid Band A +20% Hike', fuelShiftPct: 5, gridShiftPct: 20 },
+      { label: `Custom Scenario (${safePriceShift >= 0 ? '+' : ''}${safePriceShift}%)`, fuelShiftPct: safePriceShift, gridShiftPct: 0 },
+    ].map((sc) => {
+      const adjMonthlyFuel = baseMonthlySpend * (1 + sc.fuelShiftPct / 100);
+      const evMonthlyCost = adjMonthlyFuel * 0.34 * (1 + sc.gridShiftPct / 100);
+      const cngMonthlyCost = adjMonthlyFuel * 0.48;
+      const evMonthlySavings = Math.max(1, adjMonthlyFuel - evMonthlyCost);
+      const cngMonthlySavings = Math.max(1, adjMonthlyFuel - cngMonthlyCost);
+      const fleetSize = Math.max(1, vehicles.length);
+      const evCapex = fleetSize * 12500000;
+      const cngCapex = fleetSize * 1650000;
+      return {
+        scenario: sc.label,
+        projectedMonthlyFuelNgn: Math.round(adjMonthlyFuel),
+        evAnnualSavingsNgn: Math.round(evMonthlySavings * 12),
+        evPaybackMonths: Number((evCapex / evMonthlySavings).toFixed(1)),
+        cngAnnualSavingsNgn: Math.round(cngMonthlySavings * 12),
+        cngPaybackMonths: Number((cngCapex / cngMonthlySavings).toFixed(1)),
+      };
+    });
+
+    return {
+      ranAt: new Date().toISOString(),
+      telemetryAudit: {
+        iotVehiclesScanned: iotVehicles.length,
+        telemetryPacketsScanned: recentLogs.length,
+        integrityScorePct,
+        staleTrackerCount,
+        speedSpikeCount,
+        voltageAnomalyCount,
+        stationaryDriftCount,
+        findings: driftFindings,
+      },
+      fraudBacktest: {
+        transactionsReplayed: amounts.length,
+        avgBenchmarkPmsNgn: Math.round(avgPmsPrice),
+        avgFuelTicketNgn: Math.round(avgTicket),
+        selectedVariancePct: safeVariance,
+        selectedFlaggedCount: activeFlagged.length,
+        selectedFlagRatePct: amounts.length ? Number(((activeFlagged.length / amounts.length) * 100).toFixed(1)) : 0,
+        sweepResults,
+      },
+      macroSensitivity: {
+        fleetSize: vehicles.length,
+        baseMonthlySpendNgn: Math.round(baseMonthlySpend),
+        selectedPriceShiftPct: safePriceShift,
+        scenarios,
+      },
+    };
+  }
 }

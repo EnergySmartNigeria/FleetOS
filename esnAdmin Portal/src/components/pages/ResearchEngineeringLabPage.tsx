@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Cpu, Droplets, Thermometer, Building2, RefreshCw } from 'lucide-react';
+import { Cpu, Droplets, Thermometer, Building2, FlaskConical, RefreshCw } from 'lucide-react';
 import { apiService } from '../../services/api';
 
-type AdminLabTab = 'kalman' | 'purity' | 'battery' | 'industry';
+type AdminLabTab = 'kalman' | 'purity' | 'battery' | 'industry' | 'experiments';
 
 const ResearchEngineeringLabPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<AdminLabTab>('kalman');
@@ -41,6 +41,9 @@ const ResearchEngineeringLabPage: React.FC = () => {
   });
 
   const [industryData, setIndustryData] = useState<any>(null);
+  const [experiments, setExperiments] = useState<any>(null);
+  const [expVariancePct, setExpVariancePct] = useState(15);
+  const [expPriceShiftPct, setExpPriceShiftPct] = useState(20);
 
   const loadTab = useCallback(async () => {
     setLoading(true);
@@ -53,13 +56,15 @@ const ResearchEngineeringLabPage: React.FC = () => {
         setBattery(await apiService.getAdminTropicalBattery());
       } else if (activeTab === 'industry') {
         setIndustryData(await apiService.getAdminIndustryIntelligence());
+      } else if (activeTab === 'experiments') {
+        setExperiments(await apiService.getAdminAutomatedExperiments(expVariancePct, expPriceShiftPct));
       }
     } catch (err: any) {
       setBanner({ type: 'error', text: err?.message || 'Failed to load ESN R&E Lab data.' });
     } finally {
       setLoading(false);
     }
-  }, [activeTab, selectedVehicleId]);
+  }, [activeTab, selectedVehicleId, expVariancePct, expPriceShiftPct]);
 
   useEffect(() => {
     loadTab();
@@ -118,6 +123,7 @@ const ResearchEngineeringLabPage: React.FC = () => {
           { id: 'purity' as const, label: 'Fuel Purity & Adulteration Index', icon: Droplets },
           { id: 'battery' as const, label: 'Tropical EV Battery (35–45°C)', icon: Thermometer },
           { id: 'industry' as const, label: 'Industry & Service-Tier Index', icon: Building2 },
+          { id: 'experiments' as const, label: 'Silent Experiments', icon: FlaskConical },
         ].map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.id;
@@ -389,6 +395,174 @@ const ResearchEngineeringLabPage: React.FC = () => {
                     <td style={{ padding: '9px 14px', textAlign: 'right', color: '#ea580c', fontWeight: 700 }}>{row.cardsAndIot}</td>
                     <td style={{ padding: '9px 14px', textAlign: 'right', color: '#0f766e', fontWeight: 700 }}>{row.iotOnly}</td>
                     <td style={{ padding: '9px 14px', textAlign: 'right' }}>{row.totalVehicles} ({row.iotVehicles} IoT)</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 5: SILENT AUTOMATED EXPERIMENTS (ADMIN HQ ONLY) */}
+      {activeTab === 'experiments' && experiments && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Controls bar */}
+          <div style={{ ...card, display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            <div>
+              <div style={{ fontSize: 14, fontWeight: 700, color: '#111827' }}>Silent Shadow Experiments (Zero Client Impact)</div>
+              <div style={{ fontSize: 12, color: '#6b7280' }}>
+                Runs quietly against live FleetOS telemetry &amp; transactions. Last run: {new Date(experiments.ranAt).toLocaleString()}
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+              <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', display: 'flex', alignItems: 'center', gap: 6 }}>
+                Fraud Variance %:
+                <select
+                  value={expVariancePct}
+                  onChange={(e) => setExpVariancePct(Number(e.target.value))}
+                  style={{ ...input, width: 82 }}
+                >
+                  {[10, 15, 20, 25, 30].map((v) => (
+                    <option key={v} value={v}>{v}%</option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ fontSize: 12, fontWeight: 600, color: '#374151', display: 'flex', alignItems: 'center', gap: 6 }}>
+                Fuel Price Shift:
+                <select
+                  value={expPriceShiftPct}
+                  onChange={(e) => setExpPriceShiftPct(Number(e.target.value))}
+                  style={{ ...input, width: 92 }}
+                >
+                  {[-10, 0, 10, 20, 35, 50].map((v) => (
+                    <option key={v} value={v}>{v >= 0 ? `+${v}%` : `${v}%`}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+
+          {/* 1. Telemetry & Model-Drift Audit */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
+            <div style={card}>
+              <div style={{ fontSize: 11, color: '#6b7280' }}>Telemetry Integrity Score</div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: experiments.telemetryAudit.integrityScorePct >= 90 ? '#059669' : '#d97706', marginTop: 4 }}>
+                {experiments.telemetryAudit.integrityScorePct}%
+              </div>
+              <div style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>
+                {experiments.telemetryAudit.iotVehiclesScanned} IoT assets · {experiments.telemetryAudit.telemetryPacketsScanned} packets
+              </div>
+            </div>
+            <div style={card}>
+              <div style={{ fontSize: 11, color: '#6b7280' }}>Silent / Stale Trackers (&gt;72h)</div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#111827', marginTop: 4 }}>{experiments.telemetryAudit.staleTrackerCount}</div>
+            </div>
+            <div style={card}>
+              <div style={{ fontSize: 11, color: '#6b7280' }}>GPS Speed Spikes (&gt;180 km/h)</div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: experiments.telemetryAudit.speedSpikeCount > 0 ? '#dc2626' : '#059669', marginTop: 4 }}>
+                {experiments.telemetryAudit.speedSpikeCount}
+              </div>
+            </div>
+            <div style={card}>
+              <div style={{ fontSize: 11, color: '#6b7280' }}>Voltage / Stationary Drift</div>
+              <div style={{ fontSize: 24, fontWeight: 800, color: '#111827', marginTop: 4 }}>
+                {experiments.telemetryAudit.voltageAnomalyCount} / {experiments.telemetryAudit.stationaryDriftCount}
+              </div>
+            </div>
+          </div>
+
+          {experiments.telemetryAudit.findings.length > 0 && (
+            <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
+              <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', fontSize: 13, fontWeight: 700 }}>
+                1. Telemetry &amp; Model-Drift Audit Findings (Last 7 Days)
+              </div>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+                <thead>
+                  <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb', textAlign: 'left', color: '#6b7280' }}>
+                    <th style={{ padding: '10px 14px' }}>Asset / Plate</th>
+                    <th style={{ padding: '10px 14px' }}>Issue</th>
+                    <th style={{ padding: '10px 14px' }}>Detail</th>
+                    <th style={{ padding: '10px 14px' }}>Severity</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {experiments.telemetryAudit.findings.map((f: any, i: number) => (
+                    <tr key={`${f.plate}-${i}`} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                      <td style={{ padding: '9px 14px', fontWeight: 700, color: '#111827' }}>{f.plate}</td>
+                      <td style={{ padding: '9px 14px', fontWeight: 600 }}>{f.issue}</td>
+                      <td style={{ padding: '9px 14px', color: '#4b5563' }}>{f.detail}</td>
+                      <td style={{ padding: '9px 14px', fontWeight: 700, color: f.severity === 'HIGH' ? '#dc2626' : f.severity === 'MEDIUM' ? '#d97706' : '#6b7280' }}>
+                        {f.severity}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* 2. Fraud Threshold Shadow Backtester */}
+          <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
+            <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <span style={{ fontSize: 13, fontWeight: 700 }}>2. Fraud Threshold Shadow Backtester (90-Day Replay)</span>
+              <span style={{ fontSize: 12, color: '#6b7280' }}>
+                {experiments.fraudBacktest.transactionsReplayed} fuel debits · Avg Ticket ₦{Number(experiments.fraudBacktest.avgFuelTicketNgn || 0).toLocaleString()}
+              </span>
+            </div>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb', textAlign: 'left', color: '#6b7280' }}>
+                  <th style={{ padding: '10px 14px' }}>Variance Threshold</th>
+                  <th style={{ padding: '10px 14px', textAlign: 'right' }}>Shadow-Flagged Tx</th>
+                  <th style={{ padding: '10px 14px', textAlign: 'right' }}>Flag Rate</th>
+                  <th style={{ padding: '10px 14px', textAlign: 'right' }}>Excess Exposure (₦)</th>
+                  <th style={{ padding: '10px 14px' }}>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {experiments.fraudBacktest.sweepResults.map((row: any) => (
+                  <tr key={row.varianceThresholdPct} style={{ borderBottom: '1px solid #f3f4f6', background: row.isSelected ? '#fff7ed' : 'transparent' }}>
+                    <td style={{ padding: '9px 14px', fontWeight: 700, color: '#111827' }}>+{row.varianceThresholdPct}% above avg ticket</td>
+                    <td style={{ padding: '9px 14px', textAlign: 'right', fontWeight: 700 }}>{row.flaggedCount}</td>
+                    <td style={{ padding: '9px 14px', textAlign: 'right' }}>{row.flagRatePct}%</td>
+                    <td style={{ padding: '9px 14px', textAlign: 'right', fontWeight: 700, color: '#ea580c' }}>₦{Number(row.estimatedExposureNgn || 0).toLocaleString()}</td>
+                    <td style={{ padding: '9px 14px', fontWeight: 700, color: row.isSelected ? '#ea580c' : '#6b7280' }}>
+                      {row.isSelected ? 'Active Test' : 'Reference'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* 3. EV / CNG Macro Price-Sensitivity Simulator */}
+          <div style={{ ...card, padding: 0, overflow: 'hidden' }}>
+            <div style={{ padding: '12px 16px', borderBottom: '1px solid #e5e7eb', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+              <span style={{ fontSize: 13, fontWeight: 700 }}>3. EV &amp; CNG Macro Price-Sensitivity Simulator</span>
+              <span style={{ fontSize: 12, color: '#6b7280' }}>
+                {experiments.macroSensitivity.fleetSize} vehicles · Base Monthly Spend ₦{Number(experiments.macroSensitivity.baseMonthlySpendNgn || 0).toLocaleString()}
+              </span>
+            </div>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+              <thead>
+                <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb', textAlign: 'left', color: '#6b7280' }}>
+                  <th style={{ padding: '10px 14px' }}>Nigerian Macro Scenario</th>
+                  <th style={{ padding: '10px 14px', textAlign: 'right' }}>Projected Fuel / Mo</th>
+                  <th style={{ padding: '10px 14px', textAlign: 'right' }}>EV Annual Savings</th>
+                  <th style={{ padding: '10px 14px', textAlign: 'right' }}>EV Payback</th>
+                  <th style={{ padding: '10px 14px', textAlign: 'right' }}>CNG Annual Savings</th>
+                  <th style={{ padding: '10px 14px', textAlign: 'right' }}>CNG Payback</th>
+                </tr>
+              </thead>
+              <tbody>
+                {experiments.macroSensitivity.scenarios.map((s: any) => (
+                  <tr key={s.scenario} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                    <td style={{ padding: '9px 14px', fontWeight: 700, color: '#111827' }}>{s.scenario}</td>
+                    <td style={{ padding: '9px 14px', textAlign: 'right' }}>₦{Number(s.projectedMonthlyFuelNgn || 0).toLocaleString()}</td>
+                    <td style={{ padding: '9px 14px', textAlign: 'right', fontWeight: 700, color: '#059669' }}>₦{Number(s.evAnnualSavingsNgn || 0).toLocaleString()}</td>
+                    <td style={{ padding: '9px 14px', textAlign: 'right', fontWeight: 700 }}>{s.evPaybackMonths} mo</td>
+                    <td style={{ padding: '9px 14px', textAlign: 'right', fontWeight: 700, color: '#0f766e' }}>₦{Number(s.cngAnnualSavingsNgn || 0).toLocaleString()}</td>
+                    <td style={{ padding: '9px 14px', textAlign: 'right', fontWeight: 700 }}>{s.cngPaybackMonths} mo</td>
                   </tr>
                 ))}
               </tbody>

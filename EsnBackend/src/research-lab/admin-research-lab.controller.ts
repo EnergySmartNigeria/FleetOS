@@ -49,4 +49,16 @@ export class AdminResearchLabController {
   getIndustryIntelligence() {
     return this.labService.getAdminIndustryIntelligence();
   }
+
+  @Get('experiments')
+  @ApiOperation({ summary: 'Run silent ESN HQ experiments: Telemetry Drift Audit, Fraud Backtester & Macro Price Sensitivity' })
+  runExperiments(
+    @Query('variancePct') variancePct?: string,
+    @Query('fuelPriceShiftPct') fuelPriceShiftPct?: string,
+  ) {
+    return this.labService.runAdminAutomatedExperiments(
+      variancePct ? Number(variancePct) : 15,
+      fuelPriceShiftPct ? Number(fuelPriceShiftPct) : 0,
+    );
+  }
 }

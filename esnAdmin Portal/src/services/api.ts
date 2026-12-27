@@ -1536,6 +1536,13 @@ class ApiService {
     return this.request<T>({ method: 'GET', url: 'admin/research-lab/industry-intelligence' });
   }
 
+  async getAdminAutomatedExperiments<T = any>(variancePct = 15, fuelPriceShiftPct = 0): Promise<T> {
+    return this.request<T>({
+      method: 'GET',
+      url: `admin/research-lab/experiments?variancePct=${encodeURIComponent(variancePct)}&fuelPriceShiftPct=${encodeURIComponent(fuelPriceShiftPct)}`,
+    });
+  }
+
   async getApiMonitorLogs<T = any>(queryString: string): Promise<T> {
     return this.request<T>({
       method: 'GET',
