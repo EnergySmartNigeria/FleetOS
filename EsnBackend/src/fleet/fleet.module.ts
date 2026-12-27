@@ -52,6 +52,8 @@ import { ComplianceController } from './compliance.controller';
 import { VendorPortalService } from './vendor-portal.service';
 import { VendorPortalController } from './vendor-portal.controller';
 import { MaintenanceAlertsService } from './maintenance-alerts.service';
+import { VirtualTankCalibrationService } from './virtual-tank-calibration.service';
+import { RegionalFuelPrice } from '../fuel/entities/regional-fuel-price.entity';
 import { User } from '../users/entities/user.entity';
 import { WalletModule } from '../wallet/wallet.module';
 import { FuelModule } from '../fuel/fuel.module';
@@ -80,6 +82,7 @@ import { AiAgentsModule } from '../ai-agents/ai-agents.module';
             VehicleDocument,
             Company,
             User,
+            RegionalFuelPrice,
         ]),
         UsersModule,
         EmailModule,
@@ -91,7 +94,7 @@ import { AiAgentsModule } from '../ai-agents/ai-agents.module';
         AiAgentsModule,
     ],
     controllers: [FleetController, GeofenceController, FleetIncidentsController, JimiWebhookController, PublicVendorJobsController, SecurityController, CardLoadController, DriverCameraController, FraudController, ComplianceController, VendorPortalController],
-    providers: [FleetService, JimiSyncService, GeofenceService, FuelFraudService, FraudGovernanceService, FuelConsumptionService, TelemetryArchiveService, GeocodingService, MaintenanceVendorsService, SecurityService, CardLoadService, DriverCameraService, ComplianceService, VendorPortalService, MaintenanceAlertsService],
-    exports: [FleetService, JimiSyncService, GeofenceService, FuelFraudService, FraudGovernanceService, FuelConsumptionService, TelemetryArchiveService, GeocodingService, MaintenanceVendorsService, SecurityService, CardLoadService, DriverCameraService, ComplianceService, VendorPortalService, MaintenanceAlertsService],
+    providers: [FleetService, JimiSyncService, GeofenceService, FuelFraudService, FraudGovernanceService, FuelConsumptionService, TelemetryArchiveService, GeocodingService, MaintenanceVendorsService, SecurityService, CardLoadService, DriverCameraService, ComplianceService, VendorPortalService, MaintenanceAlertsService, VirtualTankCalibrationService],
+    exports: [FleetService, JimiSyncService, GeofenceService, FuelFraudService, FraudGovernanceService, FuelConsumptionService, TelemetryArchiveService, GeocodingService, MaintenanceVendorsService, SecurityService, CardLoadService, DriverCameraService, ComplianceService, VendorPortalService, MaintenanceAlertsService, VirtualTankCalibrationService],
 })
 export class FleetModule { }
