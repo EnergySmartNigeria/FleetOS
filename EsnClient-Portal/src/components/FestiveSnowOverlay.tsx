@@ -55,6 +55,18 @@ const FestiveSnowOverlay: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    const root = document.documentElement;
+    if (enabled) {
+      root.classList.add('fleetos-frosted');
+    } else {
+      root.classList.remove('fleetos-frosted');
+    }
+    return () => {
+      root.classList.remove('fleetos-frosted');
+    };
+  }, [enabled]);
+
+  useEffect(() => {
     if (!enabled) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -78,17 +90,40 @@ const FestiveSnowOverlay: React.FC = () => {
     resize();
     window.addEventListener('resize', resize);
 
-    const flakeCount = Math.min(85, Math.max(40, Math.floor(width / 18)));
-    const flakes: Flake[] = Array.from({ length: flakeCount }, () => ({
-      x: Math.random() * width,
-      y: Math.random() * height,
-      r: 1.4 + Math.random() * 2.8,
-      vy: 0.45 + Math.random() * 1.15,
-      vx: -0.25 + Math.random() * 0.5,
-      alpha: 0.35 + Math.random() * 0.5,
-      phase: Math.random() * Math.PI * 2,
-      sway: 0.25 + Math.random() * 0.65,
-    }));
+    const flakeCount = Math.min(95, Math.max(48, Math.floor(width / 16)));
+    const flakes: (Flake & { crystal: boolean; rot: number; vrot: number })[] = Array.from(
+      { length: flakeCount },
+      (_, idx) => ({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: idx % 5 === 0 ? 3.2 + Math.random() * 2.6 : 1.3 + Math.random() * 2.4,
+        vy: 0.4 + Math.random() * 1.05,
+        vx: -0.22 + Math.random() * 0.44,
+        alpha: 0.38 + Math.random() * 0.52,
+        phase: Math.random() * Math.PI * 2,
+        sway: 0.25 + Math.random() * 0.65,
+        crystal: idx % 5 === 0,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (-0.012 + Math.random() * 0.024),
+      }),
+    );
+
+    const drawCrystal = (x: number, y: number, r: number, rot: number, alpha: number) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.strokeStyle = `rgba(224, 242, 254, ${Math.min(0.92, alpha + 0.15)})`;
+      ctx.lineWidth = 0.9;
+      ctx.lineCap = 'round';
+      for (let a = 0; a < 3; a++) {
+        ctx.beginPath();
+        ctx.moveTo(-r, 0);
+        ctx.lineTo(r, 0);
+        ctx.stroke();
+        ctx.rotate(Math.PI / 3);
+      }
+      ctx.restore();
+    };
 
     let tick = 0;
     const draw = () => {
@@ -98,24 +133,28 @@ const FestiveSnowOverlay: React.FC = () => {
       for (const f of flakes) {
         f.y += f.vy;
         f.x += f.vx + Math.sin(tick + f.phase) * f.sway;
+        f.rot += f.vrot;
 
-        if (f.y > height + 8) {
-          f.y = -8;
+        if (f.y > height + 10) {
+          f.y = -10;
           f.x = Math.random() * width;
         }
-        if (f.x > width + 8) f.x = -8;
-        if (f.x < -8) f.x = width + 8;
+        if (f.x > width + 10) f.x = -10;
+        if (f.x < -10) f.x = width + 10;
 
-        // Subtle icy-blue halo + crisp white core so snow is visible on both light & dark surfaces
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r + 0.8, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(148, 197, 245, ${f.alpha * 0.42})`;
-        ctx.fill();
+        if (f.crystal) {
+          drawCrystal(f.x, f.y, f.r, f.rot, f.alpha);
+        } else {
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r + 0.9, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(125, 211, 252, ${f.alpha * 0.38})`;
+          ctx.fill();
 
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.95, f.alpha + 0.2)})`;
-        ctx.fill();
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(240, 249, 255, ${Math.min(0.95, f.alpha + 0.22)})`;
+          ctx.fill();
+        }
       }
 
       animId = window.requestAnimationFrame(draw);
@@ -132,11 +171,22 @@ const FestiveSnowOverlay: React.FC = () => {
   if (!enabled) return null;
 
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="fixed inset-0 pointer-events-none z-40"
-    />
+    <>
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        className="fixed inset-0 pointer-events-none z-40"
+      />
+      {/* Subtle Arctic frost vignette along viewport edges */}
+      <div
+        aria-hidden="true"
+        className="fixed inset-0 pointer-events-none z-30"
+        style={{
+          boxShadow:
+            'inset 0 24px 48px -20px rgba(125, 211, 252, 0.22), inset 0 -28px 54px -22px rgba(186, 230, 253, 0.24)',
+        }}
+      />
+    </>
   );
 };
 
