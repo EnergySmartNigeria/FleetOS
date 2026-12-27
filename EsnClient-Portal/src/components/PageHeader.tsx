@@ -63,7 +63,7 @@ const describeWeatherCode = (code: number): string => {
 
 const getWeatherAdvisory = (
   weather: WeatherSnapshot | null,
-): { short: string; detail: string; tone: 'amber' | 'rose' } | null => {
+): { short: string; detail: string; tone: 'emerald' | 'amber' | 'rose' } | null => {
   if (!weather) return null;
   if (weather.code >= 95) {
     return {
@@ -93,19 +93,23 @@ const getWeatherAdvisory = (
       tone: 'amber',
     };
   }
-  return null;
+  return {
+    short: 'Clear Roads',
+    detail: `${weather.city}: ${weather.tempC}°C (${weather.label}) — normal driving conditions.`,
+    tone: 'emerald',
+  };
 };
 
-const getContextualGreeting = (date: Date): string => {
+const getContextualGreeting = (date: Date): { text: string; tag?: string } => {
   const month = date.getMonth(); // 0 = Jan, 11 = Dec
   const day = date.getDate();
-  if (month === 11 && day >= 20 && day <= 26) return 'Merry Christmas';
-  if (month === 11 && day >= 27) return "Season's Greetings";
-  if (month === 0 && day <= 7) return 'Happy New Year';
-  if (month === 4 && day === 1) return "Happy Workers' Day";
-  if (month === 5 && day === 12) return 'Happy Democracy Day';
-  if (month === 9 && day === 1) return 'Happy Independence Day';
-  return 'Welcome';
+  if (month === 11 && day >= 20 && day <= 26) return { text: 'Merry Christmas', tag: 'Festive Season' };
+  if (month === 11 && day >= 27) return { text: "Season's Greetings", tag: 'Festive Season' };
+  if (month === 0 && day <= 7) return { text: 'Happy New Year', tag: `${date.getFullYear()}` };
+  if (month === 4 && day === 1) return { text: "Happy Workers' Day", tag: 'Nigeria Public Holiday' };
+  if (month === 5 && day === 12) return { text: 'Happy Democracy Day', tag: 'Nigeria Public Holiday' };
+  if (month === 9 && day === 1) return { text: 'Happy Independence Day', tag: 'Nigeria' };
+  return { text: 'Welcome' };
 };
 
 const renderWeatherIcon = (code: number) => {
@@ -335,11 +339,18 @@ const PageHeader: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-zinc-200/80 px-6 py-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-lg font-semibold tracking-tight text-zinc-950 truncate">
-            {greeting}, {displayName}
-          </h1>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h1 className="text-lg font-semibold tracking-tight text-zinc-950 truncate">
+              {greeting.text}, {displayName}
+            </h1>
+            {greeting.tag && (
+              <span className="text-[11px] font-semibold text-amber-500">
+                &bull; {greeting.tag}
+              </span>
+            )}
+          </div>
           <p className="text-xs text-zinc-500 mt-0.5">
             {isFleetOsLiteMode(user)
               ? 'Real-time fleet telemetry, hardware fuel sensing & safety operations'
@@ -347,17 +358,17 @@ const PageHeader: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           {/* Quick Search / Command Palette Trigger */}
           <button
             type="button"
             onClick={openCommandPalette}
             title="Quick Search (Ctrl+K)"
-            className="hidden lg:inline-flex items-center gap-2 rounded-lg border border-zinc-200/90 bg-white px-2.5 h-8 text-[11px] font-medium text-zinc-500 hover:text-zinc-800 hover:border-zinc-300 transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-lg border border-zinc-200/90 bg-white px-2.5 h-8 text-[11px] font-medium text-zinc-500 hover:text-zinc-800 hover:border-zinc-300 transition-colors cursor-pointer"
           >
             <Search className="h-3.5 w-3.5 text-zinc-400" />
             <span>Search</span>
-            <kbd className="rounded border border-zinc-200 bg-zinc-50 px-1 py-0.5 text-[10px] font-semibold text-zinc-400">
+            <kbd className="hidden sm:inline rounded border border-zinc-200 bg-zinc-50 px-1 py-0.5 text-[10px] font-semibold text-zinc-400">
               Ctrl K
             </kbd>
           </button>
@@ -368,7 +379,7 @@ const PageHeader: React.FC = () => {
               type="button"
               onClick={() => navigate('/command-center')}
               title="Live Fleet Pulse — click to open Command Center"
-              className="hidden 2xl:inline-flex items-center gap-2.5 rounded-lg border border-zinc-200/80 bg-white px-2.5 h-8 text-[11px] font-medium text-zinc-700 hover:border-zinc-300 transition-colors cursor-pointer tabular-nums"
+              className="hidden sm:inline-flex items-center gap-2.5 rounded-lg border border-zinc-200/80 bg-white px-2.5 h-8 text-[11px] font-medium text-zinc-700 hover:border-zinc-300 transition-colors cursor-pointer tabular-nums"
             >
               <span className="inline-flex items-center gap-1">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
@@ -379,7 +390,7 @@ const PageHeader: React.FC = () => {
                 {fleetPulse.idling} Idling
               </span>
               {fleetPulse.alerts > 0 && (
-                <span className="inline-flex items-center gap-1 text-rose-600 font-semibold">
+                <span className="inline-flex items-center gap-1 text-rose-500 font-semibold">
                   <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
                   {fleetPulse.alerts} Alert
                 </span>
@@ -388,7 +399,7 @@ const PageHeader: React.FC = () => {
           )}
 
           {/* Date, Time, Live Weather & Driving Advisory */}
-          <div className="hidden md:inline-flex items-center gap-2 rounded-lg border border-zinc-200/80 bg-zinc-50/90 px-3 h-8 text-[11px] font-medium text-zinc-700 tabular-nums">
+          <div className="inline-flex items-center gap-2 rounded-lg border border-zinc-200/80 bg-zinc-50/90 px-3 h-8 text-[11px] font-medium text-zinc-700 tabular-nums">
             <Clock className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
             <span>
               {formattedDate} &bull; {formattedTime}
@@ -402,7 +413,7 @@ const PageHeader: React.FC = () => {
                 >
                   {renderWeatherIcon(weather.code)}
                   <span className="font-semibold text-zinc-900">{weather.tempC}°C</span>
-                  <span className="hidden xl:inline text-zinc-500">{weather.label}</span>
+                  <span className="hidden lg:inline text-zinc-500">{weather.label}</span>
                 </span>
               </>
             )}
@@ -411,11 +422,15 @@ const PageHeader: React.FC = () => {
                 <span className="h-3.5 w-px bg-zinc-200" aria-hidden="true" />
                 <span
                   className={`inline-flex items-center gap-1 font-semibold ${
-                    advisory.tone === 'rose' ? 'text-rose-600' : 'text-amber-600'
+                    advisory.tone === 'rose'
+                      ? 'text-rose-500'
+                      : advisory.tone === 'amber'
+                      ? 'text-amber-500'
+                      : 'text-emerald-500'
                   }`}
                   title={advisory.detail}
                 >
-                  <AlertTriangle className="h-3 w-3 shrink-0" />
+                  {advisory.tone !== 'emerald' && <AlertTriangle className="h-3 w-3 shrink-0" />}
                   <span>{advisory.short}</span>
                 </span>
               </>

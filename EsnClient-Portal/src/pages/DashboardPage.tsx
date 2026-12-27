@@ -347,27 +347,27 @@ const DashboardPage: React.FC = () => {
             ) : fuelData.length === 0 ? (
               <div className='h-64 flex items-center justify-center text-sm text-gray-400'>No data available</div>
             ) : (
-              <div className='h-64 w-full'>
-                <ResponsiveContainer width='100%' height='100%'>
+              <div className='h-64 w-full min-w-0'>
+                <ResponsiveContainer width='100%' height={256} minWidth={0}>
                   <LineChart data={fuelData} margin={{ top: 10, right: 16, left: 16, bottom: 20 }}>
                     <XAxis
                       dataKey='month'
                       axisLine={false}
                       tickLine={false}
-                      tick={{ fontSize: 12, fill: '#6B7280' }}
+                      tick={{ fontSize: 12, fill: '#94A3B8' }}
                       label={{
                         value: 'Month',
                         position: 'insideBottom',
                         offset: -12,
                         fontSize: 12,
-                        fill: '#6B7280',
+                        fill: '#94A3B8',
                       }}
                     />
                     <YAxis
                       domain={[0, 'auto']}
                       axisLine={false}
                       tickLine={false}
-                      tick={{ fontSize: 12, fill: '#6B7280' }}
+                      tick={{ fontSize: 12, fill: '#94A3B8' }}
                       width={64}
                       tickFormatter={(v: number) =>
                         v >= 1_000_000
@@ -381,16 +381,19 @@ const DashboardPage: React.FC = () => {
                         angle: -90,
                         position: 'insideLeft',
                         offset: -4,
-                        style: { textAnchor: 'middle', fontSize: 12, fill: '#6B7280' },
+                        style: { textAnchor: 'middle', fontSize: 12, fill: '#94A3B8' },
                       }}
                     />
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#ffffff',
-                        borderColor: '#E5E7EB',
+                        backgroundColor: '#0f172a',
+                        borderColor: '#334155',
+                        color: '#f8fafc',
                         borderRadius: '0.5rem',
                         fontSize: '12px',
                       }}
+                      itemStyle={{ color: '#fb923c' }}
+                      labelStyle={{ color: '#e2e8f0', fontWeight: 600 }}
                       formatter={(value: any) => [fmt(Number(value)), 'Fuel Spend']}
                     />
                     <Line
@@ -399,6 +402,7 @@ const DashboardPage: React.FC = () => {
                       name='Fuel Spend'
                       stroke='#F97316'
                       strokeWidth={3}
+                      isAnimationActive={false}
                       dot={{ r: 4, fill: '#F97316', strokeWidth: 0 }}
                       activeDot={{ r: 6 }}
                     />

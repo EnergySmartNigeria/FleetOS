@@ -1,4 +1,4 @@
-const PLATFORM_THEME_KEY = 'fleetos_platform_theme';
+const PLATFORM_THEME_KEY = 'fleetos_platform_theme_v2';
 const THEME_EVENT = 'fleetos:platform-theme-change';
 
 export type PlatformTheme = 'light' | 'dark';
@@ -10,7 +10,8 @@ export const getPlatformTheme = (): PlatformTheme => {
   } catch {
     // ignore
   }
-  return 'light';
+  // Default to dark theme during festive snowfall season so snowflakes shine clearly
+  return 'dark';
 };
 
 export const applyPlatformTheme = (theme: PlatformTheme) => {
