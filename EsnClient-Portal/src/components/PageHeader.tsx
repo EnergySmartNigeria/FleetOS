@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  AlertTriangle,
   Bell,
   Building2,
   Clock,
@@ -9,6 +10,8 @@ import {
   CloudRain,
   CloudSun,
   LogOut,
+  Moon,
+  Search,
   Snowflake,
   Sun,
   Wind,
@@ -19,6 +22,14 @@ import { isFleetOsLiteMode } from '@/utils/platformMode';
 import { Button } from '@/components/ui/shadcn-button';
 import { Badge } from '@/components/ui/badge';
 import { isFestiveSnowEnabled, setFestiveSnowEnabled } from '@/components/FestiveSnowOverlay';
+import { openCommandPalette } from '@/components/CommandPaletteModal';
+import { getLiveVehiclePositions } from '@/services/vehicleService';
+import {
+  applyPlatformTheme,
+  getPlatformTheme,
+  subscribePlatformTheme,
+  type PlatformTheme,
+} from '@/utils/platformTheme';
 
 interface WeatherSnapshot {
   tempC: number;
@@ -26,6 +37,13 @@ interface WeatherSnapshot {
   code: number;
   city: string;
   fetchedAt: number;
+}
+
+interface FleetPulse {
+  moving: number;
+  idling: number;
+  alerts: number;
+  total: number;
 }
 
 const WEATHER_CACHE_KEY = 'fleetos_header_weather_v1';
@@ -41,6 +59,53 @@ const describeWeatherCode = (code: number): string => {
   if (code >= 80 && code <= 82) return 'Showers';
   if (code >= 95) return 'Storm';
   return 'Fair';
+};
+
+const getWeatherAdvisory = (
+  weather: WeatherSnapshot | null,
+): { short: string; detail: string; tone: 'amber' | 'rose' } | null => {
+  if (!weather) return null;
+  if (weather.code >= 95) {
+    return {
+      short: 'Storm Risk',
+      detail: 'Thunderstorm conditions — advise reduced speed, headlights on, and longer braking distance.',
+      tone: 'rose',
+    };
+  }
+  if ((weather.code >= 51 && weather.code <= 67) || (weather.code >= 80 && weather.code <= 82)) {
+    return {
+      short: 'Wet Road',
+      detail: 'Rainy road conditions — higher stopping distance and hydroplaning risk for fleet vehicles.',
+      tone: 'amber',
+    };
+  }
+  if (weather.code === 45 || weather.code === 48) {
+    return {
+      short: 'Low Visibility',
+      detail: 'Harmattan haze / fog detected — advise cautious highway driving and fog lights.',
+      tone: 'amber',
+    };
+  }
+  if (weather.tempC >= 36) {
+    return {
+      short: 'High Heat',
+      detail: `${weather.tempC}°C ambient heat — expect elevated AC fuel burn and monitor EV/coolant temps.`,
+      tone: 'amber',
+    };
+  }
+  return null;
+};
+
+const getContextualGreeting = (date: Date): string => {
+  const month = date.getMonth(); // 0 = Jan, 11 = Dec
+  const day = date.getDate();
+  if (month === 11 && day >= 20 && day <= 26) return 'Merry Christmas';
+  if (month === 11 && day >= 27) return "Season's Greetings";
+  if (month === 0 && day <= 7) return 'Happy New Year';
+  if (month === 4 && day === 1) return "Happy Workers' Day";
+  if (month === 5 && day === 12) return 'Happy Democracy Day';
+  if (month === 9 && day === 1) return 'Happy Independence Day';
+  return 'Welcome';
 };
 
 const renderWeatherIcon = (code: number) => {
@@ -59,8 +124,11 @@ const PageHeader: React.FC = () => {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
   const user = useAppSelector((state) => state.auth.user);
+  const reduxVehicles = useAppSelector((state) => state.fuelStatus?.vehicles || []);
   const [now, setNow] = useState<Date>(() => new Date());
   const [snowOn, setSnowOn] = useState<boolean>(() => isFestiveSnowEnabled());
+  const [platformTheme, setPlatformTheme] = useState<PlatformTheme>(() => getPlatformTheme());
+  const [fetchedPulse, setFetchedPulse] = useState<FleetPulse | null>(null);
   const [weather, setWeather] = useState<WeatherSnapshot | null>(() => {
     try {
       const raw = sessionStorage.getItem(WEATHER_CACHE_KEY);
@@ -79,6 +147,71 @@ const PageHeader: React.FC = () => {
     const id = window.setInterval(() => setNow(new Date()), 30000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Sync snow & platform theme buttons if toggled via Command Palette
+  useEffect(() => {
+    const onSnowChange = (e: Event) => {
+      const detail = (e as CustomEvent<boolean>).detail;
+      if (typeof detail === 'boolean') setSnowOn(detail);
+    };
+    window.addEventListener('fleetos:festive-snow-toggle', onSnowChange);
+    const unsubTheme = subscribePlatformTheme((next) => setPlatformTheme(next));
+    return () => {
+      window.removeEventListener('fleetos:festive-snow-toggle', onSnowChange);
+      unsubTheme();
+    };
+  }, []);
+
+  // Lightweight fleet pulse when Redux vehicles aren't hydrated yet
+  useEffect(() => {
+    if (reduxVehicles.length > 0) return;
+    let cancelled = false;
+    const loadPulse = async () => {
+      try {
+        const res: any = await getLiveVehiclePositions();
+        if (cancelled) return;
+        const arr = Array.isArray(res) ? res : Object.values(res || {});
+        let moving = 0;
+        let idling = 0;
+        let alerts = 0;
+        for (const v of arr as any[]) {
+          const speed = Number(v?.speed ?? v?.currentSpeed ?? 0);
+          const status = String(v?.status || '').toUpperCase();
+          if (status === 'ALERT' || v?.hasActiveAlert) alerts++;
+          else if (speed > 3) moving++;
+          else if (v?.ignitionStatus || v?.isOnline || status === 'IDLING') idling++;
+        }
+        if (arr.length > 0) {
+          setFetchedPulse({ moving, idling, alerts, total: arr.length });
+        }
+      } catch {
+        // silent
+      }
+    };
+    loadPulse();
+    const id = window.setInterval(loadPulse, 60000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [reduxVehicles.length]);
+
+  const fleetPulse = useMemo<FleetPulse | null>(() => {
+    if (reduxVehicles.length > 0) {
+      let moving = 0;
+      let idling = 0;
+      let alerts = 0;
+      for (const v of reduxVehicles) {
+        const speed = Number(v.currentSpeed ?? 0);
+        const status = String(v.status || '').toUpperCase();
+        if (status === 'ALERT') alerts++;
+        else if (speed > 3) moving++;
+        else if (v.ignitionStatus || v.isOnline) idling++;
+      }
+      return { moving, idling, alerts, total: reduxVehicles.length };
+    }
+    return fetchedPulse;
+  }, [reduxVehicles, fetchedPulse]);
 
   // Fetch live local weather (Open-Meteo, no API key required; defaults to Lagos, NG)
   useEffect(() => {
@@ -152,6 +285,12 @@ const PageHeader: React.FC = () => {
     setFestiveSnowEnabled(next);
   };
 
+  const togglePlatformTheme = () => {
+    const next: PlatformTheme = platformTheme === 'dark' ? 'light' : 'dark';
+    setPlatformTheme(next);
+    applyPlatformTheme(next);
+  };
+
   const handleLogout = async () => {
     try {
       await dispatch(logoutUser()).unwrap();
@@ -180,6 +319,9 @@ const PageHeader: React.FC = () => {
     return user?.companyName || 'User';
   })();
 
+  const greeting = getContextualGreeting(now);
+  const advisory = getWeatherAdvisory(weather);
+
   const formattedDate = now.toLocaleDateString('en-US', {
     weekday: 'short',
     month: 'short',
@@ -196,7 +338,7 @@ const PageHeader: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-lg font-semibold tracking-tight text-zinc-950 truncate">
-            Welcome, {displayName}
+            {greeting}, {displayName}
           </h1>
           <p className="text-xs text-zinc-500 mt-0.5">
             {isFleetOsLiteMode(user)
@@ -206,7 +348,46 @@ const PageHeader: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {/* Date, Time & Live Weather */}
+          {/* Quick Search / Command Palette Trigger */}
+          <button
+            type="button"
+            onClick={openCommandPalette}
+            title="Quick Search (Ctrl+K)"
+            className="hidden lg:inline-flex items-center gap-2 rounded-lg border border-zinc-200/90 bg-white px-2.5 h-8 text-[11px] font-medium text-zinc-500 hover:text-zinc-800 hover:border-zinc-300 transition-colors cursor-pointer"
+          >
+            <Search className="h-3.5 w-3.5 text-zinc-400" />
+            <span>Search</span>
+            <kbd className="rounded border border-zinc-200 bg-zinc-50 px-1 py-0.5 text-[10px] font-semibold text-zinc-400">
+              Ctrl K
+            </kbd>
+          </button>
+
+          {/* Live Fleet Pulse */}
+          {fleetPulse && fleetPulse.total > 0 && (
+            <button
+              type="button"
+              onClick={() => navigate('/command-center')}
+              title="Live Fleet Pulse — click to open Command Center"
+              className="hidden 2xl:inline-flex items-center gap-2.5 rounded-lg border border-zinc-200/80 bg-white px-2.5 h-8 text-[11px] font-medium text-zinc-700 hover:border-zinc-300 transition-colors cursor-pointer tabular-nums"
+            >
+              <span className="inline-flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                {fleetPulse.moving} Moving
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-400" />
+                {fleetPulse.idling} Idling
+              </span>
+              {fleetPulse.alerts > 0 && (
+                <span className="inline-flex items-center gap-1 text-rose-600 font-semibold">
+                  <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
+                  {fleetPulse.alerts} Alert
+                </span>
+              )}
+            </button>
+          )}
+
+          {/* Date, Time, Live Weather & Driving Advisory */}
           <div className="hidden md:inline-flex items-center gap-2 rounded-lg border border-zinc-200/80 bg-zinc-50/90 px-3 h-8 text-[11px] font-medium text-zinc-700 tabular-nums">
             <Clock className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
             <span>
@@ -221,13 +402,39 @@ const PageHeader: React.FC = () => {
                 >
                   {renderWeatherIcon(weather.code)}
                   <span className="font-semibold text-zinc-900">{weather.tempC}°C</span>
-                  <span className="hidden xl:inline text-zinc-500">
-                    {weather.label}
-                  </span>
+                  <span className="hidden xl:inline text-zinc-500">{weather.label}</span>
+                </span>
+              </>
+            )}
+            {advisory && (
+              <>
+                <span className="h-3.5 w-px bg-zinc-200" aria-hidden="true" />
+                <span
+                  className={`inline-flex items-center gap-1 font-semibold ${
+                    advisory.tone === 'rose' ? 'text-rose-600' : 'text-amber-600'
+                  }`}
+                  title={advisory.detail}
+                >
+                  <AlertTriangle className="h-3 w-3 shrink-0" />
+                  <span>{advisory.short}</span>
                 </span>
               </>
             )}
           </div>
+
+          {/* Platform Dark / Light Theme Toggle */}
+          <button
+            type="button"
+            onClick={togglePlatformTheme}
+            title={platformTheme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme (best for snowfall)'}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors cursor-pointer ${
+              platformTheme === 'dark'
+                ? 'border-amber-400/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25'
+                : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900'
+            }`}
+          >
+            {platformTheme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
 
           {/* Christmas Snow Toggle */}
           <button

@@ -11,23 +11,23 @@ export interface ReleaseNotesConfig {
 }
 
 export const LATEST_RELEASE_NOTES: ReleaseNotesConfig = {
-  version: 'v1.24.11',
+  version: 'v1.24.12',
   title: "What's new on FleetOS",
   highlights: [
     {
-      id: 'header-weather-snow',
+      id: 'command-palette-pulse',
       icon: 'speed',
-      text: 'Live Weather & Festive Snowfall: Your header bar now displays real-time local temperature and weather conditions alongside the live clock, plus a toggleable Christmas snowfall effect.',
+      text: 'Quick Search (Ctrl+K) & Live Fleet Pulse: Press Ctrl+K from any screen to jump straight to any vehicle, driver, or page, and monitor Moving/Idling/Alert counts right from the top header.',
+    },
+    {
+      id: 'header-weather-snow',
+      icon: 'compliance',
+      text: 'Dark Theme, Live Weather Advisory & Festive Snowfall: Toggle full-platform Dark Mode from the top header (making Christmas snowflakes shine clearly), plus live weather with Wet Road/Harmattan/Heat advisories and seasonal greetings.',
     },
     {
       id: 'driver-intelligence-cornering',
       icon: 'maintenance',
-      text: 'Driver Intelligence Upgrades: Harsh Cornering is now tracked alongside Harsh Braking and Acceleration, with built-in tooltips explaining Efficiency scoring and Estimated Monthly Waste.',
-    },
-    {
-      id: 'geofence-exit-sound',
-      icon: 'compliance',
-      text: 'Audible Geofence Zone Exit Alerts: Instant 3-tone dispatch chime and live alert card whenever a vehicle leaves its geofenced zone, plus Generator Solar+BESS recommendations in Energy & Transition.',
+      text: 'Driver Intelligence & Generator Transition: Harsh Cornering tracking, Efficiency & Waste tooltips, audible Geofence Exit alerts, and Solar+BESS recommendations for stationary generators.',
     },
   ],
 };

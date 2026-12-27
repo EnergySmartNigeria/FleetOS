@@ -41,6 +41,8 @@ import { isFleetOsLiteMode } from '@/utils/platformMode';
 import NotificationsDrawer, { useNotificationsFeed } from '@/components/NotificationsDrawer';
 import GeofenceAlertWatcher from '@/components/GeofenceAlertWatcher';
 import FestiveSnowOverlay from '@/components/FestiveSnowOverlay';
+import CommandPaletteModal from '@/components/CommandPaletteModal';
+import { applyPlatformTheme, getPlatformTheme } from '@/utils/platformTheme';
 import { openSupportPortalSso } from '@/utils/supportSso';
 import esnLogo from '@/assets/esn.jpeg';
 
@@ -118,6 +120,10 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
 
   const accessRole: string | null = (user as any)?.accessRole || null;
   const isFleetOsLite = isFleetOsLiteMode(user);
+
+  React.useEffect(() => {
+    applyPlatformTheme(getPlatformTheme());
+  }, []);
 
   // FleetOS Lite = FleetOS without Onafriq (hide Cards, Transactions, Filling Stations, Fuel Activity, Fuel Forecast)
   const LITE_EXCLUDED_IDS = new Set([
@@ -532,6 +538,9 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
 
       {/* Festive Christmas Snow Overlay (toggleable from PageHeader) */}
       <FestiveSnowOverlay />
+
+      {/* Global Quick Search / Command Palette (Ctrl+K) */}
+      <CommandPaletteModal />
 
       {/* Notifications Center Slide-Over Drawer */}
       <NotificationsDrawer

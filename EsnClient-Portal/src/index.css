@@ -59,3 +59,148 @@
     @apply text-zinc-500 border-b-2 border-transparent hover:text-zinc-800;
   }
 }
+
+/* Full-Platform Dark Theme (html.fleetos-dark) — crisp night-ops contrast & visible snowfall */
+html.fleetos-dark {
+  color-scheme: dark;
+  --background: 222 47% 7%;
+  --foreground: 210 40% 96%;
+  --card: 222 39% 11%;
+  --card-foreground: 210 40% 96%;
+  --popover: 222 39% 11%;
+  --popover-foreground: 210 40% 96%;
+  --secondary: 217 33% 16%;
+  --secondary-foreground: 210 40% 96%;
+  --muted: 217 33% 16%;
+  --muted-foreground: 215 20% 65%;
+  --border: 217 28% 20%;
+  --input: 217 28% 22%;
+}
+
+html.fleetos-dark body,
+html.fleetos-dark #root {
+  background-color: #0b1120 !important;
+  color: #f1f5f9 !important;
+}
+
+/* Main workspace & headers */
+html.fleetos-dark main,
+html.fleetos-dark .bg-zinc-50,
+html.fleetos-dark .bg-zinc-50\/60,
+html.fleetos-dark .bg-zinc-50\/70,
+html.fleetos-dark .bg-zinc-50\/80,
+html.fleetos-dark .bg-zinc-50\/90,
+html.fleetos-dark .bg-slate-50,
+html.fleetos-dark .bg-gray-50 {
+  background-color: #0b1120 !important;
+}
+
+/* Cards, surfaces, modals, sticky headers */
+html.fleetos-dark .card,
+html.fleetos-dark .bg-white,
+html.fleetos-dark .bg-white\/85,
+html.fleetos-dark .bg-white\/90,
+html.fleetos-dark .bg-white\/95 {
+  background-color: #111827 !important;
+  color: #f1f5f9;
+}
+
+html.fleetos-dark header.sticky {
+  background-color: rgba(15, 23, 42, 0.88) !important;
+  border-color: #1e293b !important;
+}
+
+/* Subtle secondary surfaces & table headers */
+html.fleetos-dark .bg-zinc-100,
+html.fleetos-dark .bg-zinc-100\/70,
+html.fleetos-dark .bg-gray-100,
+html.fleetos-dark .bg-slate-100,
+html.fleetos-dark thead tr {
+  background-color: #162033 !important;
+}
+
+/* Soft tinted alert/info surfaces in dark mode */
+html.fleetos-dark .bg-orange-50,
+html.fleetos-dark .bg-orange-50\/50,
+html.fleetos-dark .bg-amber-50,
+html.fleetos-dark .bg-amber-50\/50 {
+  background-color: rgba(234, 88, 12, 0.14) !important;
+}
+html.fleetos-dark .bg-emerald-50,
+html.fleetos-dark .bg-teal-50,
+html.fleetos-dark .bg-green-50 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+html.fleetos-dark .bg-sky-50,
+html.fleetos-dark .bg-blue-50,
+html.fleetos-dark .bg-indigo-50,
+html.fleetos-dark .bg-purple-50 {
+  background-color: rgba(56, 189, 248, 0.14) !important;
+}
+html.fleetos-dark .bg-red-50,
+html.fleetos-dark .bg-rose-50 {
+  background-color: rgba(244, 63, 94, 0.14) !important;
+}
+
+/* Borders */
+html.fleetos-dark *,
+html.fleetos-dark .border-zinc-200,
+html.fleetos-dark .border-zinc-200\/80,
+html.fleetos-dark .border-zinc-200\/90,
+html.fleetos-dark .border-zinc-100,
+html.fleetos-dark .border-gray-200,
+html.fleetos-dark .border-gray-100,
+html.fleetos-dark .border-slate-200 {
+  border-color: #1f2937 !important;
+}
+
+/* Typography contrast */
+html.fleetos-dark .text-zinc-950,
+html.fleetos-dark .text-zinc-900,
+html.fleetos-dark .text-gray-900,
+html.fleetos-dark .text-slate-900,
+html.fleetos-dark .text-black {
+  color: #f8fafc !important;
+}
+html.fleetos-dark .text-zinc-800,
+html.fleetos-dark .text-gray-800,
+html.fleetos-dark .text-slate-800,
+html.fleetos-dark .text-zinc-700,
+html.fleetos-dark .text-gray-700,
+html.fleetos-dark .text-slate-700 {
+  color: #e2e8f0 !important;
+}
+html.fleetos-dark .text-zinc-600,
+html.fleetos-dark .text-gray-600,
+html.fleetos-dark .text-slate-600,
+html.fleetos-dark .text-zinc-500,
+html.fleetos-dark .text-gray-500,
+html.fleetos-dark .text-slate-500 {
+  color: #94a3b8 !important;
+}
+
+/* Form controls */
+html.fleetos-dark input,
+html.fleetos-dark select,
+html.fleetos-dark textarea {
+  background-color: #0f172a !important;
+  color: #f8fafc !important;
+  border-color: #334155 !important;
+}
+html.fleetos-dark input::placeholder,
+html.fleetos-dark textarea::placeholder {
+  color: #64748b !important;
+}
+
+/* Hover rows */
+html.fleetos-dark tr:hover > td {
+  background-color: rgba(30, 41, 59, 0.55);
+}
+
+/* Recharts dark axis & grid legibility */
+html.fleetos-dark .recharts-cartesian-grid line {
+  stroke: #1f2937 !important;
+}
+html.fleetos-dark .recharts-text {
+  fill: #94a3b8 !important;
+}
