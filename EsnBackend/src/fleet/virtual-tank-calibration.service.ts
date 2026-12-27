@@ -144,13 +144,13 @@ export class VirtualTankCalibrationService implements OnModuleInit {
       if (firstLog && lastLog && Number(lastLog.mileage) > Number(firstLog.mileage)) {
         spanKm = Number(lastLog.mileage) - Number(firstLog.mileage);
       } else {
-        const trips = await this.tripRepo
+        const trips: Trip[] = await this.tripRepo
           .createQueryBuilder('tr')
           .where('tr.vehicleId = :vid', { vid: v.id })
           .andWhere('tr.startTime >= :start AND tr.startTime <= :end', { start: firstTime, end: lastTime })
           .getMany()
-          .catch(() => []);
-        spanKm = trips.reduce((sum, tr) => sum + Number((tr as any).distance || 0), 0);
+          .catch(() => [] as Trip[]);
+        spanKm = trips.reduce<number>((sum, tr) => sum + Number((tr as any).distance || 0), 0);
       }
 
       if (spanKm < MIN_SPAN_KM) {
@@ -188,19 +188,6 @@ export class VirtualTankCalibrationService implements OnModuleInit {
       const newBaseline = Math.round(blended * 10) / 10;
 
       v.fuelBaseline = newBaseline;
-      v.metadata = {
-        ...(v.metadata || {}),
-        autoCalibration: {
-          method: 'CARD_TO_ODOMETER_EMA',
-          empiricalL100km: Math.round(empiricalRate * 10) / 10,
-          blendedL100km: newBaseline,
-          sampleRefills: refills.length,
-          spanKm: Math.round(spanKm),
-          litresReplaced: Math.round(litresReplaced * 10) / 10,
-          calibratedAt: new Date().toISOString(),
-        },
-      };
-
       await this.vehicleRepo.save(v);
       calibrated++;
       results.push({
