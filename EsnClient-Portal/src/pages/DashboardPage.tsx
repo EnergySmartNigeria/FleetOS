@@ -4,6 +4,7 @@ import {
   ResponsiveContainer,
   LineChart,
   Line,
+  CartesianGrid,
   XAxis,
   YAxis,
   Tooltip,
@@ -153,12 +154,37 @@ const DashboardPage: React.FC = () => {
     },
   ];
 
-  // ── Fuel Spend Chart ───────────────────────────────────────────────────────
+  // ── Fuel Spend Chart (always render full trailing 6 months so a single active month still plots a proper curve) ──
 
-  const fuelData = (data?.fuelSpendOvertime ?? []).map((d) => ({
-    ...d,
-    amount: Math.abs(Number(d.amount) || 0),
-  }));
+  const fuelData = React.useMemo(() => {
+    const raw = (data?.fuelSpendOvertime ?? []).map((d) => ({
+      month: String(d.month || '').trim(),
+      amount: Math.abs(Number(d.amount) || 0),
+    }));
+    if (raw.length === 0) return [];
+    if (raw.length >= 6) return raw;
+
+    const lookup = new Map<string, number>();
+    for (const item of raw) {
+      lookup.set(item.month.toLowerCase(), item.amount);
+    }
+
+    const now = new Date();
+    const padded: Array<{ month: string; amount: number }> = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const mon = d.toLocaleDateString('en-US', { month: 'short' });
+      const yr2 = String(d.getFullYear()).slice(-2);
+      const label = `${mon} ${yr2}`;
+      const matched =
+        lookup.get(label.toLowerCase()) ??
+        lookup.get(`${mon} ${d.getFullYear()}`.toLowerCase()) ??
+        lookup.get(mon.toLowerCase()) ??
+        0;
+      padded.push({ month: label, amount: matched });
+    }
+    return padded;
+  }, [data?.fuelSpendOvertime]);
 
   // ── Top Vehicles Bar Chart ─────────────────────────────────────────────────
 
@@ -350,6 +376,7 @@ const DashboardPage: React.FC = () => {
               <div className='h-64 w-full min-w-0'>
                 <ResponsiveContainer width='100%' height={256} minWidth={0}>
                   <LineChart data={fuelData} margin={{ top: 10, right: 16, left: 16, bottom: 20 }}>
+                    <CartesianGrid strokeDasharray='3 3' vertical={false} stroke='#e5e7eb' />
                     <XAxis
                       dataKey='month'
                       axisLine={false}

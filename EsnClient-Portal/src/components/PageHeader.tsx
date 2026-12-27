@@ -124,6 +124,37 @@ const renderWeatherIcon = (code: number) => {
   return <CloudSun className="h-3.5 w-3.5 text-amber-500" />;
 };
 
+const WavingSantaIcon: React.FC = () => (
+  <svg
+    viewBox="0 0 36 36"
+    className="h-6 w-6 shrink-0 inline-block select-none"
+    aria-hidden="true"
+  >
+    {/* Santa Hat */}
+    <path d="M9 15 C11 6, 25 6, 27 15 Z" fill="#dc2626" />
+    <circle cx="27.5" cy="9.5" r="2.6" fill="#ffffff" />
+    <rect x="8" y="13.5" width="20" height="3.6" rx="1.8" fill="#ffffff" />
+    {/* Face */}
+    <circle cx="18" cy="21" r="7.2" fill="#fed7aa" />
+    {/* Eyes */}
+    <circle cx="15.5" cy="19.5" r="1" fill="#1e293b" />
+    <circle cx="20.5" cy="19.5" r="1" fill="#1e293b" />
+    {/* Rosy Cheeks */}
+    <circle cx="13.5" cy="21.5" r="1.2" fill="#fb7185" opacity="0.65" />
+    <circle cx="22.5" cy="21.5" r="1.2" fill="#fb7185" opacity="0.65" />
+    {/* Beard */}
+    <path d="M11 22 C11 29.5, 25 29.5, 25 22 C23 24, 13 24, 11 22 Z" fill="#ffffff" />
+    {/* Mustache & Nose */}
+    <path d="M14.2 22.8 Q18 21.2 21.8 22.8" stroke="#f8fafc" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+    <circle cx="18" cy="21.3" r="1.2" fill="#ef4444" />
+    {/* Animated Waving Hand */}
+    <g className="santa-wave-hand">
+      <path d="M27.5 23.5 L31.5 18.5" stroke="#dc2626" strokeWidth="3.2" strokeLinecap="round" />
+      <circle cx="32" cy="17.8" r="2.2" fill="#ffffff" />
+    </g>
+  </svg>
+);
+
 const PageHeader: React.FC = () => {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
@@ -345,6 +376,7 @@ const PageHeader: React.FC = () => {
             <h1 className="text-lg font-semibold tracking-tight text-zinc-950 truncate">
               {greeting.text}, {displayName}
             </h1>
+            {greeting.tag === 'Festive Season' && <WavingSantaIcon />}
             {greeting.tag && (
               <span className="text-[11px] font-semibold text-amber-500">
                 &bull; {greeting.tag}

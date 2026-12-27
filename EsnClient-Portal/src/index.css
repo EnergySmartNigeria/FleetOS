@@ -204,3 +204,15 @@ html.fleetos-dark .recharts-cartesian-grid line {
 html.fleetos-dark .recharts-text {
   fill: #94a3b8 !important;
 }
+
+/* Gentle waving animation for festive Santa icon */
+@keyframes santaWave {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-16deg); }
+  50% { transform: rotate(10deg); }
+  75% { transform: rotate(-12deg); }
+}
+.santa-wave-hand {
+  transform-origin: 27.5px 23.5px;
+  animation: santaWave 1.8s ease-in-out infinite;
+}
