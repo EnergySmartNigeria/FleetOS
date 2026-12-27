@@ -40,6 +40,7 @@ import { useAppSelector } from '@/store';
 import { isFleetOsLiteMode } from '@/utils/platformMode';
 import NotificationsDrawer, { useNotificationsFeed } from '@/components/NotificationsDrawer';
 import GeofenceAlertWatcher from '@/components/GeofenceAlertWatcher';
+import FestiveSnowOverlay from '@/components/FestiveSnowOverlay';
 import { openSupportPortalSso } from '@/utils/supportSso';
 import esnLogo from '@/assets/esn.jpeg';
 
@@ -528,6 +529,9 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children }) => {
 
       {/* Global Geofence Exit Sound & Live Alert Watcher */}
       <GeofenceAlertWatcher />
+
+      {/* Festive Christmas Snow Overlay (toggleable from PageHeader) */}
+      <FestiveSnowOverlay />
 
       {/* Notifications Center Slide-Over Drawer */}
       <NotificationsDrawer
