@@ -7,6 +7,7 @@ import { Role } from '../common/enums/role.enum';
 import { ResearchLabService } from './research-lab.service';
 import { InnovationRadarService, InnovationStatus } from './innovation-radar.service';
 import { NationalDatasetsService } from './national-datasets.service';
+import { DataLakeArchiverService } from './data-lake-archiver.service';
 
 @ApiTags('Admin ESN Research & Engineering Lab')
 @ApiBearerAuth()
@@ -18,6 +19,7 @@ export class AdminResearchLabController {
     private readonly labService: ResearchLabService,
     private readonly innovationRadar: InnovationRadarService,
     private readonly nationalDatasets: NationalDatasetsService,
+    private readonly dataLake: DataLakeArchiverService,
   ) {}
 
   @Get('edge-kalman')
@@ -119,8 +121,20 @@ export class AdminResearchLabController {
   }
 
   @Get('national-datasets')
-  @ApiOperation({ summary: 'Auto-populated 6 Core National Fleet & Energy Datasets gathered across FleetOS & FleetOS Lite' })
+  @ApiOperation({ summary: 'Auto-populated 12 National Fleet & Energy Datasets (Gold Data Warehouse)' })
   getNationalDatasets() {
     return this.nationalDatasets.getAllSixDatasets();
+  }
+
+  @Get('data-lake/status')
+  @ApiOperation({ summary: 'Get ESN Bronze Data Lake archival status, snapshot ledger & compression stats' })
+  getDataLakeStatus() {
+    return this.dataLake.getLakeStatus();
+  }
+
+  @Post('data-lake/snapshot')
+  @ApiOperation({ summary: 'Trigger an on-demand ESN Bronze Data Lake gzipped NDJSON archival snapshot' })
+  runDataLakeSnapshot(@Body() body?: { partitionDate?: string; lookbackDays?: number }) {
+    return this.dataLake.runBronzeSnapshot(body?.partitionDate, body?.lookbackDays ?? 30);
   }
 }

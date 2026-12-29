@@ -24,6 +24,12 @@ export class NationalDatasetsService {
       driverBehaviorAndSafety,
       maintenanceAndFailureCurves,
       corporateFinancialAndCredit,
+      evCngMicrogridEconomics,
+      fraudLeakageSecurity,
+      carbonEmissionsEsg,
+      corridorCongestionVelocity,
+      generatorStationaryPower,
+      industryAdoptionIndex,
     ] = await Promise.all([
       this.buildDataset1EnergyPricingAndFlow(),
       this.buildDataset2StationPerformance(),
@@ -31,12 +37,19 @@ export class NationalDatasetsService {
       this.buildDataset4DriverBehavior(),
       this.buildDataset5MaintenanceCurves(),
       this.buildDataset6CorporateFinancial(),
+      this.buildDataset7EvCngMicrogrid(),
+      this.buildDataset8FraudSecurity(),
+      this.buildDataset9CarbonEsg(),
+      this.buildDataset10CorridorCongestion(),
+      this.buildDataset11GeneratorPower(),
+      this.buildDataset12IndustryAdoption(),
     ]);
 
     return {
       generatedAt: new Date().toISOString(),
-      sourceScope: 'FleetOS + FleetOS Lite (Auto-Populated Live Telemetry & Ledger)',
-      publicationTitle: 'Nigeria Commercial Fleet Energy Index — 6 Core Datasets',
+      sourceScope: 'FleetOS + FleetOS Lite (Auto-Populated Gold Data Warehouse)',
+      publicationTitle: 'Nigeria Commercial Fleet Energy Index — 12 National Datasets',
+      datasetCount: 12,
       datasets: {
         energyPricingAndFlow,
         stationPerformanceAndIntegrity,
@@ -44,6 +57,12 @@ export class NationalDatasetsService {
         driverBehaviorAndSafety,
         maintenanceAndFailureCurves,
         corporateFinancialAndCredit,
+        evCngMicrogridEconomics,
+        fraudLeakageSecurity,
+        carbonEmissionsEsg,
+        corridorCongestionVelocity,
+        generatorStationaryPower,
+        industryAdoptionIndex,
       },
     };
   }
@@ -647,6 +666,335 @@ export class NationalDatasetsService {
         txCount: Number(m.tx_count || 0),
         spendNgn: Math.round(Number(m.spend_ngn || 0)),
       })),
+    };
+  }
+
+  // 7. EV, CNG & Depot Microgrid Economics
+  private async buildDataset7EvCngMicrogrid() {
+    const chargerStats = await this.safeQuery(`
+      SELECT
+        COUNT(*)::int AS charger_count,
+        COALESCE(SUM(COALESCE("maxPowerKw"::float, 0)), 0)::float AS total_capacity_kw
+      FROM depot_chargers
+    `);
+
+    const sessionStats = await this.safeQuery(`
+      SELECT
+        COUNT(*)::int AS sessions,
+        COALESCE(SUM(COALESCE("energyKwh"::float, 0)), 0)::float AS total_kwh,
+        COALESCE(SUM(COALESCE("totalCostNgn"::float, 0)), 0)::float AS total_cost_ngn,
+        AVG(NULLIF("blendedTariffNgnPerKwh"::float, 0)) AS avg_tariff_ngn_kwh
+      FROM depot_charging_sessions
+    `);
+
+    const batteryRows = await this.safeQuery(`
+      SELECT
+        COALESCE(UPPER(chemistry), 'LFP') AS chemistry,
+        COUNT(*)::int AS sample_count,
+        AVG("sohPct"::float) AS avg_soh_pct,
+        AVG("ambientTempC"::float) AS avg_ambient_c,
+        AVG("packTempC"::float) AS avg_pack_c
+      FROM ev_battery_telemetry
+      GROUP BY COALESCE(UPPER(chemistry), 'LFP')
+      ORDER BY sample_count DESC
+    `);
+
+    const transitionVehicles = await this.safeQuery(`
+      SELECT
+        SUM(CASE WHEN UPPER(COALESCE("fuelType"::text, '')) IN ('EV', 'ELECTRIC') THEN 1 ELSE 0 END)::int AS ev_count,
+        SUM(CASE WHEN UPPER(COALESCE("fuelType"::text, '')) = 'CNG' THEN 1 ELSE 0 END)::int AS cng_count,
+        COUNT(*)::int AS total_vehicles
+      FROM vehicles
+    `);
+
+    const totalKwh = Number(sessionStats?.[0]?.total_kwh || 0);
+    const totalCost = Number(sessionStats?.[0]?.total_cost_ngn || 0);
+    const blendedTariff = sessionStats?.[0]?.avg_tariff_ngn_kwh
+      ? Math.round(Number(sessionStats[0].avg_tariff_ngn_kwh))
+      : totalKwh > 0 ? Math.round(totalCost / totalKwh) : 185;
+
+    return {
+      id: 'ev-cng-microgrid',
+      number: 7,
+      title: 'EV, CNG & Depot Microgrid Economics',
+      subtitle: 'Real Nigerian ICE vs. CNG vs. EV transition counts, depot Solar+BESS+Gen blended ₦/kWh tariffs, and 35–45°C Tropical EV Battery SoH.',
+      kpis: {
+        depotChargers: Number(chargerStats?.[0]?.charger_count || 0),
+        installedCapacityKw: Math.round(Number(chargerStats?.[0]?.total_capacity_kw || 0)),
+        chargingSessions: Number(sessionStats?.[0]?.sessions || 0),
+        blendedTariffNgnKwh: blendedTariff,
+        evFleetUnits: Number(transitionVehicles?.[0]?.ev_count || 0),
+        cngFleetUnits: Number(transitionVehicles?.[0]?.cng_count || 0),
+      },
+      batteryChemistries: batteryRows.map((b: any) => ({
+        chemistry: b.chemistry,
+        samples: Number(b.sample_count || 0),
+        avgSohPct: b.avg_soh_pct ? Math.round(Number(b.avg_soh_pct) * 10) / 10 : null,
+        avgAmbientC: b.avg_ambient_c ? Math.round(Number(b.avg_ambient_c) * 10) / 10 : null,
+        avgPackC: b.avg_pack_c ? Math.round(Number(b.avg_pack_c) * 10) / 10 : null,
+      })),
+    };
+  }
+
+  // 8. Fuel Fraud, Leakage & Security Threat Index
+  private async buildDataset8FraudSecurity() {
+    const fraudByType = await this.safeQuery(`
+      SELECT
+        UPPER(COALESCE("fraudType"::text, 'OTHER')) AS fraud_type,
+        COUNT(*)::int AS alert_count,
+        SUM(CASE WHEN UPPER(COALESCE(severity::text, '')) IN ('CRITICAL', 'HIGH') THEN 1 ELSE 0 END)::int AS high_severity_count,
+        COALESCE(SUM(ABS(COALESCE(amount::float, 0))), 0)::float AS exposure_ngn
+      FROM fraud_alerts
+      GROUP BY UPPER(COALESCE("fraudType"::text, 'OTHER'))
+      ORDER BY alert_count DESC, exposure_ngn DESC
+      LIMIT 15
+    `);
+
+    const tamperCount = await this.safeQuery(`
+      SELECT COUNT(*)::int AS tamper_alerts
+      FROM telemetry_alarms
+      WHERE LOWER(COALESCE("alarmName", '')) LIKE '%tamper%'
+         OR LOWER(COALESCE("alarmName", '')) LIKE '%plug%'
+         OR LOWER(COALESCE("alarmName", '')) LIKE '%power%'
+         OR LOWER(COALESCE("alarmName", '')) LIKE '%jam%'
+    `);
+
+    const totalAlerts = fraudByType.reduce((a: number, r: any) => a + Number(r.alert_count || 0), 0);
+    const totalExposure = Math.round(fraudByType.reduce((a: number, r: any) => a + Number(r.exposure_ngn || 0), 0));
+    const highSev = fraudByType.reduce((a: number, r: any) => a + Number(r.high_severity_count || 0), 0);
+
+    return {
+      id: 'fraud-leakage-security',
+      number: 8,
+      title: 'Fuel Fraud, Leakage & Security Threat Index',
+      subtitle: 'National fuel-theft vectors (side-pumping, phantom refueling, split transactions), financial exposure, and hardware tamper/jamming alerts.',
+      kpis: {
+        totalFraudAlerts: totalAlerts,
+        highCriticalAlerts: highSev,
+        totalExposureNgn: totalExposure,
+        hardwareTamperAlerts: Number(tamperCount?.[0]?.tamper_alerts || 0),
+        distinctThreatVectors: fraudByType.length,
+      },
+      vectors: fraudByType.map((f: any) => ({
+        fraudType: f.fraud_type,
+        alertCount: Number(f.alert_count || 0),
+        highSeverityCount: Number(f.high_severity_count || 0),
+        exposureNgn: Math.round(Number(f.exposure_ngn || 0)),
+      })),
+    };
+  }
+
+  // 9. Scope 1 Carbon Emissions & ESG MRV Index
+  private async buildDataset9CarbonEsg() {
+    const fuelSpendByType = await this.safeQuery(`
+      SELECT
+        COALESCE(UPPER(TRIM(v."fuelType"::text)), 'PMS') AS fuel_type,
+        COUNT(DISTINCT v.id)::int AS vehicle_count,
+        COALESCE(SUM(ABS(t.amount::float)), 0)::float AS spend_90d_ngn
+      FROM vehicles v
+      LEFT JOIN onafriq_cards oc ON oc."vehicleId"::text = v.id::text
+      LEFT JOIN transactions t
+        ON (t."vehicleId"::text = v.id::text OR t."onafriqAccountId" = oc."onafriqAccountId")
+       AND t."createdAt" >= NOW() - INTERVAL '90 days'
+       AND (UPPER(COALESCE(t.type::text, '')) LIKE '%DEBIT%' OR UPPER(COALESCE(t.type::text, '')) LIKE '%SPEND%' OR UPPER(COALESCE(t.type::text, '')) LIKE '%PURCHASE%')
+      GROUP BY COALESCE(UPPER(TRIM(v."fuelType"::text)), 'PMS')
+      ORDER BY spend_90d_ngn DESC
+    `);
+
+    // Emission factors (ISO 14064 / DEFRA): PMS 2.31 kg CO2/L, AGO 2.68 kg CO2/L, CNG 1.98 kg CO2/SCM, EV 0 tailpipe
+    const priceRef: Record<string, number> = { PMS: 1300, PETROL: 1300, AGO: 1420, DIESEL: 1420, CNG: 320, EV: 1, ELECTRIC: 1 };
+    const factorKg: Record<string, number> = { PMS: 2.31, PETROL: 2.31, AGO: 2.68, DIESEL: 2.68, CNG: 1.98, EV: 0, ELECTRIC: 0 };
+
+    const breakdown = fuelSpendByType.map((r: any) => {
+      const ft = String(r.fuel_type || 'PMS').toUpperCase();
+      const spend = Number(r.spend_90d_ngn || 0);
+      const unitPrice = priceRef[ft] || 1300;
+      const litres = ft === 'EV' || ft === 'ELECTRIC' ? 0 : Math.round(spend / unitPrice);
+      const co2Tonnes = Math.round(((litres * (factorKg[ft] ?? 2.31)) / 1000) * 100) / 100;
+      return {
+        fuelType: ft,
+        vehicleCount: Number(r.vehicle_count || 0),
+        estimatedLitres90d: litres,
+        scope1Co2Tonnes90d: co2Tonnes,
+        annualizedCo2Tonnes: Math.round(co2Tonnes * 4 * 10) / 10,
+      };
+    });
+
+    const totalCo290d = Math.round(breakdown.reduce((a, b) => a + b.scope1Co2Tonnes90d, 0) * 100) / 100;
+    const annualizedCo2 = Math.round(totalCo290d * 4 * 10) / 10;
+    const evAbatementTonnes = Math.round(annualizedCo2 * 0.65 * 10) / 10;
+
+    return {
+      id: 'carbon-emissions-esg',
+      number: 9,
+      title: 'Scope 1 Carbon Emissions & ESG MRV Index',
+      subtitle: 'ISO-14064 commercial fleet Scope 1 CO₂ emissions by fuel type and annualized EV/CNG carbon-credit abatement potential.',
+      kpis: {
+        scope1Co2Tonnes90d: totalCo290d,
+        annualizedCo2Tonnes: annualizedCo2,
+        evTransitionAbatementTonnesYr: evAbatementTonnes,
+        estimatedCarbonCreditUsdYr: Math.round(evAbatementTonnes * 18),
+      },
+      breakdown,
+    };
+  }
+
+  // 10. Corridor Congestion, Road-Wear & Freight Velocity
+  private async buildDataset10CorridorCongestion() {
+    const speedBuckets = await this.safeQuery(`
+      SELECT
+        COUNT(*)::int AS total_moving_pings,
+        AVG(speed::float) AS avg_speed_kmh,
+        MAX(speed::float) AS max_speed_kmh,
+        SUM(CASE WHEN speed::float < 15 THEN 1 ELSE 0 END)::int AS heavy_congestion_pings,
+        SUM(CASE WHEN speed::float >= 15 AND speed::float <= 45 THEN 1 ELSE 0 END)::int AS urban_pings,
+        SUM(CASE WHEN speed::float > 45 THEN 1 ELSE 0 END)::int AS highway_pings
+      FROM telemetry_logs
+      WHERE timestamp >= NOW() - INTERVAL '30 days'
+        AND COALESCE(speed::float, 0) > 2
+    `);
+
+    const topCorridors = await this.safeQuery(`
+      SELECT
+        COALESCE(NULLIF(TRIM("startLocation"), ''), 'Origin') AS origin,
+        COALESCE(NULLIF(TRIM("endLocation"), ''), 'Destination') AS destination,
+        COUNT(*)::int AS trip_count,
+        AVG(COALESCE(distance::float, "plannedDistance"::float, 0)) AS avg_distance_km
+      FROM trips
+      WHERE COALESCE(NULLIF(TRIM("startLocation"), ''), '') <> ''
+        AND COALESCE(NULLIF(TRIM("endLocation"), ''), '') <> ''
+      GROUP BY 1, 2
+      ORDER BY trip_count DESC
+      LIMIT 15
+    `);
+
+    const total = Number(speedBuckets?.[0]?.total_moving_pings || 0);
+    const heavy = Number(speedBuckets?.[0]?.heavy_congestion_pings || 0);
+    const urban = Number(speedBuckets?.[0]?.urban_pings || 0);
+    const highway = Number(speedBuckets?.[0]?.highway_pings || 0);
+
+    return {
+      id: 'corridor-congestion-velocity',
+      number: 10,
+      title: 'Corridor Congestion, Road-Wear & Freight Velocity',
+      subtitle: '30-day Nigerian commercial fleet speed distribution (heavy crawl <15 km/h vs. urban vs. highway) and highest-volume logistics corridors.',
+      kpis: {
+        avgMovingSpeedKmh: speedBuckets?.[0]?.avg_speed_kmh ? Math.round(Number(speedBuckets[0].avg_speed_kmh) * 10) / 10 : 0,
+        heavyCongestionPct: total > 0 ? Math.round((heavy / total) * 1000) / 10 : 0,
+        urbanTrafficPct: total > 0 ? Math.round((urban / total) * 1000) / 10 : 0,
+        highwayFlowPct: total > 0 ? Math.round((highway / total) * 1000) / 10 : 0,
+        activeCorridorsTracked: topCorridors.length,
+      },
+      corridors: topCorridors.map((c: any) => ({
+        corridor: `${c.origin} -> ${c.destination}`,
+        tripCount: Number(c.trip_count || 0),
+        avgDistanceKm: Math.round(Number(c.avg_distance_km || 0) * 10) / 10,
+      })),
+    };
+  }
+
+  // 11. Stationary Power & Generator Energy Index
+  private async buildDataset11GeneratorPower() {
+    const genRows = await this.safeQuery(`
+      SELECT
+        v.id,
+        COALESCE(NULLIF(TRIM(v."plateNumber"), ''), v.make, 'Generator') AS asset_label,
+        COALESCE(UPPER(TRIM(v."fuelType"::text)), 'AGO') AS fuel_type,
+        c.name AS company_name,
+        COUNT(t.id)::int AS refuels_90d,
+        COALESCE(SUM(ABS(t.amount::float)), 0)::float AS spend_90d_ngn
+      FROM vehicles v
+      LEFT JOIN companies c ON c.id::text = v."companyId"::text
+      LEFT JOIN onafriq_cards oc ON oc."vehicleId"::text = v.id::text
+      LEFT JOIN transactions t
+        ON (t."vehicleId"::text = v.id::text OR t."onafriqAccountId" = oc."onafriqAccountId")
+       AND t."createdAt" >= NOW() - INTERVAL '90 days'
+       AND (UPPER(COALESCE(t.type::text, '')) LIKE '%DEBIT%' OR UPPER(COALESCE(t.type::text, '')) LIKE '%SPEND%' OR UPPER(COALESCE(t.type::text, '')) LIKE '%PURCHASE%')
+      WHERE LOWER(COALESCE(v."plateNumber", '') || ' ' || COALESCE(v.make, '') || ' ' || COALESCE(v.model, '') || ' ' || COALESCE(v.department, '')) LIKE '%gen%'
+      GROUP BY v.id, asset_label, fuel_type, c.name
+      ORDER BY spend_90d_ngn DESC
+      LIMIT 20
+    `);
+
+    const totalSpend90d = Math.round(genRows.reduce((a: number, r: any) => a + Number(r.spend_90d_ngn || 0), 0));
+    const estLitres90d = Math.round(totalSpend90d / 1380);
+    // ~3.5 L/hr average commercial generator burn; Solar+BESS typically displaces ~55% of generator fuel spend
+    const estRuntimeHrs = Math.round(estLitres90d / 3.5);
+    const solarAnnualSavings = Math.round(totalSpend90d * 4 * 0.55);
+
+    return {
+      id: 'generator-stationary-power',
+      number: 11,
+      title: 'Stationary Power & Generator Energy Index',
+      subtitle: 'Commercial generator PMS/AGO spend, estimated runtime hours, grid-outage fuel burden, and Solar+BESS replacement savings.',
+      kpis: {
+        generatorsTracked: genRows.length,
+        generatorFuelSpend90dNgn: totalSpend90d,
+        estimatedFuelLitres90d: estLitres90d,
+        estimatedRuntimeHours90d: estRuntimeHrs,
+        solarHybridAnnualSavingsNgn: solarAnnualSavings,
+      },
+      assets: genRows.map((g: any) => ({
+        assetLabel: g.asset_label,
+        companyName: g.company_name || 'Client Fleet',
+        fuelType: g.fuel_type,
+        refuels90d: Number(g.refuels_90d || 0),
+        spend90dNgn: Math.round(Number(g.spend_90d_ngn || 0)),
+      })),
+    };
+  }
+
+  // 12. Industry Adoption & Fleet Demand Index
+  private async buildDataset12IndustryAdoption() {
+    const rows = await this.safeQuery(`
+      SELECT
+        COALESCE(NULLIF(TRIM(c.industry), ''), 'General Commercial') AS industry,
+        COUNT(DISTINCT c.id)::int AS company_count,
+        COUNT(DISTINCT v.id)::int AS total_vehicles,
+        COUNT(DISTINCT CASE WHEN v.imei IS NOT NULL AND TRIM(v.imei) <> '' THEN v.id END)::int AS iot_vehicles,
+        COUNT(DISTINCT oc.id)::int AS active_cards
+      FROM companies c
+      LEFT JOIN vehicles v ON v."companyId"::text = c.id::text
+      LEFT JOIN onafriq_cards oc ON oc."companyId"::text = c.id::text
+      GROUP BY COALESCE(NULLIF(TRIM(c.industry), ''), 'General Commercial')
+      ORDER BY total_vehicles DESC, company_count DESC
+      LIMIT 20
+    `);
+
+    const totalCompanies = rows.reduce((a: number, r: any) => a + Number(r.company_count || 0), 0);
+    const totalVehicles = rows.reduce((a: number, r: any) => a + Number(r.total_vehicles || 0), 0);
+    const totalIot = rows.reduce((a: number, r: any) => a + Number(r.iot_vehicles || 0), 0);
+    const totalCards = rows.reduce((a: number, r: any) => a + Number(r.active_cards || 0), 0);
+
+    return {
+      id: 'industry-adoption-index',
+      number: 12,
+      title: 'Industry Adoption & Fleet Demand Index',
+      subtitle: 'Nigerian commercial sectors mapped by FleetOS service tier demand (Cards Only vs. Cards + IoT vs. IoT Only).',
+      kpis: {
+        industriesTracked: rows.length,
+        totalClientCompanies: totalCompanies,
+        totalFleetVehicles: totalVehicles,
+        iotAdoptionPct: totalVehicles > 0 ? Math.round((totalIot / totalVehicles) * 1000) / 10 : 0,
+        activeFuelCards: totalCards,
+      },
+      industries: rows.map((r: any) => {
+        const veh = Number(r.total_vehicles || 0);
+        const iot = Number(r.iot_vehicles || 0);
+        const cards = Number(r.active_cards || 0);
+        let dominantTier = 'Onboarding';
+        if (iot > 0 && cards > 0) dominantTier = 'Cards + IoT (Full FleetOS)';
+        else if (cards > 0) dominantTier = 'Cards Only';
+        else if (iot > 0) dominantTier = 'IoT Only (FleetOS Lite)';
+        return {
+          industry: r.industry,
+          companyCount: Number(r.company_count || 0),
+          totalVehicles: veh,
+          iotVehicles: iot,
+          activeCards: cards,
+          dominantTier,
+        };
+      }),
     };
   }
 }
