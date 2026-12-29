@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { Vehicle } from '../fleet/entities/vehicle.entity';
 import { Trip } from '../trips/entities/trip.entity';
 import { RegionalFuelPrice } from '../fuel/entities/regional-fuel-price.entity';
@@ -73,11 +73,16 @@ export class FleetOptimizationService {
   }
 
   async getOptimizationDefaults(companyId: string) {
-    const [vehicles, recentTrips, unitPrices] = await Promise.all([
+    const [vehicles, unitPrices] = await Promise.all([
       this.vehicleRepo.find({ where: { companyId } }),
-      this.tripRepo.find({ where: { companyId }, order: { createdAt: 'DESC' }, take: 8 }).catch(() => []),
       this.getUnitPrices(),
     ]);
+    const vehicleIds = vehicles.map((v) => v.id);
+    const recentTrips = vehicleIds.length
+      ? await this.tripRepo
+          .find({ where: { vehicleId: In(vehicleIds) }, order: { createdAt: 'DESC' }, take: 8 })
+          .catch(() => [] as Trip[])
+      : [];
 
     const roadVehicles: AssignmentVehicleInput[] = vehicles
       .filter((v) => !this.isStationary(v))
