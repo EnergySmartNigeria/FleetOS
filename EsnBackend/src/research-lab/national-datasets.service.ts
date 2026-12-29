@@ -125,14 +125,31 @@ export class NationalDatasetsService {
   private async buildDataset2StationPerformance() {
     const stationTraffic = await this.safeQuery(`
       SELECT
-        COALESCE(NULLIF(TRIM("merchantName"), ''), 'Unknown Station') AS station_name,
+        COALESCE(
+          NULLIF(TRIM(spo."stationName"), ''),
+          NULLIF(TRIM(t.metadata->>'resolvedStationName'), ''),
+          NULLIF(TRIM(t.metadata->>'stationName'), ''),
+          NULLIF(TRIM(t.metadata->>'matchedStationName'), ''),
+          NULLIF(TRIM(t.metadata->>'fuelStationName'), ''),
+          NULLIF(TRIM(t."merchantName"), ''),
+          'Unknown Station'
+        ) AS station_name,
         COUNT(*)::int AS tx_count,
-        COALESCE(SUM(ABS(amount::float)), 0)::float AS total_spend_ngn,
-        COALESCE(AVG(ABS(amount::float)), 0)::float AS avg_ticket_ngn,
-        MAX("createdAt") AS last_visit
-      FROM transactions
-      WHERE COALESCE(NULLIF(TRIM("merchantName"), ''), '') <> ''
-      GROUP BY COALESCE(NULLIF(TRIM("merchantName"), ''), 'Unknown Station')
+        COALESCE(SUM(ABS(t.amount::float)), 0)::float AS total_spend_ngn,
+        COALESCE(AVG(ABS(t.amount::float)), 0)::float AS avg_ticket_ngn,
+        AVG(NULLIF(v."averageFuelConsumption"::float, 0)) AS avg_l_per_100km,
+        MAX(t."createdAt") AS last_visit
+      FROM transactions t
+      LEFT JOIN station_price_observations spo ON spo."transactionId"::text = t.id::text
+      LEFT JOIN vehicles v ON v.id::text = t."vehicleId"::text
+      WHERE COALESCE(
+        NULLIF(TRIM(spo."stationName"), ''),
+        NULLIF(TRIM(t.metadata->>'resolvedStationName'), ''),
+        NULLIF(TRIM(t.metadata->>'stationName'), ''),
+        NULLIF(TRIM(t."merchantName"), ''),
+        ''
+      ) <> ''
+      GROUP BY 1
       ORDER BY tx_count DESC, total_spend_ngn DESC
       LIMIT 25
     `);
@@ -168,12 +185,15 @@ export class NationalDatasetsService {
       const pur = purityMap.get(key);
       const flags = fraudMap.get(key) || 0;
       const purityScore = pur?.avg_purity ? Math.round(Number(pur.avg_purity)) : Math.max(70, 96 - flags * 8);
+      const l100 = s.avg_l_per_100km ? Number(s.avg_l_per_100km) : 0;
+      const telemetryKml = l100 > 0 ? Math.round((100 / l100) * 10) / 10 : null;
+      const impliedKmPerL = pur?.avg_kml ? Math.round(Number(pur.avg_kml) * 10) / 10 : telemetryKml;
       return {
         stationName: s.station_name,
         txCount: Number(s.tx_count || 0),
         totalSpendNgn: Math.round(Number(s.total_spend_ngn || 0)),
         avgTicketNgn: Math.round(Number(s.avg_ticket_ngn || 0)),
-        impliedKmPerL: pur?.avg_kml ? Math.round(Number(pur.avg_kml) * 10) / 10 : null,
+        impliedKmPerL,
         purityScore,
         fraudFlags: flags,
         integrityGrade: flags === 0 && purityScore >= 90 ? 'A (Verified)' : flags <= 1 && purityScore >= 80 ? 'B (Monitor)' : 'C (Audit)',
