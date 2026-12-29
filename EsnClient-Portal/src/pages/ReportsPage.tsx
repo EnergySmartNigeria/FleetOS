@@ -3,7 +3,6 @@ import { useAppSelector } from '@/store';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import ReportPreviewModal from '@/components/modals/ReportPreviewModal';
-import CarbonEsgEstimatorCard from '@/components/tools/CarbonEsgEstimatorCard';
 import { 
   getReports, 
   getReportsDashboard, 
@@ -1129,8 +1128,6 @@ const ReportsPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Carbon Emissions (CO2) & ESG Estimator */}
-          <CarbonEsgEstimatorCard />
         </div>
       </main>
 

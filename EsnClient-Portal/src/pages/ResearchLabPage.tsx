@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
+import CarbonEsgEstimatorCard from '@/components/tools/CarbonEsgEstimatorCard';
 import { researchLabApi } from '@/services/researchLabApi';
 import {
   Activity,
@@ -23,7 +24,7 @@ const TABS: Array<{ id: LabTab; label: string; icon: React.ComponentType<{ class
   { id: 'readiness', label: 'EV/CNG Readiness Audit', icon: Zap },
   { id: 'depot', label: 'OCPP & Depot Energy', icon: BatteryCharging },
   { id: 'simulator', label: 'Simulator → FleetOS', icon: Gauge },
-  { id: 'carbon', label: 'Carbon Credit MRV', icon: Leaf },
+  { id: 'carbon', label: 'Carbon & ESG', icon: Leaf },
 ];
 
 const fmtNgn = (n: number) => `₦${Math.round(Number(n || 0)).toLocaleString()}`;
@@ -657,6 +658,9 @@ const ResearchLabPage: React.FC = () => {
                 <div className="text-[11px] text-orange-700">≈ {fmtNgn(carbon.estimatedCarbonValueNgn)}</div>
               </div>
             </div>
+
+            {/* Carbon Emissions (CO2) & ESG Estimator (relocated from Reports) */}
+            <CarbonEsgEstimatorCard />
           </div>
         )}
       </div>
