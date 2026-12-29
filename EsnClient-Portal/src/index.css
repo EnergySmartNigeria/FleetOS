@@ -110,15 +110,19 @@ html.fleetos-dark header.sticky {
   border-color: #1e293b !important;
 }
 
-/* Subtle secondary surfaces, hardcoded pastel hex cards & table headers */
-html.fleetos-dark .bg-zinc-100,
-html.fleetos-dark .bg-zinc-100\/70,
-html.fleetos-dark .bg-gray-100,
-html.fleetos-dark .bg-slate-100,
-html.fleetos-dark .bg-neutral-50,
-html.fleetos-dark .bg-neutral-100,
-html.fleetos-dark .bg-stone-50,
-html.fleetos-dark .bg-stone-100,
+/* Catch ALL opacity-modified light neutral surfaces (/50, /60, /70, /80, /90) & bg-*-200 switchers */
+html.fleetos-dark [class*="bg-gray-50"],
+html.fleetos-dark [class*="bg-zinc-50"],
+html.fleetos-dark [class*="bg-slate-50"],
+html.fleetos-dark [class*="bg-neutral-50"],
+html.fleetos-dark [class*="bg-stone-50"],
+html.fleetos-dark [class*="bg-gray-100"],
+html.fleetos-dark [class*="bg-zinc-100"],
+html.fleetos-dark [class*="bg-slate-100"],
+html.fleetos-dark [class*="bg-neutral-100"],
+html.fleetos-dark [class*="bg-gray-200"],
+html.fleetos-dark [class*="bg-zinc-200"],
+html.fleetos-dark [class*="bg-slate-200"],
 html.fleetos-dark .bg-\[\#F3F4F6\],
 html.fleetos-dark .bg-\[\#F9FAFB\],
 html.fleetos-dark .bg-\[\#f6f5f2\],
@@ -127,62 +131,88 @@ html.fleetos-dark thead tr {
   background-color: #162033 !important;
 }
 
-/* Soft tinted alert/info/metric surfaces & hardcoded pastel hex boxes in dark mode */
-html.fleetos-dark .bg-orange-50,
-html.fleetos-dark .bg-orange-50\/50,
-html.fleetos-dark .bg-orange-100,
-html.fleetos-dark .bg-orange-100\/80,
-html.fleetos-dark .bg-amber-50,
-html.fleetos-dark .bg-amber-50\/50,
-html.fleetos-dark .bg-amber-100,
-html.fleetos-dark .bg-yellow-50,
-html.fleetos-dark .bg-yellow-100,
+/* Catch ALL opacity-modified tinted alert/info/metric surfaces & light gradients */
+html.fleetos-dark [class*="bg-orange-50"],
+html.fleetos-dark [class*="bg-orange-100"],
+html.fleetos-dark [class*="bg-amber-50"],
+html.fleetos-dark [class*="bg-amber-100"],
+html.fleetos-dark [class*="bg-yellow-50"],
+html.fleetos-dark [class*="bg-yellow-100"],
 html.fleetos-dark .bg-\[\#FFF4E5\],
 html.fleetos-dark .bg-\[\#FFF8F3\] {
   background-color: rgba(234, 88, 12, 0.16) !important;
+  background-image: none !important;
 }
-html.fleetos-dark .bg-emerald-50,
-html.fleetos-dark .bg-emerald-100,
-html.fleetos-dark .bg-teal-50,
-html.fleetos-dark .bg-teal-100,
-html.fleetos-dark .bg-teal-100\/80,
-html.fleetos-dark .bg-green-50,
-html.fleetos-dark .bg-green-100,
-html.fleetos-dark .bg-green-100\/80,
+html.fleetos-dark [class*="bg-emerald-50"],
+html.fleetos-dark [class*="bg-emerald-100"],
+html.fleetos-dark [class*="bg-teal-50"],
+html.fleetos-dark [class*="bg-teal-100"],
+html.fleetos-dark [class*="bg-green-50"],
+html.fleetos-dark [class*="bg-green-100"],
 html.fleetos-dark .bg-\[\#F0FFF4\],
 html.fleetos-dark .bg-\[\#eafcf1\],
 html.fleetos-dark .bg-\[\#D1FAE5\] {
   background-color: rgba(16, 185, 129, 0.16) !important;
+  background-image: none !important;
 }
-html.fleetos-dark .bg-sky-50,
-html.fleetos-dark .bg-sky-100,
-html.fleetos-dark .bg-cyan-50,
-html.fleetos-dark .bg-cyan-100,
-html.fleetos-dark .bg-blue-50,
-html.fleetos-dark .bg-blue-100,
-html.fleetos-dark .bg-blue-100\/80,
-html.fleetos-dark .bg-indigo-50,
-html.fleetos-dark .bg-indigo-100,
-html.fleetos-dark .bg-indigo-100\/80,
-html.fleetos-dark .bg-violet-50,
-html.fleetos-dark .bg-violet-100,
-html.fleetos-dark .bg-violet-100\/80,
-html.fleetos-dark .bg-purple-50,
-html.fleetos-dark .bg-purple-100,
-html.fleetos-dark .bg-purple-100\/80,
+html.fleetos-dark [class*="bg-sky-50"],
+html.fleetos-dark [class*="bg-sky-100"],
+html.fleetos-dark [class*="bg-cyan-50"],
+html.fleetos-dark [class*="bg-cyan-100"],
+html.fleetos-dark [class*="bg-blue-50"],
+html.fleetos-dark [class*="bg-blue-100"],
+html.fleetos-dark [class*="bg-indigo-50"],
+html.fleetos-dark [class*="bg-indigo-100"],
+html.fleetos-dark [class*="bg-violet-50"],
+html.fleetos-dark [class*="bg-violet-100"],
+html.fleetos-dark [class*="bg-purple-50"],
+html.fleetos-dark [class*="bg-purple-100"],
 html.fleetos-dark .bg-\[\#F8F9FF\],
 html.fleetos-dark .bg-\[\#F4F6FF\],
 html.fleetos-dark .bg-\[\#F6F5FF\],
 html.fleetos-dark .bg-\[\#FCF5FF\] {
   background-color: rgba(56, 189, 248, 0.14) !important;
+  background-image: none !important;
 }
-html.fleetos-dark .bg-red-50,
-html.fleetos-dark .bg-red-50\/90,
-html.fleetos-dark .bg-red-100,
-html.fleetos-dark .bg-rose-50,
-html.fleetos-dark .bg-rose-50\/70,
-html.fleetos-dark .bg-rose-100 {
+html.fleetos-dark [class*="bg-red-50"],
+html.fleetos-dark [class*="bg-red-100"],
+html.fleetos-dark [class*="bg-rose-50"],
+html.fleetos-dark [class*="bg-rose-100"] {
   background-color: rgba(244, 63, 94, 0.16) !important;
+  background-image: none !important;
+}
+
+/* Override light gradient cards (from-white / from-*-50 / from-*-100) so they never render bright pastel in dark mode */
+html.fleetos-dark [class*="from-white"],
+html.fleetos-dark [class*="from-gray-50"],
+html.fleetos-dark [class*="from-slate-50"],
+html.fleetos-dark [class*="from-zinc-50"],
+html.fleetos-dark [class*="from-orange-50"],
+html.fleetos-dark [class*="from-orange-100"],
+html.fleetos-dark [class*="from-amber-50"],
+html.fleetos-dark [class*="from-emerald-50"],
+html.fleetos-dark [class*="from-blue-50"],
+html.fleetos-dark [class*="from-indigo-50"] {
+  background-image: none !important;
+  background-color: #162033 !important;
+}
+
+/* Prevent bright white hover flashes on dark buttons/cards/rows */
+html.fleetos-dark .hover\:bg-white:hover,
+html.fleetos-dark [class*="hover:bg-gray-50"]:hover,
+html.fleetos-dark [class*="hover:bg-zinc-50"]:hover,
+html.fleetos-dark [class*="hover:bg-gray-100"]:hover,
+html.fleetos-dark [class*="hover:bg-zinc-100"]:hover {
+  background-color: rgba(30, 41, 59, 0.85) !important;
+}
+
+/* Active tab buttons inside dark switchers (e.g. Driver Intelligence, Cards CSV/One card) */
+html.fleetos-dark [class*="bg-gray-200"] > button.bg-white,
+html.fleetos-dark [class*="bg-gray-100"] > button.bg-white,
+html.fleetos-dark [class*="bg-zinc-100"] > button.bg-white,
+html.fleetos-dark [class*="bg-zinc-200"] > button.bg-white {
+  background-color: #24344d !important;
+  color: #f8fafc !important;
 }
 
 /* Borders */
