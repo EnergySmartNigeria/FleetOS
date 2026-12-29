@@ -1,10 +1,11 @@
-import { Controller, Get, Post, Body, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Param, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Role } from '../common/enums/role.enum';
 import { ResearchLabService } from './research-lab.service';
+import { InnovationRadarService, InnovationStatus } from './innovation-radar.service';
 
 @ApiTags('Admin ESN Research & Engineering Lab')
 @ApiBearerAuth()
@@ -12,7 +13,10 @@ import { ResearchLabService } from './research-lab.service';
 @Roles(Role.ADMIN)
 @Controller('api/v1/admin/research-lab')
 export class AdminResearchLabController {
-  constructor(private readonly labService: ResearchLabService) {}
+  constructor(
+    private readonly labService: ResearchLabService,
+    private readonly innovationRadar: InnovationRadarService,
+  ) {}
 
   @Get('edge-kalman')
   @ApiOperation({ summary: 'Cross-fleet Kalman tank-slosh filter, offline buffer & voltage-surge monitor' })
@@ -60,5 +64,55 @@ export class AdminResearchLabController {
       variancePct ? Number(variancePct) : 15,
       fuelPriceShiftPct ? Number(fuelPriceShiftPct) : 0,
     );
+  }
+
+  @Get('innovation-radar')
+  @ApiOperation({ summary: 'Get personalized FleetOS Innovation & Breakthrough Radar brief for ESN Admin' })
+  getInnovationRadar(@Req() req: any, @Query('name') name?: string) {
+    const adminName = name || req?.user?.name || req?.user?.firstName || 'Uche';
+    return this.innovationRadar.getRadarFeed(adminName);
+  }
+
+  @Post('innovation-radar/scan')
+  @ApiOperation({ summary: 'Scan live global fleet/EV/telematics RSS feeds for fresh FleetOS breakthroughs' })
+  scanInnovationRadar() {
+    return this.innovationRadar.scanLiveTrends();
+  }
+
+  @Patch('innovation-radar/:id/status')
+  @ApiOperation({ summary: 'Update triage status (NEW | SAVED | BUILD_NEXT | DISMISSED) of an innovation item' })
+  updateInnovationStatus(
+    @Param('id') id: string,
+    @Body() body: { status: InnovationStatus },
+  ) {
+    return this.innovationRadar.updateItemStatus(id, body?.status || 'SAVED');
+  }
+
+  @Post('innovation-radar/ideas')
+  @ApiOperation({ summary: 'Log a custom executive innovation idea into the FleetOS Innovation Radar' })
+  addInnovationIdea(
+    @Body()
+    body: {
+      title: string;
+      category?: string;
+      summary: string;
+      fleetosImpact: string;
+      targetModule?: string;
+      sourceUrl?: string;
+      impactScore?: number;
+    },
+  ) {
+    return this.innovationRadar.addCustomIdea(body);
+  }
+
+  @Post('innovation-radar/email')
+  @ApiOperation({ summary: 'Email the personalized Innovation & Breakthrough brief to an admin email address' })
+  emailInnovationBrief(
+    @Req() req: any,
+    @Body() body: { email?: string; name?: string },
+  ) {
+    const targetEmail = (body?.email || req?.user?.email || '').trim();
+    const adminName = body?.name || req?.user?.name || 'Uche';
+    return this.innovationRadar.emailRadarBrief(targetEmail, adminName);
   }
 }

@@ -31,6 +31,7 @@ import AnalyticsPage from '../components/pages/AnalyticsPage';
 import ApiMonitorPage from '../components/pages/ApiMonitorPage';
 import ResearchEngineeringLabPage from '../components/pages/ResearchEngineeringLabPage';
 import AdminDeviceHealthPanel from '../components/dashboard/AdminDeviceHealthPanel';
+import InnovationDropInBanner from '../components/dashboard/InnovationDropInBanner';
 import { useAdminProduct } from '../context/AdminProductContext';
 import {
   apiService,
@@ -245,6 +246,19 @@ const Dashboard: React.FC = () => {
                   </>
                 ) : (
                   <>
+                {/* FleetOS Innovation Drop-In Banner */}
+                <InnovationDropInBanner
+                  adminName={(user as any)?.firstName || (user as any)?.name || 'Uche'}
+                  onOpenRadar={() => {
+                    try {
+                      sessionStorage.setItem('esn_admin_lab_tab', 'innovation');
+                    } catch {
+                      // ignore storage error
+                    }
+                    handleMenuItemClick('research-lab');
+                  }}
+                />
+
                 {/* Stats Row */}
                 <div className="dashboard-stats-row">
                   <StatsCard

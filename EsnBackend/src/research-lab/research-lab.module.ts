@@ -7,9 +7,11 @@ import { FuelQualityObservation } from './entities/fuel-quality-observation.enti
 import { EvBatteryTelemetry } from './entities/ev-battery-telemetry.entity';
 import { KalmanFuelFilterService } from './kalman-fuel-filter.service';
 import { FleetOptimizationService } from './fleet-optimization.service';
+import { InnovationRadarService } from './innovation-radar.service';
 import { ResearchLabService } from './research-lab.service';
 import { ResearchLabController } from './research-lab.controller';
 import { AdminResearchLabController } from './admin-research-lab.controller';
+import { EmailModule } from '../email/email.module';
 import { Vehicle } from '../fleet/entities/vehicle.entity';
 import { Driver } from '../fleet/entities/driver.entity';
 import { VehicleDocument } from '../fleet/entities/vehicle-document.entity';
@@ -44,9 +46,10 @@ import { Company } from '../users/entities/company.entity';
       RegionalFuelPrice,
       Company,
     ]),
+    EmailModule,
   ],
   controllers: [ResearchLabController, AdminResearchLabController],
-  providers: [KalmanFuelFilterService, FleetOptimizationService, ResearchLabService],
-  exports: [KalmanFuelFilterService, FleetOptimizationService, ResearchLabService],
+  providers: [KalmanFuelFilterService, FleetOptimizationService, InnovationRadarService, ResearchLabService],
+  exports: [KalmanFuelFilterService, FleetOptimizationService, InnovationRadarService, ResearchLabService],
 })
 export class ResearchLabModule {}

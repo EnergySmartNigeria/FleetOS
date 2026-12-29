@@ -1,11 +1,24 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Cpu, Droplets, Thermometer, Building2, FlaskConical, RefreshCw } from 'lucide-react';
+import { Cpu, Droplets, Thermometer, Building2, FlaskConical, RefreshCw, Sparkles, Globe, Mail, Plus, ExternalLink, Check, Bookmark, X } from 'lucide-react';
 import { apiService } from '../../services/api';
+import { useAuth } from '../../hooks/useAuth';
 
-type AdminLabTab = 'kalman' | 'purity' | 'battery' | 'industry' | 'experiments';
+type AdminLabTab = 'kalman' | 'purity' | 'battery' | 'industry' | 'experiments' | 'innovation';
 
 const ResearchEngineeringLabPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<AdminLabTab>('kalman');
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState<AdminLabTab>(() => {
+    try {
+      const saved = sessionStorage.getItem('esn_admin_lab_tab') as AdminLabTab | null;
+      if (saved && ['kalman', 'purity', 'battery', 'industry', 'experiments', 'innovation'].includes(saved)) {
+        sessionStorage.removeItem('esn_admin_lab_tab');
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return 'kalman';
+  });
   const [loading, setLoading] = useState(false);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -45,6 +58,24 @@ const ResearchEngineeringLabPage: React.FC = () => {
   const [expVariancePct, setExpVariancePct] = useState(15);
   const [expPriceShiftPct, setExpPriceShiftPct] = useState(20);
 
+  // Innovation Radar state
+  const [radar, setRadar] = useState<any>(null);
+  const [radarFilter, setRadarFilter] = useState<'ALL' | 'NEW' | 'BUILD_NEXT' | 'SAVED' | 'DISMISSED'>('ALL');
+  const [scanningTrends, setScanningTrends] = useState(false);
+  const [briefEmail, setBriefEmail] = useState<string>(() => (user as any)?.email || 'uche@energysmartng.com');
+  const [sendingBrief, setSendingBrief] = useState(false);
+  const [showIdeaForm, setShowIdeaForm] = useState(false);
+  const [ideaForm, setIdeaForm] = useState({
+    title: '',
+    category: 'Executive Idea',
+    targetModule: 'FleetOS Core',
+    summary: '',
+    fleetosImpact: '',
+    sourceUrl: '',
+  });
+
+  const adminFirstName = (user as any)?.firstName || (user as any)?.name || 'Uche';
+
   const loadTab = useCallback(async () => {
     setLoading(true);
     try {
@@ -58,13 +89,15 @@ const ResearchEngineeringLabPage: React.FC = () => {
         setIndustryData(await apiService.getAdminIndustryIntelligence());
       } else if (activeTab === 'experiments') {
         setExperiments(await apiService.getAdminAutomatedExperiments(expVariancePct, expPriceShiftPct));
+      } else if (activeTab === 'innovation') {
+        setRadar(await apiService.getAdminInnovationRadar(adminFirstName));
       }
     } catch (err: any) {
       setBanner({ type: 'error', text: err?.message || 'Failed to load ESN R&E Lab data.' });
     } finally {
       setLoading(false);
     }
-  }, [activeTab, selectedVehicleId, expVariancePct, expPriceShiftPct]);
+  }, [activeTab, selectedVehicleId, expVariancePct, expPriceShiftPct, adminFirstName]);
 
   useEffect(() => {
     loadTab();
@@ -124,6 +157,7 @@ const ResearchEngineeringLabPage: React.FC = () => {
           { id: 'battery' as const, label: 'Tropical EV Battery (35–45°C)', icon: Thermometer },
           { id: 'industry' as const, label: 'Industry & Service-Tier Index', icon: Building2 },
           { id: 'experiments' as const, label: 'Silent Experiments', icon: FlaskConical },
+          { id: 'innovation' as const, label: 'Innovation Radar', icon: Sparkles },
         ].map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.id;
@@ -567,6 +601,401 @@ const ResearchEngineeringLabPage: React.FC = () => {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 6: FLEETOS INNOVATION & BREAKTHROUGH RADAR */}
+      {activeTab === 'innovation' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Personalized Executive Drop-In Header */}
+          <div
+            style={{
+              background: 'linear-gradient(135deg, #0f172a 0%, #1e293b 100%)',
+              border: '1px solid #334155',
+              borderRadius: 12,
+              padding: '20px 22px',
+              color: '#f8fafc',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 14,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
+              <div style={{ maxWidth: 740 }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.07em', color: '#fb923c', marginBottom: 6 }}>
+                  <Sparkles size={13} /> ESN R&amp;E Intelligence · {radar?.editionWeek || 'Live Edition'}
+                </div>
+                <h2 style={{ margin: '0 0 6px 0', fontSize: 19, fontWeight: 800, color: '#ffffff', lineHeight: 1.35 }}>
+                  Fleet Innovation &amp; Breakthrough Drop-In
+                </h2>
+                <p style={{ margin: 0, fontSize: 12.5, color: '#cbd5e1', lineHeight: 1.5 }}>
+                  Curated fleet management trends, breakthroughs &amp; actionable ideas that can impact or upgrade FleetOS — scanning global telematics, EV/CNG, predictive maintenance, and mobility feeds every Monday (and on-demand).
+                </p>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <button
+                  onClick={async () => {
+                    setScanningTrends(true);
+                    setBanner(null);
+                    try {
+                      const res = await apiService.scanAdminInnovationRadar();
+                      setBanner({
+                        type: 'success',
+                        text: `Live web scan complete: ${res.addedCount} new breakthrough(s) added from ${res.scannedFeeds} industry feed(s).`,
+                      });
+                      await loadTab();
+                    } catch (err: any) {
+                      setBanner({ type: 'error', text: err?.message || 'Live web scan failed.' });
+                    } finally {
+                      setScanningTrends(false);
+                    }
+                  }}
+                  disabled={scanningTrends}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '8px 14px',
+                    borderRadius: 8,
+                    border: 'none',
+                    background: '#ea580c',
+                    color: '#ffffff',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: scanningTrends ? 'not-allowed' : 'pointer',
+                    opacity: scanningTrends ? 0.7 : 1,
+                  }}
+                >
+                  <Globe size={14} /> {scanningTrends ? 'Scanning Live Feeds...' : 'Scan Live Web Trends'}
+                </button>
+                <button
+                  onClick={() => setShowIdeaForm((v) => !v)}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '8px 14px',
+                    borderRadius: 8,
+                    border: '1px solid #475569',
+                    background: 'rgba(255,255,255,0.08)',
+                    color: '#f8fafc',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <Plus size={14} /> Log Custom Idea
+                </button>
+              </div>
+            </div>
+
+            {/* Email This Brief Bar */}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 10,
+                paddingTop: 12,
+                borderTop: '1px solid rgba(148,163,184,0.2)',
+              }}
+            >
+              <span style={{ fontSize: 12, color: '#cbd5e1', fontWeight: 600 }}>
+                Send this brief to email:
+              </span>
+              <input
+                type="email"
+                value={briefEmail}
+                onChange={(e) => setBriefEmail(e.target.value)}
+                placeholder="uche@energysmartng.com"
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: 7,
+                  border: '1px solid #475569',
+                  background: '#0f172a',
+                  color: '#f8fafc',
+                  fontSize: 12,
+                  minWidth: 230,
+                }}
+              />
+              <button
+                onClick={async () => {
+                  if (!briefEmail.trim()) return;
+                  setSendingBrief(true);
+                  setBanner(null);
+                  try {
+                    const res = await apiService.emailAdminInnovationBrief({
+                      email: briefEmail.trim(),
+                      name: adminFirstName,
+                    });
+                    setBanner({
+                      type: 'success',
+                      text: `Innovation brief (${res.itemCount} breakthroughs) emailed to ${res.to}.`,
+                    });
+                  } catch (err: any) {
+                    setBanner({ type: 'error', text: err?.message || 'Could not send email brief.' });
+                  } finally {
+                    setSendingBrief(false);
+                  }
+                }}
+                disabled={sendingBrief || !briefEmail.trim()}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '7px 12px',
+                  borderRadius: 7,
+                  border: '1px solid #fb923c',
+                  background: 'rgba(234,88,12,0.16)',
+                  color: '#fed7aa',
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: sendingBrief ? 'not-allowed' : 'pointer',
+                }}
+              >
+                <Mail size={13} /> {sendingBrief ? 'Sending...' : 'Email Me This Brief'}
+              </button>
+            </div>
+          </div>
+
+          {/* Optional Custom Executive Idea Form */}
+          {showIdeaForm && (
+            <div style={{ ...card, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
+              <div style={{ gridColumn: '1 / -1', fontSize: 13, fontWeight: 700, color: '#111827' }}>
+                Log a New FleetOS Innovation Idea
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#6b7280', marginBottom: 4 }}>Idea / Trend Title</label>
+                <input
+                  style={input}
+                  value={ideaForm.title}
+                  onChange={(e) => setIdeaForm({ ...ideaForm, title: e.target.value })}
+                  placeholder="e.g. Tire Pressure Monitoring (TPMS) Telemetry Alerts"
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#6b7280', marginBottom: 4 }}>Target FleetOS Module</label>
+                <input
+                  style={input}
+                  value={ideaForm.targetModule}
+                  onChange={(e) => setIdeaForm({ ...ideaForm, targetModule: e.target.value })}
+                  placeholder="e.g. Maintenance & Vehicle Health"
+                />
+              </div>
+              <div>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#6b7280', marginBottom: 4 }}>Source Link (optional)</label>
+                <input
+                  style={input}
+                  value={ideaForm.sourceUrl}
+                  onChange={(e) => setIdeaForm({ ...ideaForm, sourceUrl: e.target.value })}
+                  placeholder="https://..."
+                />
+              </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#6b7280', marginBottom: 4 }}>What is the trend / breakthrough?</label>
+                <textarea
+                  rows={2}
+                  style={input}
+                  value={ideaForm.summary}
+                  onChange={(e) => setIdeaForm({ ...ideaForm, summary: e.target.value })}
+                  placeholder="Brief summary of the innovation..."
+                />
+              </div>
+              <div style={{ gridColumn: '1 / -1' }}>
+                <label style={{ display: 'block', fontSize: 11, fontWeight: 600, color: '#6b7280', marginBottom: 4 }}>How can this improve FleetOS?</label>
+                <textarea
+                  rows={2}
+                  style={input}
+                  value={ideaForm.fleetosImpact}
+                  onChange={(e) => setIdeaForm({ ...ideaForm, fleetosImpact: e.target.value })}
+                  placeholder="Concrete value for ESN clients..."
+                />
+              </div>
+              <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 8 }}>
+                <button
+                  onClick={async () => {
+                    if (!ideaForm.title.trim() || !ideaForm.summary.trim() || !ideaForm.fleetosImpact.trim()) {
+                      setBanner({ type: 'error', text: 'Please enter a title, summary, and FleetOS impact.' });
+                      return;
+                    }
+                    try {
+                      await apiService.addAdminInnovationIdea(ideaForm);
+                      setIdeaForm({ title: '', category: 'Executive Idea', targetModule: 'FleetOS Core', summary: '', fleetosImpact: '', sourceUrl: '' });
+                      setShowIdeaForm(false);
+                      setBanner({ type: 'success', text: 'Custom idea logged and marked Build Next.' });
+                      await loadTab();
+                    } catch (err: any) {
+                      setBanner({ type: 'error', text: err?.message || 'Failed to save idea.' });
+                    }
+                  }}
+                  style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#ea580c', color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Save to Innovation Radar
+                </button>
+                <button
+                  onClick={() => setShowIdeaForm(false)}
+                  style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #d1d5db', background: '#fff', color: '#374151', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Filter Strip (Clean flat tabs, no pills) */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 18, borderBottom: '1px solid #e5e7eb' }}>
+              {[
+                { key: 'ALL' as const, label: `All (${radar?.stats?.total ?? 0})` },
+                { key: 'NEW' as const, label: `New (${radar?.stats?.newCount ?? 0})` },
+                { key: 'BUILD_NEXT' as const, label: `Build Next (${radar?.stats?.buildNextCount ?? 0})` },
+                { key: 'SAVED' as const, label: `Saved (${radar?.stats?.savedCount ?? 0})` },
+                { key: 'DISMISSED' as const, label: 'Dismissed' },
+              ].map((f) => (
+                <button
+                  key={f.key}
+                  onClick={() => setRadarFilter(f.key)}
+                  style={{
+                    padding: '6px 0 8px',
+                    border: 'none',
+                    borderBottom: radarFilter === f.key ? '2px solid #ea580c' : '2px solid transparent',
+                    background: 'transparent',
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: radarFilter === f.key ? '#ea580c' : '#6b7280',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <div style={{ fontSize: 12, color: '#6b7280' }}>
+              {radar?.stats?.liveWebCount ?? 0} live web trend(s) · Auto-scans every Monday 08:00 WAT
+            </div>
+          </div>
+
+          {/* Breakthrough Cards */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 14 }}>
+            {(radar?.items || [])
+              .filter((item: any) => (radarFilter === 'ALL' ? item.status !== 'DISMISSED' : item.status === radarFilter))
+              .map((item: any) => (
+                <div key={item.id} style={{ ...card, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#ea580c', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        {item.category} · {item.targetModule}
+                      </span>
+                      <span style={{ fontSize: 11, fontWeight: 800, color: item.impactScore >= 90 ? '#059669' : '#2563eb' }}>
+                        Impact {item.impactScore}/100
+                      </span>
+                    </div>
+
+                    <h3 style={{ margin: 0, fontSize: 15, fontWeight: 800, color: '#111827', lineHeight: 1.35 }}>
+                      {item.title}
+                    </h3>
+
+                    <p style={{ margin: 0, fontSize: 12.5, color: '#4b5563', lineHeight: 1.55 }}>
+                      {item.summary}
+                    </p>
+
+                    <div
+                      style={{
+                        background: '#fff7ed',
+                        border: '1px solid #fed7aa',
+                        borderRadius: 8,
+                        padding: '10px 12px',
+                        fontSize: 12,
+                        color: '#9a3412',
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      <strong>How this upgrades FleetOS:</strong> {item.fleetosImpact}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, paddingTop: 10, borderTop: '1px solid #f3f4f6' }}>
+                    <div style={{ fontSize: 11, color: '#6b7280', display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span>{item.sourceName}</span>
+                      {item.sourceUrl && (
+                        <a
+                          href={item.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: '#ea580c', fontWeight: 700, textDecoration: 'none' }}
+                        >
+                          Source <ExternalLink size={11} />
+                        </a>
+                      )}
+                    </div>
+
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button
+                        onClick={async () => {
+                          await apiService.updateAdminInnovationStatus(item.id, 'BUILD_NEXT');
+                          await loadTab();
+                        }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '5px 9px',
+                          borderRadius: 6,
+                          border: item.status === 'BUILD_NEXT' ? '1px solid #059669' : '1px solid #d1d5db',
+                          background: item.status === 'BUILD_NEXT' ? '#ecfdf5' : '#ffffff',
+                          color: item.status === 'BUILD_NEXT' ? '#047857' : '#374151',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Check size={12} /> Build Next
+                      </button>
+                      <button
+                        onClick={async () => {
+                          await apiService.updateAdminInnovationStatus(item.id, 'SAVED');
+                          await loadTab();
+                        }}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '5px 9px',
+                          borderRadius: 6,
+                          border: item.status === 'SAVED' ? '1px solid #2563eb' : '1px solid #d1d5db',
+                          background: item.status === 'SAVED' ? '#eff6ff' : '#ffffff',
+                          color: item.status === 'SAVED' ? '#1d4ed8' : '#374151',
+                          fontSize: 11,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <Bookmark size={12} /> Save
+                      </button>
+                      <button
+                        onClick={async () => {
+                          await apiService.updateAdminInnovationStatus(item.id, 'DISMISSED');
+                          await loadTab();
+                        }}
+                        title="Dismiss"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          padding: '5px 7px',
+                          borderRadius: 6,
+                          border: '1px solid #e5e7eb',
+                          background: '#ffffff',
+                          color: '#9ca3af',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
           </div>
         </div>
       )}

@@ -1543,6 +1543,53 @@ class ApiService {
     });
   }
 
+  async getAdminInnovationRadar<T = any>(name?: string): Promise<T> {
+    const qs = name ? `?name=${encodeURIComponent(name)}` : '';
+    return this.request<T>({
+      method: 'GET',
+      url: `admin/research-lab/innovation-radar${qs}`,
+    });
+  }
+
+  async scanAdminInnovationRadar<T = any>(): Promise<T> {
+    return this.request<T>({
+      method: 'POST',
+      url: 'admin/research-lab/innovation-radar/scan',
+    });
+  }
+
+  async updateAdminInnovationStatus<T = any>(id: string, status: 'NEW' | 'SAVED' | 'BUILD_NEXT' | 'DISMISSED'): Promise<T> {
+    return this.request<T>({
+      method: 'PATCH',
+      url: `admin/research-lab/innovation-radar/${encodeURIComponent(id)}/status`,
+      data: { status },
+    });
+  }
+
+  async addAdminInnovationIdea<T = any>(payload: {
+    title: string;
+    category?: string;
+    summary: string;
+    fleetosImpact: string;
+    targetModule?: string;
+    sourceUrl?: string;
+    impactScore?: number;
+  }): Promise<T> {
+    return this.request<T>({
+      method: 'POST',
+      url: 'admin/research-lab/innovation-radar/ideas',
+      data: payload,
+    });
+  }
+
+  async emailAdminInnovationBrief<T = any>(payload: { email?: string; name?: string }): Promise<T> {
+    return this.request<T>({
+      method: 'POST',
+      url: 'admin/research-lab/innovation-radar/email',
+      data: payload,
+    });
+  }
+
   async getApiMonitorLogs<T = any>(queryString: string): Promise<T> {
     return this.request<T>({
       method: 'GET',
