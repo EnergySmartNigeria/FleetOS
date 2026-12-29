@@ -208,9 +208,9 @@ export class NationalDatasetsService {
         matchedDir = dirById.get(String(tx.spo_station_id));
       }
 
-      // (b) IoT GPS proximity match against Fuel Station Directory (<= 650m)
+      // (b) IoT GPS proximity match against Fuel Station Directory (<= 1,000m / 1 km)
       if (!matchedDir && tx.gps_lat != null && tx.gps_lng != null && dirWithGps.length > 0) {
-        let bestDist = 650;
+        let bestDist = 1000;
         for (const fs of dirWithGps) {
           const d = this.haversineMeters(Number(tx.gps_lat), Number(tx.gps_lng), Number(fs.lat), Number(fs.lng));
           if (d <= bestDist) {
@@ -224,7 +224,8 @@ export class NationalDatasetsService {
       const rawCandidate = String(tx.spo_station_name || tx.meta_station || tx.merchant_name || '')
         .replace(/\s*[—-]\s*Confirm Name$/i, '')
         .trim();
-      if (!matchedDir && rawCandidate && !blockedRegex.test(rawCandidate)) {
+      const isGenericStreetPlaceholder = /^fuel\s*station\s*\(/i.test(rawCandidate);
+      if (!matchedDir && rawCandidate && !isGenericStreetPlaceholder && !blockedRegex.test(rawCandidate)) {
         const normCand = rawCandidate.toLowerCase();
         for (const fs of directory) {
           const fsName = String(fs.name || '').toLowerCase();
@@ -235,7 +236,8 @@ export class NationalDatasetsService {
         }
       }
 
-      // Decide canonical station name (prefer curated Fuel Station Directory!)
+      // Decide canonical station name (prefer curated Fuel Station Directory, never include generic "Fuel Station (...)"!)
+      const knownFuelBrandRegex = /(TOTAL|MRS|NNPC|CONOIL|MOBIL|ARDOVA|ETERNA|RAINOIL|BOVAS|MATRIX|NEPAL|FORTE|OANDO|RANO|NIPCO|SHAFA|HEYDEN|NORTHWEST|PRUDENT|PINNACLE|PETROL|ENERG|OIL|GAS|FILLING|FUEL)/i;
       let finalName = '';
       let finalState: string | null = null;
       let verified = false;
@@ -249,12 +251,20 @@ export class NationalDatasetsService {
       } else if (
         tx.spo_station_name &&
         !blockedRegex.test(tx.spo_station_name) &&
-        !String(tx.spo_station_name).toLowerCase().startsWith('fuel station (')
+        !/^fuel\s*station\s*\(/i.test(String(tx.spo_station_name).trim())
       ) {
         finalName = String(tx.spo_station_name).replace(/\s*[—-]\s*Confirm Name$/i, '').trim();
         finalState = tx.spo_station_state || null;
+      } else if (
+        rawCandidate &&
+        !isGenericStreetPlaceholder &&
+        !blockedRegex.test(rawCandidate) &&
+        knownFuelBrandRegex.test(rawCandidate)
+      ) {
+        finalName = rawCandidate;
+        finalState = tx.spo_station_state || null;
       } else {
-        // Skip unresolved non-station POS aggregators / unverified terminals
+        // Skip unresolved non-station POS aggregators & generic "Fuel Station (...)" placeholders
         continue;
       }
 
