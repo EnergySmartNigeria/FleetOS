@@ -327,6 +327,15 @@ export class FleetOptimizationService {
     const savingsNgn = Math.max(0, naiveCostNgn - optimalCostNgn);
     const savingsPct = naiveCostNgn > 0 ? Number(((savingsNgn / naiveCostNgn) * 100).toFixed(1)) : 0;
 
+    // Build explicit 1-to-1 Supply = 1 / Demand = 1 binary verification matrix
+    const binaryMatrix: number[][] = vehicles.map((_, i) =>
+      trips.map((__, j) => (rowToCol[i] === j ? 1 : 0)),
+    );
+    const rowSums = binaryMatrix.map((row) => row.reduce((a, b) => a + b, 0));
+    const colSums = trips.map((_, j) => binaryMatrix.reduce((sum, row) => sum + (row[j] || 0), 0));
+    const unassignedVehicles = vehicles.filter((_, i) => rowSums[i] === 0).map((v) => v.plateNumber);
+    const unassignedTrips = trips.filter((_, j) => colSums[j] === 0).map((t) => t.title);
+
     return {
       algorithm: 'Hungarian Algorithm (Kuhn-Munkres O(n³))',
       unitPrices,
@@ -336,6 +345,21 @@ export class FleetOptimizationService {
       savingsNgn,
       savingsPct,
       costMatrix,
+      constraintCheck: {
+        supplyPerVehicle: 1,
+        demandPerTrip: 1,
+        isBalanced: vehicles.length === trips.length,
+        vehicleCount: vehicles.length,
+        tripCount: trips.length,
+        matchedCount: assignments.length,
+        vehicleLabels: vehicles.map((v) => v.plateNumber),
+        tripLabels: trips.map((t) => t.title),
+        binaryMatrix,
+        rowSums,
+        colSums,
+        unassignedVehicles,
+        unassignedTrips,
+      },
     };
   }
 

@@ -217,6 +217,107 @@ const DispatchTransportOptimizerPanel: React.FC = () => {
                 </tbody>
               </table>
             </div>
+
+            {/* 1-to-1 Constraint Verification Matrix (Supply = 1, Demand = 1) + Explanatory Note */}
+            {assignResult.constraintCheck && (
+              <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-gray-900">
+                    1-to-1 Constraint Verification (Supply = 1 · Demand = 1)
+                  </div>
+                  <div className="text-[11px] font-semibold text-emerald-600">
+                    {assignResult.constraintCheck.isBalanced
+                      ? `Balanced (${assignResult.constraintCheck.vehicleCount} × ${assignResult.constraintCheck.tripCount}) — Every Supply & Demand = 1 Met`
+                      : `Unbalanced (${assignResult.constraintCheck.vehicleCount} Vehicles vs ${assignResult.constraintCheck.tripCount} Trips) — Auto-Padded · ${assignResult.constraintCheck.matchedCount} Matched`}
+                  </div>
+                </div>
+
+                <p className="text-[11.5px] leading-relaxed text-gray-600">
+                  <strong>Note:</strong> In the Assignment Problem, every vehicle has <strong>Supply = 1</strong> (assigned to at most one trip) and every trip has <strong>Demand = 1</strong> (covered by at most one vehicle), with binary decision values <code className="font-mono">x = 1</code> (assigned) or <code className="font-mono">0</code> (not assigned). When the number of vehicles does not equal the number of trips, FleetOS automatically pads the cost matrix to square so the Hungarian solver stays balanced, then flags any standby vehicles or unassigned trips below.
+                </p>
+
+                <div className="overflow-x-auto border border-gray-200 rounded-lg bg-white">
+                  <table className="w-full text-[11px]">
+                    <thead>
+                      <tr className="bg-gray-50 border-b border-gray-200 text-left text-gray-500">
+                        <th className="px-3 py-2">Vehicle (Supply = 1)</th>
+                        {(assignResult.constraintCheck.tripLabels || []).map((tLabel: string, j: number) => (
+                          <th key={j} className="px-3 py-2 text-center max-w-[140px] truncate" title={tLabel}>
+                            {tLabel}
+                          </th>
+                        ))}
+                        <th className="px-3 py-2 text-right">Row Sum (Supply)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(assignResult.constraintCheck.binaryMatrix || []).map((row: number[], i: number) => {
+                        const rowSum = assignResult.constraintCheck.rowSums?.[i] ?? 0;
+                        return (
+                          <tr key={i} className="border-b border-gray-100">
+                            <td className="px-3 py-2 font-bold text-gray-900">
+                              {assignResult.constraintCheck.vehicleLabels?.[i]}
+                            </td>
+                            {row.map((val, j) => (
+                              <td
+                                key={j}
+                                className={`px-3 py-2 text-center font-mono ${
+                                  val === 1 ? 'font-extrabold text-emerald-600 bg-emerald-50/70' : 'text-gray-400'
+                                }`}
+                              >
+                                {val === 1 ? '1 ✓' : '0'}
+                              </td>
+                            ))}
+                            <td
+                              className={`px-3 py-2 text-right font-bold ${
+                                rowSum === 1 ? 'text-emerald-600' : 'text-amber-600'
+                              }`}
+                            >
+                              {rowSum} / 1 {rowSum === 1 ? 'Met' : '(Standby)'}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                    <tfoot>
+                      <tr className="bg-gray-50 border-t border-gray-200 font-bold">
+                        <td className="px-3 py-2 text-gray-600">Col Sum (Demand = 1)</td>
+                        {(assignResult.constraintCheck.colSums || []).map((cSum: number, j: number) => (
+                          <td
+                            key={j}
+                            className={`px-3 py-2 text-center ${
+                              cSum === 1 ? 'text-emerald-600' : 'text-amber-600'
+                            }`}
+                          >
+                            {cSum} / 1 {cSum === 1 ? 'Met' : '(Open)'}
+                          </td>
+                        ))}
+                        <td className="px-3 py-2 text-right text-gray-700">
+                          {assignResult.constraintCheck.matchedCount} / {Math.max(assignResult.constraintCheck.vehicleCount, assignResult.constraintCheck.tripCount)}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+
+                {((assignResult.constraintCheck.unassignedVehicles || []).length > 0 ||
+                  (assignResult.constraintCheck.unassignedTrips || []).length > 0) && (
+                  <div className="flex flex-wrap gap-4 text-[11px] pt-1">
+                    {(assignResult.constraintCheck.unassignedVehicles || []).length > 0 && (
+                      <div className="text-amber-700 font-medium">
+                        <strong>Standby Vehicles (0 trips):</strong>{' '}
+                        {assignResult.constraintCheck.unassignedVehicles.join(', ')}
+                      </div>
+                    )}
+                    {(assignResult.constraintCheck.unassignedTrips || []).length > 0 && (
+                      <div className="text-amber-700 font-medium">
+                        <strong>Unassigned Trips (needs vehicle):</strong>{' '}
+                        {assignResult.constraintCheck.unassignedTrips.join(', ')}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </>
         )}
       </div>
