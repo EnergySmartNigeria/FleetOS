@@ -121,50 +121,165 @@ export class NationalDatasetsService {
     };
   }
 
-  // 2. Station-Level Performance & Integrity Data
+  private haversineMeters(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const R = 6371000;
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  // 2. Station-Level Performance & Integrity Data (IoT GPS + Fuel Station Directory Matched)
   private async buildDataset2StationPerformance() {
-    const stationTraffic = await this.safeQuery(`
-      WITH resolved_tx AS (
-        SELECT
-          t.id,
-          t.amount,
-          t."createdAt",
-          COALESCE(NULLIF(v."currentFuelConsumption"::float, 0), NULLIF(v."fuelBaseline"::float, 0)) AS l_per_100km,
-          CASE
-            WHEN NULLIF(TRIM(spo."stationName"), '') IS NOT NULL
-              AND LOWER(TRIM(spo."stationName")) NOT LIKE 'fuel station (%'
-              THEN TRIM(REGEXP_REPLACE(spo."stationName", '\\s*[—-]\\s*Confirm Name$', '', 'i'))
-            WHEN NULLIF(TRIM(t.metadata->>'station'), '') IS NOT NULL
-              AND LOWER(TRIM(t.metadata->>'station')) NOT LIKE 'fuel station (%'
-              THEN TRIM(t.metadata->>'station')
-            WHEN NULLIF(TRIM(t.metadata->>'stationName'), '') IS NOT NULL
-              AND LOWER(TRIM(t.metadata->>'stationName')) NOT LIKE 'fuel station (%'
-              THEN TRIM(t.metadata->>'stationName')
-            WHEN NULLIF(TRIM(spo."stationName"), '') IS NOT NULL
-              THEN TRIM(REGEXP_REPLACE(spo."stationName", '\\s*[—-]\\s*Confirm Name$', '', 'i'))
-            ELSE NULLIF(TRIM(t."merchantName"), '')
-          END AS resolved_name
-        FROM transactions t
-        LEFT JOIN station_price_observations spo ON spo."transactionId"::text = t.id::text
-        LEFT JOIN onafriq_cards oc ON oc."onafriqAccountId" = t."onafriqAccountId"
-        LEFT JOIN vehicles v ON v.id::text = COALESCE(t."vehicleId"::text, oc."vehicleId"::text)
-      )
-      SELECT
-        resolved_name AS station_name,
-        COUNT(*)::int AS tx_count,
-        COALESCE(SUM(ABS(amount::float)), 0)::float AS total_spend_ngn,
-        COALESCE(AVG(ABS(amount::float)), 0)::float AS avg_ticket_ngn,
-        AVG(l_per_100km) AS avg_l_per_100km,
-        MAX("createdAt") AS last_visit
-      FROM resolved_tx
-      WHERE resolved_name IS NOT NULL
-        AND resolved_name <> ''
-        AND UPPER(resolved_name) <> 'N/A'
-        AND UPPER(resolved_name) NOT SIMILAR TO '%(OPAY|MONIEPOINT|PALMPAY|HYDROGEN PAYMENT|PAYSTACK|FLUTTERWAVE|INTERSWITCH|NOMBA|KUDI|TEAMAPT|WALLET|TRANSFER|SHOPPING|SUPERMARKET|SUPERSAVER|PHARMACY|HOTEL|RESTAURANT)%'
-      GROUP BY resolved_name
-      ORDER BY tx_count DESC, total_spend_ngn DESC
-      LIMIT 25
+    const directory = await this.safeQuery(`
+      SELECT id, name, brand, state, city, location, latitude::float AS lat, longitude::float AS lng
+      FROM fuel_stations
+      WHERE COALESCE(UPPER("stationType"), 'FUEL') IN ('FUEL', 'HYBRID', '')
     `);
+
+    const dirById = new Map<string, any>();
+    const dirWithGps: any[] = [];
+    for (const fs of directory) {
+      dirById.set(String(fs.id), fs);
+      if (fs.lat != null && fs.lng != null && !Number.isNaN(Number(fs.lat)) && !Number.isNaN(Number(fs.lng))) {
+        dirWithGps.push(fs);
+      }
+    }
+
+    const txRows = await this.safeQuery(`
+      SELECT
+        t.id,
+        ABS(t.amount::float) AS amount_ngn,
+        t."createdAt" AS tx_at,
+        t."merchantName" AS merchant_name,
+        t.metadata->>'station' AS meta_station,
+        spo."stationId" AS spo_station_id,
+        spo."stationName" AS spo_station_name,
+        spo."stationState" AS spo_station_state,
+        COALESCE(NULLIF(v."currentFuelConsumption"::float, 0), NULLIF(v."fuelBaseline"::float, 0)) AS l_per_100km,
+        COALESCE(tl.latitude::float, v."lastLatitude"::float) AS gps_lat,
+        COALESCE(tl.longitude::float, v."lastLongitude"::float) AS gps_lng
+      FROM transactions t
+      LEFT JOIN station_price_observations spo ON spo."transactionId"::text = t.id::text
+      LEFT JOIN onafriq_cards oc ON oc."onafriqAccountId" = t."onafriqAccountId"
+      LEFT JOIN vehicles v ON v.id::text = COALESCE(t."vehicleId"::text, oc."vehicleId"::text)
+      LEFT JOIN LATERAL (
+        SELECT latitude, longitude
+        FROM telemetry_logs
+        WHERE "vehicleId"::text = v.id::text
+          AND timestamp BETWEEN t."createdAt" - INTERVAL '45 minutes' AND t."createdAt" + INTERVAL '45 minutes'
+          AND latitude IS NOT NULL AND longitude IS NOT NULL
+        ORDER BY ABS(EXTRACT(EPOCH FROM (timestamp - t."createdAt"))) ASC
+        LIMIT 1
+      ) tl ON TRUE
+      WHERE (
+        UPPER(COALESCE(t.type::text, '')) LIKE '%DEBIT%'
+        OR UPPER(COALESCE(t.type::text, '')) LIKE '%PURCHASE%'
+        OR UPPER(COALESCE(t.type::text, '')) LIKE '%FUEL%'
+        OR UPPER(COALESCE(t.type::text, '')) LIKE '%SPEND%'
+      )
+      ORDER BY t."createdAt" DESC
+      LIMIT 400
+    `);
+
+    const blockedRegex = /(OPAY|MONIEPOINT|PALMPAY|HYDROGEN PAYMENT|PAYSTACK|FLUTTERWAVE|INTERSWITCH|NOMBA|KUDI|TEAMAPT|WALLET|TRANSFER|SHOPPING|SUPERMARKET|SUPERSAVER|PHARMACY|HOTEL|RESTAURANT)/i;
+
+    const buckets = new Map<
+      string,
+      {
+        stationName: string;
+        state: string | null;
+        txCount: number;
+        totalSpendNgn: number;
+        l100Samples: number[];
+        lastVisit: string;
+        directoryVerified: boolean;
+      }
+    >();
+
+    for (const tx of txRows) {
+      let matchedDir: any = null;
+
+      // (a) Direct fuel_stations directory ID from station_price_observations
+      if (tx.spo_station_id && dirById.has(String(tx.spo_station_id))) {
+        matchedDir = dirById.get(String(tx.spo_station_id));
+      }
+
+      // (b) IoT GPS proximity match against Fuel Station Directory (<= 650m)
+      if (!matchedDir && tx.gps_lat != null && tx.gps_lng != null && dirWithGps.length > 0) {
+        let bestDist = 650;
+        for (const fs of dirWithGps) {
+          const d = this.haversineMeters(Number(tx.gps_lat), Number(tx.gps_lng), Number(fs.lat), Number(fs.lng));
+          if (d <= bestDist) {
+            bestDist = d;
+            matchedDir = fs;
+          }
+        }
+      }
+
+      // (c) Fuzzy name match against Fuel Station Directory
+      const rawCandidate = String(tx.spo_station_name || tx.meta_station || tx.merchant_name || '')
+        .replace(/\s*[—-]\s*Confirm Name$/i, '')
+        .trim();
+      if (!matchedDir && rawCandidate && !blockedRegex.test(rawCandidate)) {
+        const normCand = rawCandidate.toLowerCase();
+        for (const fs of directory) {
+          const fsName = String(fs.name || '').toLowerCase();
+          if (fsName && (normCand.includes(fsName) || fsName.includes(normCand))) {
+            matchedDir = fs;
+            break;
+          }
+        }
+      }
+
+      // Decide canonical station name (prefer curated Fuel Station Directory!)
+      let finalName = '';
+      let finalState: string | null = null;
+      let verified = false;
+
+      if (matchedDir) {
+        finalName = matchedDir.location && !String(matchedDir.name).includes('(')
+          ? `${matchedDir.name} (${matchedDir.city || matchedDir.state || 'Nigeria'})`
+          : String(matchedDir.name);
+        finalState = matchedDir.state || null;
+        verified = true;
+      } else if (
+        tx.spo_station_name &&
+        !blockedRegex.test(tx.spo_station_name) &&
+        !String(tx.spo_station_name).toLowerCase().startsWith('fuel station (')
+      ) {
+        finalName = String(tx.spo_station_name).replace(/\s*[—-]\s*Confirm Name$/i, '').trim();
+        finalState = tx.spo_station_state || null;
+      } else {
+        // Skip unresolved non-station POS aggregators / unverified terminals
+        continue;
+      }
+
+      const key = finalName.toLowerCase();
+      if (!buckets.has(key)) {
+        buckets.set(key, {
+          stationName: finalName,
+          state: finalState,
+          txCount: 0,
+          totalSpendNgn: 0,
+          l100Samples: [],
+          lastVisit: tx.tx_at,
+          directoryVerified: verified,
+        });
+      }
+      const b = buckets.get(key)!;
+      b.txCount += 1;
+      b.totalSpendNgn += Number(tx.amount_ngn || 0);
+      if (tx.l_per_100km && Number(tx.l_per_100km) > 0) {
+        b.l100Samples.push(Number(tx.l_per_100km));
+      }
+      if (tx.tx_at && (!b.lastVisit || new Date(tx.tx_at) > new Date(b.lastVisit))) {
+        b.lastVisit = tx.tx_at;
+      }
+    }
 
     const purityRows = await this.safeQuery(`
       SELECT
@@ -192,26 +307,33 @@ export class NationalDatasetsService {
     const fraudMap = new Map<string, number>();
     for (const f of fraudRows) fraudMap.set(f.station_key, Number(f.fraud_flags || 0));
 
-    const stations = stationTraffic.map((s: any) => {
-      const key = String(s.station_name || '').toLowerCase().trim();
-      const pur = purityMap.get(key);
-      const flags = fraudMap.get(key) || 0;
-      const purityScore = pur?.avg_purity ? Math.round(Number(pur.avg_purity)) : Math.max(70, 96 - flags * 8);
-      const l100 = s.avg_l_per_100km ? Number(s.avg_l_per_100km) : 0;
-      const telemetryKml = l100 > 0 ? Math.round((100 / l100) * 10) / 10 : null;
-      const impliedKmPerL = pur?.avg_kml ? Math.round(Number(pur.avg_kml) * 10) / 10 : telemetryKml;
-      return {
-        stationName: s.station_name,
-        txCount: Number(s.tx_count || 0),
-        totalSpendNgn: Math.round(Number(s.total_spend_ngn || 0)),
-        avgTicketNgn: Math.round(Number(s.avg_ticket_ngn || 0)),
-        impliedKmPerL,
-        purityScore,
-        fraudFlags: flags,
-        integrityGrade: flags === 0 && purityScore >= 90 ? 'A (Verified)' : flags <= 1 && purityScore >= 80 ? 'B (Monitor)' : 'C (Audit)',
-        lastVisit: s.last_visit,
-      };
-    });
+    const stations = Array.from(buckets.values())
+      .sort((a, b) => b.txCount - a.txCount || b.totalSpendNgn - a.totalSpendNgn)
+      .slice(0, 25)
+      .map((s) => {
+        const key = s.stationName.toLowerCase();
+        const pur = purityMap.get(key);
+        const flags = fraudMap.get(key) || 0;
+        const purityScore = pur?.avg_purity ? Math.round(Number(pur.avg_purity)) : Math.max(70, 96 - flags * 8);
+        const avgL100 = s.l100Samples.length
+          ? s.l100Samples.reduce((a, b) => a + b, 0) / s.l100Samples.length
+          : 0;
+        const telemetryKml = avgL100 > 0 ? Math.round((100 / avgL100) * 10) / 10 : null;
+        const impliedKmPerL = pur?.avg_kml ? Math.round(Number(pur.avg_kml) * 10) / 10 : telemetryKml;
+        return {
+          stationName: s.stationName,
+          state: s.state,
+          directoryVerified: s.directoryVerified,
+          txCount: s.txCount,
+          totalSpendNgn: Math.round(s.totalSpendNgn),
+          avgTicketNgn: s.txCount > 0 ? Math.round(s.totalSpendNgn / s.txCount) : 0,
+          impliedKmPerL,
+          purityScore,
+          fraudFlags: flags,
+          integrityGrade: flags === 0 && purityScore >= 90 ? 'A (Verified)' : flags <= 1 && purityScore >= 80 ? 'B (Monitor)' : 'C (Audit)',
+          lastVisit: s.lastVisit,
+        };
+      });
 
     return {
       id: 'station-performance-integrity',
