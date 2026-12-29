@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import DashboardLayout from '@/layouts/DashboardLayout';
+import PageHeader from '@/components/PageHeader';
 import { researchLabApi } from '@/services/researchLabApi';
 import {
   Activity,
@@ -117,7 +118,9 @@ const ResearchLabPage: React.FC = () => {
 
   return (
     <DashboardLayout>
-      <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto">
+      <PageHeader />
+      <main className="flex-1 overflow-y-auto">
+      <div className="p-4 sm:p-6 space-y-6 max-w-7xl mx-auto pb-12">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
@@ -657,6 +660,7 @@ const ResearchLabPage: React.FC = () => {
           </div>
         )}
       </div>
+      </main>
     </DashboardLayout>
   );
 };

@@ -182,7 +182,7 @@ html.fleetos-dark [class*="bg-rose-100"] {
   background-image: none !important;
 }
 
-/* Override light gradient cards (from-white / from-*-50 / from-*-100) so they never render bright pastel in dark mode */
+/* Override ALL light gradient cards (from-white / from-*-50 / from-*-100) so they never render bright pastel in dark mode */
 html.fleetos-dark [class*="from-white"],
 html.fleetos-dark [class*="from-gray-50"],
 html.fleetos-dark [class*="from-slate-50"],
@@ -190,9 +190,19 @@ html.fleetos-dark [class*="from-zinc-50"],
 html.fleetos-dark [class*="from-orange-50"],
 html.fleetos-dark [class*="from-orange-100"],
 html.fleetos-dark [class*="from-amber-50"],
+html.fleetos-dark [class*="from-yellow-50"],
 html.fleetos-dark [class*="from-emerald-50"],
+html.fleetos-dark [class*="from-green-50"],
+html.fleetos-dark [class*="from-teal-50"],
+html.fleetos-dark [class*="from-cyan-50"],
+html.fleetos-dark [class*="from-sky-50"],
 html.fleetos-dark [class*="from-blue-50"],
-html.fleetos-dark [class*="from-indigo-50"] {
+html.fleetos-dark [class*="from-indigo-50"],
+html.fleetos-dark [class*="from-violet-50"],
+html.fleetos-dark [class*="from-purple-50"],
+html.fleetos-dark [class*="from-pink-50"],
+html.fleetos-dark [class*="from-rose-50"],
+html.fleetos-dark [class*="from-red-50"] {
   background-image: none !important;
   background-color: #162033 !important;
 }
