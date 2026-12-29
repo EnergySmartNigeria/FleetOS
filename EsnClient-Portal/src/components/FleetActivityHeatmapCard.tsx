@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, Clock, Flame, MapPin, Moon, ShieldAlert, TrendingUp, X } from 'lucide-react';
 import api from '@/services/api';
+import { getPlatformTheme, subscribePlatformTheme } from '@/utils/platformTheme';
 
 interface FleetActivityHeatmapCardProps {
   vehicles: any[];
@@ -65,6 +66,11 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
   const [loadingRemote, setLoadingRemote] = useState(false);
   const [hoveredCell, setHoveredCell] = useState<CellBucket | null>(null);
   const [selectedAlertCell, setSelectedAlertCell] = useState<CellBucket | null>(null);
+  const [isDark, setIsDark] = useState<boolean>(() => getPlatformTheme() === 'dark');
+
+  useEffect(() => {
+    return subscribePlatformTheme((theme) => setIsDark(theme === 'dark'));
+  }, []);
 
   useEffect(() => {
     if (!selectedAlertCell) return;
@@ -330,28 +336,29 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
   }, [matrix]);
 
   const getCellColor = (count: number): string => {
-    if (count <= 0 || summary.maxVal <= 0) return '#f1f5f9';
+    if (count <= 0 || summary.maxVal <= 0) return isDark ? 'rgba(30, 41, 59, 0.72)' : '#f1f5f9';
     const ratio = count / summary.maxVal;
     if (layer === 'alerts') {
       if (ratio > 0.75) return '#be123c';
       if (ratio > 0.5) return '#e11d48';
-      if (ratio > 0.25) return '#fb7185';
-      return '#ffe4e6';
+      if (ratio > 0.25) return isDark ? 'rgba(244, 63, 94, 0.52)' : '#fb7185';
+      return isDark ? 'rgba(244, 63, 94, 0.24)' : '#ffe4e6';
     }
     if (accent === 'teal') {
-      if (ratio > 0.75) return '#115e59';
+      if (ratio > 0.75) return '#0f766e';
       if (ratio > 0.5) return '#0d9488';
-      if (ratio > 0.25) return '#5eead4';
-      return '#ccfbf1';
+      if (ratio > 0.25) return isDark ? 'rgba(20, 184, 166, 0.48)' : '#5eead4';
+      return isDark ? 'rgba(20, 184, 166, 0.22)' : '#ccfbf1';
     }
     if (ratio > 0.75) return '#c2410c';
-    if (ratio > 0.5) return '#f97316';
-    if (ratio > 0.25) return '#fdba74';
-    return '#ffedd5';
+    if (ratio > 0.5) return '#ea580c';
+    if (ratio > 0.25) return isDark ? 'rgba(249, 115, 22, 0.52)' : '#fdba74';
+    return isDark ? 'rgba(249, 115, 22, 0.24)' : '#ffedd5';
   };
 
   const getCellTextColor = (count: number): string => {
     if (count <= 0 || summary.maxVal <= 0) return 'text-zinc-400';
+    if (isDark) return 'text-white';
     return count / summary.maxVal > 0.5 ? 'text-white' : 'text-zinc-800';
   };
 
@@ -360,9 +367,15 @@ const FleetActivityHeatmapCard: React.FC<FleetActivityHeatmapCardProps> = ({
 
   const scaleSwatches =
     layer === 'alerts'
-      ? ['#f1f5f9', '#ffe4e6', '#fb7185', '#e11d48', '#be123c']
+      ? isDark
+        ? ['rgba(30,41,59,0.72)', 'rgba(244,63,94,0.24)', 'rgba(244,63,94,0.52)', '#e11d48', '#be123c']
+        : ['#f1f5f9', '#ffe4e6', '#fb7185', '#e11d48', '#be123c']
       : accent === 'teal'
-      ? ['#f1f5f9', '#ccfbf1', '#5eead4', '#0d9488', '#115e59']
+      ? isDark
+        ? ['rgba(30,41,59,0.72)', 'rgba(20,184,166,0.22)', 'rgba(20,184,166,0.48)', '#0d9488', '#0f766e']
+        : ['#f1f5f9', '#ccfbf1', '#5eead4', '#0d9488', '#115e59']
+      : isDark
+      ? ['rgba(30,41,59,0.72)', 'rgba(249,115,22,0.24)', 'rgba(249,115,22,0.52)', '#ea580c', '#c2410c']
       : ['#f1f5f9', '#ffedd5', '#fdba74', '#f97316', '#c2410c'];
 
   return (
