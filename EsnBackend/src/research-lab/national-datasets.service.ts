@@ -125,30 +125,32 @@ export class NationalDatasetsService {
   private async buildDataset2StationPerformance() {
     const stationTraffic = await this.safeQuery(`
       SELECT
-        COALESCE(
-          NULLIF(TRIM(spo."stationName"), ''),
-          NULLIF(TRIM(t.metadata->>'resolvedStationName'), ''),
-          NULLIF(TRIM(t.metadata->>'stationName'), ''),
-          NULLIF(TRIM(t.metadata->>'matchedStationName'), ''),
-          NULLIF(TRIM(t.metadata->>'fuelStationName'), ''),
-          NULLIF(TRIM(t."merchantName"), ''),
-          'Unknown Station'
-        ) AS station_name,
+        TRIM(REGEXP_REPLACE(
+          COALESCE(
+            NULLIF(TRIM(spo."stationName"), ''),
+            NULLIF(TRIM(t.metadata->>'station'), ''),
+            NULLIF(TRIM(t.metadata->>'stationName'), ''),
+            NULLIF(TRIM(t."merchantName"), ''),
+            'Unknown Station'
+          ),
+          '\\s*[—-]\\s*Confirm Name$', '', 'i'
+        )) AS station_name,
         COUNT(*)::int AS tx_count,
         COALESCE(SUM(ABS(t.amount::float)), 0)::float AS total_spend_ngn,
         COALESCE(AVG(ABS(t.amount::float)), 0)::float AS avg_ticket_ngn,
-        AVG(NULLIF(v."averageFuelConsumption"::float, 0)) AS avg_l_per_100km,
+        AVG(COALESCE(NULLIF(v."currentFuelConsumption"::float, 0), NULLIF(v."fuelBaseline"::float, 0))) AS avg_l_per_100km,
         MAX(t."createdAt") AS last_visit
       FROM transactions t
       LEFT JOIN station_price_observations spo ON spo."transactionId"::text = t.id::text
-      LEFT JOIN vehicles v ON v.id::text = t."vehicleId"::text
+      LEFT JOIN onafriq_cards oc ON oc."onafriqAccountId" = t."onafriqAccountId"
+      LEFT JOIN vehicles v ON v.id::text = COALESCE(t."vehicleId"::text, oc."vehicleId"::text)
       WHERE COALESCE(
         NULLIF(TRIM(spo."stationName"), ''),
-        NULLIF(TRIM(t.metadata->>'resolvedStationName'), ''),
-        NULLIF(TRIM(t.metadata->>'stationName'), ''),
+        NULLIF(TRIM(t.metadata->>'station'), ''),
         NULLIF(TRIM(t."merchantName"), ''),
         ''
       ) <> ''
+        AND UPPER(COALESCE(t."merchantName", '')) <> 'N/A'
       GROUP BY 1
       ORDER BY tx_count DESC, total_spend_ngn DESC
       LIMIT 25
@@ -226,8 +228,8 @@ export class NationalDatasetsService {
         COALESCE(year::text, '—') AS model_year,
         COALESCE(UPPER(TRIM("fuelType"::text)), 'PMS') AS fuel_type,
         COUNT(*)::int AS fleet_count,
-        AVG(NULLIF("averageFuelConsumption"::float, 0)) AS avg_l_per_100km,
-        COALESCE(SUM(COALESCE(mileage::float, 0)), 0)::float AS total_odometer_km
+        AVG(COALESCE(NULLIF("currentFuelConsumption"::float, 0), NULLIF("fuelBaseline"::float, 0))) AS avg_l_per_100km,
+        COALESCE(SUM(COALESCE("currentMileage"::float, "baseOdometer"::float, 0)), 0)::float AS total_odometer_km
       FROM vehicles
       GROUP BY
         COALESCE(NULLIF(TRIM(make), ''), 'Unspecified'),
