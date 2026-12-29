@@ -6,6 +6,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { Role } from '../common/enums/role.enum';
 import { ResearchLabService } from './research-lab.service';
 import { InnovationRadarService, InnovationStatus } from './innovation-radar.service';
+import { NationalDatasetsService } from './national-datasets.service';
 
 @ApiTags('Admin ESN Research & Engineering Lab')
 @ApiBearerAuth()
@@ -16,6 +17,7 @@ export class AdminResearchLabController {
   constructor(
     private readonly labService: ResearchLabService,
     private readonly innovationRadar: InnovationRadarService,
+    private readonly nationalDatasets: NationalDatasetsService,
   ) {}
 
   @Get('edge-kalman')
@@ -114,5 +116,11 @@ export class AdminResearchLabController {
     const targetEmail = (body?.email || req?.user?.email || '').trim();
     const adminName = body?.name || req?.user?.name || 'Uche';
     return this.innovationRadar.emailRadarBrief(targetEmail, adminName);
+  }
+
+  @Get('national-datasets')
+  @ApiOperation({ summary: 'Auto-populated 6 Core National Fleet & Energy Datasets gathered across FleetOS & FleetOS Lite' })
+  getNationalDatasets() {
+    return this.nationalDatasets.getAllSixDatasets();
   }
 }

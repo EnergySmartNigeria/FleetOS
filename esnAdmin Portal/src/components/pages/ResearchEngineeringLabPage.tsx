@@ -1,16 +1,17 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Cpu, Droplets, Thermometer, Building2, FlaskConical, RefreshCw, Sparkles, Globe, Mail, Plus, ExternalLink, Check, Bookmark, X } from 'lucide-react';
+import { Cpu, Droplets, Thermometer, Building2, FlaskConical, RefreshCw, Sparkles, Globe, Mail, Plus, ExternalLink, Check, Bookmark, X, Database } from 'lucide-react';
 import { apiService } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
+import NationalDatasetsPanel from '../dashboard/NationalDatasetsPanel';
 
-type AdminLabTab = 'kalman' | 'purity' | 'battery' | 'industry' | 'experiments' | 'innovation';
+type AdminLabTab = 'kalman' | 'purity' | 'battery' | 'industry' | 'experiments' | 'innovation' | 'datasets';
 
 const ResearchEngineeringLabPage: React.FC = () => {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<AdminLabTab>(() => {
     try {
       const saved = sessionStorage.getItem('esn_admin_lab_tab') as AdminLabTab | null;
-      if (saved && ['kalman', 'purity', 'battery', 'industry', 'experiments', 'innovation'].includes(saved)) {
+      if (saved && ['kalman', 'purity', 'battery', 'industry', 'experiments', 'innovation', 'datasets'].includes(saved)) {
         sessionStorage.removeItem('esn_admin_lab_tab');
         return saved;
       }
@@ -60,6 +61,7 @@ const ResearchEngineeringLabPage: React.FC = () => {
 
   // Innovation Radar state
   const [radar, setRadar] = useState<any>(null);
+  const [nationalDatasets, setNationalDatasets] = useState<any>(null);
   const [radarFilter, setRadarFilter] = useState<'ALL' | 'NEW' | 'BUILD_NEXT' | 'SAVED' | 'DISMISSED'>('ALL');
   const [scanningTrends, setScanningTrends] = useState(false);
   const [briefEmail, setBriefEmail] = useState<string>(() => (user as any)?.email || 'uche@energysmartng.com');
@@ -91,6 +93,8 @@ const ResearchEngineeringLabPage: React.FC = () => {
         setExperiments(await apiService.getAdminAutomatedExperiments(expVariancePct, expPriceShiftPct));
       } else if (activeTab === 'innovation') {
         setRadar(await apiService.getAdminInnovationRadar(adminFirstName));
+      } else if (activeTab === 'datasets') {
+        setNationalDatasets(await apiService.getAdminNationalDatasets());
       }
     } catch (err: any) {
       setBanner({ type: 'error', text: err?.message || 'Failed to load ESN R&E Lab data.' });
@@ -126,7 +130,7 @@ const ResearchEngineeringLabPage: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
           <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.08em', color: '#ea580c', marginBottom: 4 }}>
-            ESN HQ · Physical R&amp;E Lab &amp; Data Bureau
+            ESN-Admin · Physical R&amp;E Lab &amp; National Data Bureau
           </div>
           <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: '#111827' }}>ESN Research &amp; Engineering Lab</h1>
           <p style={{ margin: '4px 0 0', fontSize: 13, color: '#6b7280' }}>
@@ -158,6 +162,7 @@ const ResearchEngineeringLabPage: React.FC = () => {
           { id: 'industry' as const, label: 'Industry & Service-Tier Index', icon: Building2 },
           { id: 'experiments' as const, label: 'Silent Experiments', icon: FlaskConical },
           { id: 'innovation' as const, label: 'Innovation Radar', icon: Sparkles },
+          { id: 'datasets' as const, label: 'National Datasets (6)', icon: Database },
         ].map((t) => {
           const Icon = t.icon;
           const active = activeTab === t.id;
@@ -998,6 +1003,11 @@ const ResearchEngineeringLabPage: React.FC = () => {
               ))}
           </div>
         </div>
+      )}
+
+      {/* TAB 7: THE 6 NATIONAL DATASETS (AUTO-POPULATED) */}
+      {activeTab === 'datasets' && (
+        <NationalDatasetsPanel data={nationalDatasets} loading={loading} />
       )}
     </div>
   );

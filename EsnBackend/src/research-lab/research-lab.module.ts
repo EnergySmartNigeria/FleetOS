@@ -8,6 +8,7 @@ import { EvBatteryTelemetry } from './entities/ev-battery-telemetry.entity';
 import { KalmanFuelFilterService } from './kalman-fuel-filter.service';
 import { FleetOptimizationService } from './fleet-optimization.service';
 import { InnovationRadarService } from './innovation-radar.service';
+import { NationalDatasetsService } from './national-datasets.service';
 import { ResearchLabService } from './research-lab.service';
 import { ResearchLabController } from './research-lab.controller';
 import { AdminResearchLabController } from './admin-research-lab.controller';
@@ -49,7 +50,7 @@ import { Company } from '../users/entities/company.entity';
     EmailModule,
   ],
   controllers: [ResearchLabController, AdminResearchLabController],
-  providers: [KalmanFuelFilterService, FleetOptimizationService, InnovationRadarService, ResearchLabService],
-  exports: [KalmanFuelFilterService, FleetOptimizationService, InnovationRadarService, ResearchLabService],
+  providers: [KalmanFuelFilterService, FleetOptimizationService, InnovationRadarService, NationalDatasetsService, ResearchLabService],
+  exports: [KalmanFuelFilterService, FleetOptimizationService, InnovationRadarService, NationalDatasetsService, ResearchLabService],
 })
 export class ResearchLabModule {}

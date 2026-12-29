@@ -515,7 +515,7 @@ export class InnovationRadarService implements OnModuleInit {
           ${itemsHtml}
         </div>
         <div style="text-align: center; padding: 12px 0; font-size: 12px; color: #64748b;">
-          Open the <strong>ESN Admin Portal → ESN R&amp;E Lab → Innovation Radar</strong> to mark items as <em>Build Next</em> or scan live web trends.
+          Open <strong>ESN-Admin → ESN R&amp;E Lab → Innovation Radar</strong> to mark items as <em>Build Next</em> or scan live web trends.
         </div>
       </div>
     `;

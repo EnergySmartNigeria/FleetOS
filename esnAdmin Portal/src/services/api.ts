@@ -1590,6 +1590,13 @@ class ApiService {
     });
   }
 
+  async getAdminNationalDatasets<T = any>(): Promise<T> {
+    return this.request<T>({
+      method: 'GET',
+      url: 'admin/research-lab/national-datasets',
+    });
+  }
+
   async getApiMonitorLogs<T = any>(queryString: string): Promise<T> {
     return this.request<T>({
       method: 'GET',
