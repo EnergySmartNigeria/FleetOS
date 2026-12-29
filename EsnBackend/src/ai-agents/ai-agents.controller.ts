@@ -14,6 +14,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { AiAgentsService } from './ai-agents.service';
 import { AiBillingService } from './ai-billing.service';
+import { AiMultimodalService } from './ai-multimodal.service';
 import { CreditPackCode, CreditPaymentMethod } from './entities/ai-credit-request.entity';
 
 @ApiTags('Client AI Agents')
@@ -24,6 +25,7 @@ export class AiAgentsController {
     constructor(
         private readonly agentsService: AiAgentsService,
         private readonly billingService: AiBillingService,
+        private readonly multimodalService: AiMultimodalService,
     ) {}
 
     private ensureCompany(user: any): string {
@@ -94,6 +96,73 @@ export class AiAgentsController {
             userId: user.id,
             userRegion: user.region || null,
             question: body.question,
+        });
+    }
+
+    @Post('multimodal/fuel-receipt')
+    @ApiOperation({ summary: 'Multimodal Vision: verify fuel receipt or pump meter photo against card spend' })
+    async analyzeFuelReceipt(
+        @CurrentUser() user: any,
+        @Body()
+        body: {
+            imageDataUrl: string;
+            vehiclePlate?: string;
+            cardDebitAmountNgn?: number;
+            expectedFuelType?: string;
+        },
+    ) {
+        const companyId = this.ensureCompany(user);
+        return this.multimodalService.analyzeFuelReceipt({
+            companyId,
+            userId: user.id,
+            imageDataUrl: body.imageDataUrl,
+            vehiclePlate: body.vehiclePlate,
+            cardDebitAmountNgn: body.cardDebitAmountNgn,
+            expectedFuelType: body.expectedFuelType,
+        });
+    }
+
+    @Post('multimodal/dashcam-frame')
+    @ApiOperation({ summary: 'Multimodal Vision: inspect JC181 road/cabin dashcam frame for safety & refuel verification' })
+    async analyzeDashcamFrame(
+        @CurrentUser() user: any,
+        @Body()
+        body: {
+            imageDataUrl: string;
+            vehiclePlate?: string;
+            alarmType?: string;
+            speedKmh?: number;
+        },
+    ) {
+        const companyId = this.ensureCompany(user);
+        return this.multimodalService.analyzeDashcamFrame({
+            companyId,
+            userId: user.id,
+            imageDataUrl: body.imageDataUrl,
+            vehiclePlate: body.vehiclePlate,
+            alarmType: body.alarmType,
+            speedKmh: body.speedKmh,
+        });
+    }
+
+    @Post('multimodal/workshop-scan')
+    @ApiOperation({ summary: 'Multimodal Vision: extract mechanic invoice line items or inspect vehicle damage photo' })
+    async analyzeWorkshopScan(
+        @CurrentUser() user: any,
+        @Body()
+        body: {
+            imageDataUrl: string;
+            vehiclePlate?: string;
+            vehicleModel?: string;
+        },
+    ) {
+        const companyId = this.ensureCompany(user);
+        return this.multimodalService.analyzeWorkshopScan({
+            companyId,
+            userId: user.id,
+            imageDataUrl: body.imageDataUrl,
+            vehiclePlate: body.vehiclePlate,
+            vehicleModel: body.vehicleModel,
         });
     }
 

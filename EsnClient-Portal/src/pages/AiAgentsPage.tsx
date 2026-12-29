@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '@/layouts/DashboardLayout';
+import MultimodalVisionPanel from '@/components/MultimodalVisionPanel';
 import {
   approveProposal,
   askYourFleet,
@@ -235,7 +236,7 @@ const ACTION_ROUTE_MAP: Record<string, { label: string; path: string }> = {
 
 const AiAgentsPage: React.FC = () => {
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState<'queue' | 'ask' | 'activity'>('queue');
+  const [activeTab, setActiveTab] = useState<'queue' | 'ask' | 'vision' | 'activity'>('queue');
   const [proposals, setProposals] = useState<AiProposal[]>([]);
   const [briefing, setBriefing] = useState<AiProposal | null>(null);
   const [billing, setBilling] = useState<AiBillingStatus | null>(null);
@@ -609,6 +610,15 @@ const AiAgentsPage: React.FC = () => {
               {activeTab === 'ask' && <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-orange-500 rounded-full" />}
             </button>
             <button
+              onClick={() => setActiveTab('vision')}
+              className={`pb-3 relative transition-colors ${
+                activeTab === 'vision' ? 'text-orange-600' : 'text-gray-500 hover:text-gray-800'
+              }`}
+            >
+              Vision &amp; Multimodal
+              {activeTab === 'vision' && <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-orange-500 rounded-full" />}
+            </button>
+            <button
               onClick={() => setActiveTab('activity')}
               className={`pb-3 relative transition-colors ${
                 activeTab === 'activity' ? 'text-orange-600' : 'text-gray-500 hover:text-gray-800'
@@ -734,6 +744,9 @@ const AiAgentsPage: React.FC = () => {
               )}
             </div>
           )}
+
+          {/* TAB 2.5: Vision & Multimodal */}
+          {activeTab === 'vision' && <MultimodalVisionPanel />}
 
           {/* TAB 3: Activity & Usage Log */}
           {activeTab === 'activity' && (

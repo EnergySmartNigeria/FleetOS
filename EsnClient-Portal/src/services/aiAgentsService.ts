@@ -147,3 +147,40 @@ export const verifyPaystackCredits = async (reference: string) => {
   const res = await api.post('/client/ai-agents/credits/verify-paystack', { reference });
   return res.data;
 };
+
+export interface MultimodalVisionResponse<T = any> {
+  mode: 'FUEL_RECEIPT' | 'DASHCAM_FRAME' | 'WORKSHOP_SCAN';
+  model: string;
+  creditsDeducted: number;
+  usedByok: boolean;
+  analysis: T;
+}
+
+export const analyzeFuelReceiptImage = async (payload: {
+  imageDataUrl: string;
+  vehiclePlate?: string | undefined;
+  cardDebitAmountNgn?: number | undefined;
+  expectedFuelType?: string | undefined;
+}): Promise<MultimodalVisionResponse> => {
+  const res = await api.post('/client/ai-agents/multimodal/fuel-receipt', payload);
+  return res.data;
+};
+
+export const analyzeDashcamFrameImage = async (payload: {
+  imageDataUrl: string;
+  vehiclePlate?: string | undefined;
+  alarmType?: string | undefined;
+  speedKmh?: number | undefined;
+}): Promise<MultimodalVisionResponse> => {
+  const res = await api.post('/client/ai-agents/multimodal/dashcam-frame', payload);
+  return res.data;
+};
+
+export const analyzeWorkshopScanImage = async (payload: {
+  imageDataUrl: string;
+  vehiclePlate?: string | undefined;
+  vehicleModel?: string | undefined;
+}): Promise<MultimodalVisionResponse> => {
+  const res = await api.post('/client/ai-agents/multimodal/workshop-scan', payload);
+  return res.data;
+};

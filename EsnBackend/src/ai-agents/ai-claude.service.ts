@@ -76,6 +76,78 @@ export class AiClaudeService {
     }
 
     /**
+     * Executes a metered Claude Vision (Multimodal Image + Text) analysis for a tenant company.
+     */
+    async analyzeImage(params: {
+        companyId: string;
+        userId?: string | null;
+        agentName: string;
+        tier: ClaudeTier;
+        systemPrompt: string;
+        userPrompt: string;
+        imageBase64: string;
+        mediaType: 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif';
+        maxTokens?: number;
+    }): Promise<{ text: string; model: string; creditsDeducted: number; usedByok: boolean }> {
+        const { apiKey, usedByok, company } = await this.billingService.resolveExecutionCredentials(
+            params.companyId,
+        );
+        const model = this.getModelForTier(params.tier);
+
+        const client = new Anthropic({ apiKey });
+        const response = await client.messages.create({
+            model,
+            max_tokens: params.maxTokens || 1024,
+            system: params.systemPrompt,
+            messages: [
+                {
+                    role: 'user',
+                    content: [
+                        {
+                            type: 'image',
+                            source: {
+                                type: 'base64',
+                                media_type: params.mediaType,
+                                data: params.imageBase64,
+                            },
+                        },
+                        {
+                            type: 'text',
+                            text: params.userPrompt,
+                        },
+                    ],
+                },
+            ],
+        });
+
+        const text = response.content
+            .filter((block): block is Anthropic.TextBlock => block.type === 'text')
+            .map((block) => block.text)
+            .join('\n')
+            .trim();
+
+        const inputTokens = response.usage?.input_tokens || 0;
+        const outputTokens = response.usage?.output_tokens || 0;
+
+        const usageLog = await this.billingService.recordUsageAndDeduct({
+            company,
+            userId: params.userId,
+            agentName: params.agentName,
+            model,
+            inputTokens,
+            outputTokens,
+            usedByok,
+        });
+
+        return {
+            text,
+            model,
+            creditsDeducted: usageLog.creditsDeducted,
+            usedByok,
+        };
+    }
+
+    /**
      * Tool-use loop for "Ask Your Fleet" (Sonnet tier, metered once at end or summed across turns).
      */
     async runWithTools(params: {

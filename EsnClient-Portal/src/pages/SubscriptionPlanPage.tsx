@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Crown, MapPin, Video, ShieldCheck, ArrowRight, Calculator } from 'lucide-react';
+import { Check, Crown, MapPin, Video, ShieldCheck, ArrowRight, Calculator, BarChart3 } from 'lucide-react';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
 import { useAppDispatch, useAppSelector } from '@/store';
@@ -275,6 +275,18 @@ const SubscriptionPlanPage: React.FC = () => {
                       <p className="text-sm font-bold text-white">Live Location of Vehicles in Motion</p>
                       <p className="text-xs text-gray-300 mt-0.5">
                         Real-time Command Center GPS gliding, live speed &amp; street-level reverse geocoding, and instant geofence alerts while vehicles are moving.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-orange-500/20 border border-orange-400/30 flex items-center justify-center shrink-0">
+                      <BarChart3 className="w-4 h-4 text-orange-400" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-bold text-white">Quarterly Nigeria Commercial Fleet Energy Index &amp; National Dataset Insights</p>
+                      <p className="text-xs text-gray-300 mt-0.5">
+                        Full quarterly authority report plus anonymized national peer benchmarks — compare your L/100km, station purity grades, driver safety percentile, and maintenance failure curves against Nigerian commercial fleets with tailored Naira-saving recommendations.
                       </p>
                     </div>
                   </div>

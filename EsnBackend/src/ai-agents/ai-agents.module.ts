@@ -6,6 +6,7 @@ import { AiCreditRequest } from './entities/ai-credit-request.entity';
 import { AiSchemaService } from './ai-schema.service';
 import { AiBillingService } from './ai-billing.service';
 import { AiClaudeService } from './ai-claude.service';
+import { AiMultimodalService } from './ai-multimodal.service';
 import { AiAgentsService } from './ai-agents.service';
 import { AiAgentsController } from './ai-agents.controller';
 import { AiAdminController } from './ai-admin.controller';
@@ -45,8 +46,9 @@ import { EmailModule } from '../email/email.module';
         AiSchemaService,
         AiBillingService,
         AiClaudeService,
+        AiMultimodalService,
         AiAgentsService,
     ],
-    exports: [AiAgentsService, AiBillingService, AiClaudeService],
+    exports: [AiAgentsService, AiBillingService, AiClaudeService, AiMultimodalService],
 })
 export class AiAgentsModule {}
