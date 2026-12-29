@@ -12,13 +12,17 @@ import {
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ResearchLabService } from './research-lab.service';
+import { FleetOptimizationService } from './fleet-optimization.service';
 
 @ApiTags('Research & Engineering Lab')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller('api/v1/client/research-lab')
 export class ResearchLabController {
-  constructor(private readonly labService: ResearchLabService) {}
+  constructor(
+    private readonly labService: ResearchLabService,
+    private readonly optimizationService: FleetOptimizationService,
+  ) {}
 
   private getCompanyId(req: any): string {
     return req.user?.companyId || req.user?.userId || req.user?.sub;
@@ -118,5 +122,23 @@ export class ResearchLabController {
   @ApiOperation({ summary: 'Record an EV BMS thermal & SoH telemetry sample' })
   recordBatterySample(@Request() req: any, @Body() body: any) {
     return this.labService.recordEvBatterySample(this.getCompanyId(req), body);
+  }
+
+  @Get('optimize/defaults')
+  @ApiOperation({ summary: 'Load live fleet vehicles, trips & depot distribution defaults for OR optimization' })
+  getOptimizationDefaults(@Request() req: any) {
+    return this.optimizationService.getOptimizationDefaults(this.getCompanyId(req));
+  }
+
+  @Post('optimize/assignment')
+  @ApiOperation({ summary: 'Solve optimal 1-to-1 Vehicle -> Trip dispatch via Hungarian Algorithm' })
+  solveAssignment(@Request() req: any, @Body() body: any) {
+    return this.optimizationService.solveVehicleTripAssignment(this.getCompanyId(req), body);
+  }
+
+  @Post('optimize/transport')
+  @ApiOperation({ summary: 'Solve minimum-cost Multi-Depot -> Site fuel/cargo distribution (Transportation Problem)' })
+  solveTransport(@Body() body: any) {
+    return this.optimizationService.solveTransportDistribution(body);
   }
 }

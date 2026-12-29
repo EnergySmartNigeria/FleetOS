@@ -6,6 +6,7 @@ import { SimulatorAssignment } from './entities/simulator-assignment.entity';
 import { FuelQualityObservation } from './entities/fuel-quality-observation.entity';
 import { EvBatteryTelemetry } from './entities/ev-battery-telemetry.entity';
 import { KalmanFuelFilterService } from './kalman-fuel-filter.service';
+import { FleetOptimizationService } from './fleet-optimization.service';
 import { ResearchLabService } from './research-lab.service';
 import { ResearchLabController } from './research-lab.controller';
 import { AdminResearchLabController } from './admin-research-lab.controller';
@@ -41,7 +42,7 @@ import { Company } from '../users/entities/company.entity';
     ]),
   ],
   controllers: [ResearchLabController, AdminResearchLabController],
-  providers: [KalmanFuelFilterService, ResearchLabService],
-  exports: [KalmanFuelFilterService, ResearchLabService],
+  providers: [KalmanFuelFilterService, FleetOptimizationService, ResearchLabService],
+  exports: [KalmanFuelFilterService, FleetOptimizationService, ResearchLabService],
 })
 export class ResearchLabModule {}

@@ -1,0 +1,372 @@
+import React, { useEffect, useState, useCallback } from 'react';
+import { Play, Plus, RefreshCw } from 'lucide-react';
+import { researchLabApi } from '@/services/researchLabApi';
+
+const fmtNgn = (n: number) => `₦${Math.round(Number(n || 0)).toLocaleString()}`;
+
+const DispatchTransportOptimizerPanel: React.FC = () => {
+  const [loading, setLoading] = useState(false);
+  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [orVehicles, setOrVehicles] = useState<any[]>([]);
+  const [orTrips, setOrTrips] = useState<Array<{ id: string; title: string; distanceKm: number; terrainFactor: number }>>([]);
+  const [assignResult, setAssignResult] = useState<any>(null);
+  const [orSources, setOrSources] = useState<Array<{ name: string; supply: number }>>([]);
+  const [orDests, setOrDests] = useState<Array<{ name: string; demand: number }>>([]);
+  const [orCostMatrix, setOrCostMatrix] = useState<number[][]>([]);
+  const [transportResult, setTransportResult] = useState<any>(null);
+
+  const loadDefaultsAndSolve = useCallback(async () => {
+    setLoading(true);
+    try {
+      const defs = await researchLabApi.getOptimizationDefaults();
+      setOrVehicles(defs.vehicles || []);
+      setOrTrips(defs.trips || []);
+      setOrSources(defs.transport?.sources || []);
+      setOrDests(defs.transport?.destinations || []);
+      setOrCostMatrix(defs.transport?.costMatrix || []);
+
+      const [aRes, tRes] = await Promise.all([
+        researchLabApi.solveVehicleTripAssignment({ vehicles: defs.vehicles, trips: defs.trips }),
+        researchLabApi.solveTransportDistribution({
+          sources: defs.transport?.sources || [],
+          destinations: defs.transport?.destinations || [],
+          costMatrix: defs.transport?.costMatrix || [],
+          unitLabel: defs.transport?.unitLabel || 'Litres',
+        }),
+      ]);
+      setAssignResult(aRes);
+      setTransportResult(tRes);
+    } catch (err: any) {
+      setBanner({
+        type: 'error',
+        text: err?.response?.data?.message || err?.message || 'Could not load fleet optimization data.',
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDefaultsAndSolve();
+  }, [loadDefaultsAndSolve]);
+
+  return (
+    <div className="p-6 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-lg font-bold text-gray-900">Dispatch &amp; Transport Operations Research</h3>
+          <p className="text-xs text-gray-500 mt-0.5">
+            Exact mathematical optimization for Vehicle → Trip assignment (Hungarian Algorithm) and Multi-Depot → Site fuel/cargo distribution.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={loadDefaultsAndSolve}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-50"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          {loading ? 'Solving...' : 'Reload Live Fleet'}
+        </button>
+      </div>
+
+      {banner && (
+        <div
+          className={`px-4 py-3 rounded-lg text-xs font-semibold flex items-center justify-between border ${
+            banner.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : 'bg-red-50 border-red-200 text-red-800'
+          }`}
+        >
+          <span>{banner.text}</span>
+          <button type="button" onClick={() => setBanner(null)} className="ml-4 font-bold">
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* 1. Assignment Problem (Hungarian Algorithm: Vehicle -> Trip Dispatch) */}
+      <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h4 className="text-base font-bold text-gray-900">1. Assignment Problem — Optimal Vehicle → Trip Dispatch</h4>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Exact Hungarian Algorithm matching your live fleet vehicles to scheduled trips to minimize total Naira energy cost.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setOrTrips((prev) => [
+                  ...prev,
+                  { id: `trip-${Date.now()}`, title: `Route #${prev.length + 1}`, distanceKm: 65, terrainFactor: 1.1 },
+                ])
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-700 hover:bg-gray-50"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Trip
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const res = await researchLabApi.solveVehicleTripAssignment({ vehicles: orVehicles, trips: orTrips });
+                setAssignResult(res);
+                setBanner({
+                  type: 'success',
+                  text: `Solved optimal dispatch: ${fmtNgn(res.savingsNgn)} saved (${res.savingsPct}%) vs sequential assignment.`,
+                });
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-semibold hover:bg-orange-700"
+            >
+              <Play className="w-3.5 h-3.5" /> Solve Assignment
+            </button>
+          </div>
+        </div>
+
+        {/* Editable Trips List */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {orTrips.map((trip, idx) => (
+            <div key={trip.id} className="rounded-xl border border-gray-200 bg-gray-50/70 p-3 space-y-2">
+              <input
+                type="text"
+                value={trip.title}
+                onChange={(e) =>
+                  setOrTrips((prev) => prev.map((t, i) => (i === idx ? { ...t, title: e.target.value } : t)))
+                }
+                className="w-full px-2.5 py-1.5 rounded-lg border border-gray-200 text-xs font-semibold"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <label className="text-[11px] text-gray-500">
+                  Distance (km)
+                  <input
+                    type="number"
+                    min={5}
+                    value={trip.distanceKm}
+                    onChange={(e) =>
+                      setOrTrips((prev) =>
+                        prev.map((t, i) => (i === idx ? { ...t, distanceKm: Number(e.target.value) || 10 } : t)),
+                      )
+                    }
+                    className="mt-1 w-full px-2 py-1 rounded-lg border border-gray-200 text-xs"
+                  />
+                </label>
+                <label className="text-[11px] text-gray-500">
+                  Route Type
+                  <select
+                    value={trip.terrainFactor}
+                    onChange={(e) =>
+                      setOrTrips((prev) =>
+                        prev.map((t, i) => (i === idx ? { ...t, terrainFactor: Number(e.target.value) } : t)),
+                      )
+                    }
+                    className="mt-1 w-full px-2 py-1 rounded-lg border border-gray-200 text-xs"
+                  >
+                    <option value={1.0}>Highway (1.0×)</option>
+                    <option value={1.15}>Urban Traffic (1.15×)</option>
+                    <option value={1.25}>Heavy / Hilly (1.25×)</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {assignResult && (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3.5">
+                <div className="text-[11px] text-gray-500">Optimal Dispatch Cost</div>
+                <div className="text-xl font-bold text-emerald-600 mt-0.5">{fmtNgn(assignResult.optimalCostNgn)}</div>
+              </div>
+              <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3.5">
+                <div className="text-[11px] text-gray-500">Naive Sequential Cost</div>
+                <div className="text-xl font-bold text-gray-900 mt-0.5">{fmtNgn(assignResult.naiveCostNgn)}</div>
+              </div>
+              <div className="rounded-xl border border-orange-200 bg-orange-50/70 p-3.5">
+                <div className="text-[11px] text-orange-700 font-semibold">Verified Savings</div>
+                <div className="text-xl font-bold text-orange-900 mt-0.5">
+                  {fmtNgn(assignResult.savingsNgn)} <span className="text-xs font-semibold">({assignResult.savingsPct}%)</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto border border-gray-200 rounded-xl">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="bg-gray-50 border-b border-gray-200 text-left text-gray-500">
+                    <th className="px-3.5 py-2.5">Assigned Vehicle</th>
+                    <th className="px-3.5 py-2.5">Fuel / Rate</th>
+                    <th className="px-3.5 py-2.5">Optimal Trip</th>
+                    <th className="px-3.5 py-2.5 text-right">Distance</th>
+                    <th className="px-3.5 py-2.5 text-right">Est. Energy</th>
+                    <th className="px-3.5 py-2.5 text-right">Est. Cost (₦)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(assignResult.assignments || []).map((row: any) => (
+                    <tr key={`${row.vehiclePlate}-${row.tripTitle}`} className="border-b border-gray-100">
+                      <td className="px-3.5 py-2.5 font-bold text-gray-900">{row.vehiclePlate}</td>
+                      <td className="px-3.5 py-2.5 text-gray-600">{row.fuelType} · {row.consumptionPer100km}/100km</td>
+                      <td className="px-3.5 py-2.5 font-medium text-gray-900">{row.tripTitle}</td>
+                      <td className="px-3.5 py-2.5 text-right">{row.distanceKm} km</td>
+                      <td className="px-3.5 py-2.5 text-right">{row.energyNeeded} {row.energyUnit}</td>
+                      <td className="px-3.5 py-2.5 text-right font-bold text-orange-600">{fmtNgn(row.estimatedCostNgn)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* 2. Transportation Problem (Multi-Depot -> Site Fuel / Cargo Distribution) */}
+      <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h4 className="text-base font-bold text-gray-900">2. Transportation Problem — Multi-Depot → Site Distribution</h4>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Vogel&apos;s Approximation + Stepping-Stone optimization minimizing total delivered fuel/haulage cost across depots and sites.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              const res = await researchLabApi.solveTransportDistribution({
+                sources: orSources,
+                destinations: orDests,
+                costMatrix: orCostMatrix,
+                unitLabel: 'Litres',
+              });
+              setTransportResult(res);
+              setBanner({
+                type: 'success',
+                text: `Optimal distribution computed: ${fmtNgn(res.savingsNgn)} saved (${res.savingsPct}%) vs naive allocation.`,
+              });
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+          >
+            <Play className="w-3.5 h-3.5" /> Solve Transport Plan
+          </button>
+        </div>
+
+        {orSources.length > 0 && orDests.length > 0 && (
+          <div className="overflow-x-auto border border-gray-200 rounded-xl">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-gray-50 border-b border-gray-200 text-left text-gray-500">
+                  <th className="px-3 py-2.5">Source Depot (₦/L delivered)</th>
+                  {orDests.map((d, j) => (
+                    <th key={j} className="px-3 py-2.5">
+                      <div className="font-bold text-gray-900">{d.name}</div>
+                      <div className="flex items-center gap-1 mt-1">
+                        <span className="text-[10px]">Demand:</span>
+                        <input
+                          type="number"
+                          min={0}
+                          value={d.demand}
+                          onChange={(e) =>
+                            setOrDests((prev) =>
+                              prev.map((item, idx) => (idx === j ? { ...item, demand: Number(e.target.value) || 0 } : item)),
+                            )
+                          }
+                          className="w-20 px-1.5 py-0.5 rounded border border-gray-200 text-[11px]"
+                        />
+                      </div>
+                    </th>
+                  ))}
+                  <th className="px-3 py-2.5">Supply (L)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orSources.map((s, i) => (
+                  <tr key={i} className="border-b border-gray-100">
+                    <td className="px-3 py-2 font-bold text-gray-900">{s.name}</td>
+                    {orDests.map((_, j) => (
+                      <td key={j} className="px-3 py-2">
+                        <input
+                          type="number"
+                          min={0}
+                          value={orCostMatrix[i]?.[j] ?? 0}
+                          onChange={(e) => {
+                            const val = Number(e.target.value) || 0;
+                            setOrCostMatrix((prev) =>
+                              prev.map((row, ri) => (ri === i ? row.map((c, ci) => (ci === j ? val : c)) : row)),
+                            );
+                          }}
+                          className="w-24 px-2 py-1 rounded-lg border border-gray-200 text-xs"
+                        />
+                      </td>
+                    ))}
+                    <td className="px-3 py-2">
+                      <input
+                        type="number"
+                        min={0}
+                        value={s.supply}
+                        onChange={(e) =>
+                          setOrSources((prev) =>
+                            prev.map((item, idx) => (idx === i ? { ...item, supply: Number(e.target.value) || 0 } : item)),
+                          )
+                        }
+                        className="w-24 px-2 py-1 rounded-lg border border-gray-200 text-xs font-semibold"
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {transportResult && (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3.5">
+                <div className="text-[11px] text-gray-500">Minimum Transport Cost</div>
+                <div className="text-xl font-bold text-emerald-600 mt-0.5">{fmtNgn(transportResult.optimalCostNgn)}</div>
+              </div>
+              <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3.5">
+                <div className="text-[11px] text-gray-500">Naive (Northwest) Cost</div>
+                <div className="text-xl font-bold text-gray-900 mt-0.5">{fmtNgn(transportResult.naiveCostNgn)}</div>
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
+                <div className="text-[11px] text-emerald-700 font-semibold">Cost Saved</div>
+                <div className="text-xl font-bold text-emerald-900 mt-0.5">
+                  {fmtNgn(transportResult.savingsNgn)} <span className="text-xs font-semibold">({transportResult.savingsPct}%)</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto border border-gray-200 rounded-xl">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="bg-gray-50 border-b border-gray-200 text-left text-gray-500">
+                    <th className="px-3.5 py-2.5">From Source</th>
+                    <th className="px-3.5 py-2.5">To Destination</th>
+                    <th className="px-3.5 py-2.5 text-right">Optimal Volume</th>
+                    <th className="px-3.5 py-2.5 text-right">Unit Cost</th>
+                    <th className="px-3.5 py-2.5 text-right">Line Total (₦)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(transportResult.allocations || []).map((a: any, idx: number) => (
+                    <tr key={`${a.source}-${a.destination}-${idx}`} className="border-b border-gray-100">
+                      <td className="px-3.5 py-2.5 font-bold text-gray-900">{a.source}</td>
+                      <td className="px-3.5 py-2.5 font-medium text-gray-900">{a.destination}</td>
+                      <td className="px-3.5 py-2.5 text-right font-semibold">{Number(a.quantity).toLocaleString()} L</td>
+                      <td className="px-3.5 py-2.5 text-right">₦{Number(a.unitCostNgn).toLocaleString()}/L</td>
+                      <td className="px-3.5 py-2.5 text-right font-bold text-emerald-600">{fmtNgn(a.lineCostNgn)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default DispatchTransportOptimizerPanel;

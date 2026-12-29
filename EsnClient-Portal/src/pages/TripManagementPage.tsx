@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import DashboardLayout from '@/layouts/DashboardLayout';
 import PageHeader from '@/components/PageHeader';
+import DispatchTransportOptimizerPanel from '@/components/DispatchTransportOptimizerPanel';
 import MapPlayback from '@/components/MapPlayback';
 import FuelConsumptionCalculatorCard from '@/components/FuelConsumptionCalculatorCard';
 
@@ -26,7 +27,7 @@ const TripManagementPage: React.FC = () => {
   const { trips, activeTrips, summary, fuelPlanResult, isCalculatingFuel, isLoading } = useAppSelector((state) => state.tripManagement);
   const { driverScorecard, isDriverScorecardLoading } = useAppSelector((state) => state.odometer);
 
-  const [activeTab, setActiveTab] = useState<'active-trips' | 'completed-trips' | 'trip-scheduling' | 'trip-playbacks' | 'fuel-planning' | 'driver-performance'>('active-trips');
+  const [activeTab, setActiveTab] = useState<'active-trips' | 'completed-trips' | 'trip-scheduling' | 'trip-playbacks' | 'fuel-planning' | 'driver-performance' | 'dispatch-or'>('active-trips');
   const [benchmarkFuelPrice, setBenchmarkFuelPrice] = useState<number>(1350);
 
   useEffect(() => {
@@ -783,6 +784,15 @@ const TripManagementPage: React.FC = () => {
                       }`}
                   >
                     Driver Performance
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('dispatch-or')}
+                    className={`py-4 text-sm font-medium border-b-2 transition-colors ${activeTab === 'dispatch-or'
+                      ? 'border-orange-500 text-orange-600'
+                      : 'border-transparent text-gray-600 hover:text-gray-900'
+                      }`}
+                  >
+                    Dispatch &amp; Transport OR
                   </button>
                 </div>
               </div>
@@ -2868,6 +2878,9 @@ const TripManagementPage: React.FC = () => {
                   </div>
                 </div>
               )}
+
+              {/* Dispatch & Transport Operations Research Tab */}
+              {activeTab === 'dispatch-or' && <DispatchTransportOptimizerPanel />}
             </div>
           </div>
         </main>

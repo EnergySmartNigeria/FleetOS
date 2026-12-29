@@ -102,6 +102,26 @@ export const researchLabApi = {
     return data;
   },
 
+  getOptimizationDefaults: async () => {
+    const { data } = await api.get('/client/research-lab/optimize/defaults');
+    return data;
+  },
+
+  solveVehicleTripAssignment: async (payload: { vehicles?: any[]; trips?: any[] }) => {
+    const { data } = await api.post('/client/research-lab/optimize/assignment', payload);
+    return data;
+  },
+
+  solveTransportDistribution: async (payload: {
+    sources: Array<{ name: string; supply: number }>;
+    destinations: Array<{ name: string; demand: number }>;
+    costMatrix: number[][];
+    unitLabel?: string;
+  }) => {
+    const { data } = await api.post('/client/research-lab/optimize/transport', payload);
+    return data;
+  },
+
   recordBatterySample: async (payload: {
     vehiclePlate: string;
     chemistry: 'LFP' | 'NMC';
