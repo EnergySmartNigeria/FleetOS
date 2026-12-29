@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Play, Plus, RefreshCw } from 'lucide-react';
+import { Play, Plus, RefreshCw, Route, Send, ShieldAlert, Users } from 'lucide-react';
 import { researchLabApi } from '@/services/researchLabApi';
 
 const fmtNgn = (n: number) => `₦${Math.round(Number(n || 0)).toLocaleString()}`;
@@ -14,18 +14,32 @@ const DispatchTransportOptimizerPanel: React.FC = () => {
   const [orDests, setOrDests] = useState<Array<{ name: string; demand: number }>>([]);
   const [orCostMatrix, setOrCostMatrix] = useState<number[][]>([]);
   const [transportResult, setTransportResult] = useState<any>(null);
+  const [excludedVehicles, setExcludedVehicles] = useState<Array<{ id: string; plateNumber: string; reason: string }>>([]);
+  const [dispatching, setDispatching] = useState(false);
+  const [driverAssignResult, setDriverAssignResult] = useState<any>(null);
+  const [vrpDepot, setVrpDepot] = useState<{ name: string; lat: number; lng: number }>({
+    name: 'Ikeja HQ Depot',
+    lat: 6.6018,
+    lng: 3.3515,
+  });
+  const [vrpStops, setVrpStops] = useState<Array<{ name: string; lat: number; lng: number }>>([]);
+  const [vrpResult, setVrpResult] = useState<any>(null);
 
   const loadDefaultsAndSolve = useCallback(async () => {
     setLoading(true);
     try {
       const defs = await researchLabApi.getOptimizationDefaults();
       setOrVehicles(defs.vehicles || []);
+      setExcludedVehicles(defs.excludedVehicles || []);
       setOrTrips(defs.trips || []);
       setOrSources(defs.transport?.sources || []);
       setOrDests(defs.transport?.destinations || []);
       setOrCostMatrix(defs.transport?.costMatrix || []);
+      if (defs.vrpDefaults?.depot) setVrpDepot(defs.vrpDefaults.depot);
+      const stopsList = defs.vrpDefaults?.stops || [];
+      setVrpStops(stopsList);
 
-      const [aRes, tRes] = await Promise.all([
+      const [aRes, tRes, dRes, vRes] = await Promise.all([
         researchLabApi.solveVehicleTripAssignment({ vehicles: defs.vehicles, trips: defs.trips }),
         researchLabApi.solveTransportDistribution({
           sources: defs.transport?.sources || [],
@@ -33,9 +47,22 @@ const DispatchTransportOptimizerPanel: React.FC = () => {
           costMatrix: defs.transport?.costMatrix || [],
           unitLabel: defs.transport?.unitLabel || 'Litres',
         }),
+        researchLabApi.getDriverVehicleAssignment().catch(() => null),
+        stopsList.length > 0
+          ? researchLabApi
+              .solveMultiStopVrp({
+                depot: defs.vrpDefaults.depot,
+                stops: stopsList,
+                consumptionPer100km: defs.vrpDefaults.consumptionPer100km,
+                fuelPricePerLitre: defs.vrpDefaults.fuelPricePerLitre,
+              })
+              .catch(() => null)
+          : Promise.resolve(null),
       ]);
       setAssignResult(aRes);
       setTransportResult(tRes);
+      setDriverAssignResult(dRes);
+      setVrpResult(vRes);
     } catch (err: any) {
       setBanner({
         type: 'error',
@@ -121,8 +148,44 @@ const DispatchTransportOptimizerPanel: React.FC = () => {
             >
               <Play className="w-3.5 h-3.5" /> Solve Assignment
             </button>
+            {assignResult?.assignments?.length > 0 && (
+              <button
+                type="button"
+                disabled={dispatching}
+                onClick={async () => {
+                  setDispatching(true);
+                  try {
+                    const res = await researchLabApi.dispatchOptimalPlan(assignResult.assignments);
+                    setBanner({
+                      type: 'success',
+                      text: `Dispatched ${res.dispatchedCount} scheduled trip(s) directly into Trip Management.`,
+                    });
+                  } catch (err: any) {
+                    setBanner({ type: 'error', text: err?.response?.data?.message || 'Failed to dispatch plan.' });
+                  } finally {
+                    setDispatching(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 disabled:opacity-50"
+              >
+                <Send className="w-3.5 h-3.5" /> {dispatching ? 'Dispatching...' : 'Dispatch Optimal Plan'}
+              </button>
+            )}
           </div>
         </div>
+
+        {/* Maintenance & Compliance Guardrails Notice */}
+        {excludedVehicles.length > 0 && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs text-amber-800 flex items-start gap-2.5">
+            <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+            <div>
+              <div className="font-bold">Maintenance &amp; Compliance Guardrail Active ({excludedVehicles.length} vehicle(s) auto-excluded):</div>
+              <div className="mt-0.5">
+                {excludedVehicles.map((ev) => `${ev.plateNumber} (${ev.reason})`).join(' · ')}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Editable Trips List */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -458,6 +521,165 @@ const DispatchTransportOptimizerPanel: React.FC = () => {
                       <td className="px-3.5 py-2.5 text-right font-semibold">{Number(a.quantity).toLocaleString()} L</td>
                       <td className="px-3.5 py-2.5 text-right">₦{Number(a.unitCostNgn).toLocaleString()}/L</td>
                       <td className="px-3.5 py-2.5 text-right font-bold text-emerald-600">{fmtNgn(a.lineCostNgn)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* 3. Driver -> Vehicle Efficiency Assignment (Hungarian Solver) */}
+      <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Users className="w-4 h-4 text-orange-500 mt-1 shrink-0" />
+            <div>
+              <h4 className="text-base font-bold text-gray-900">3. Driver → Vehicle Efficiency Assignment</h4>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Pairs your smoothest, lowest-incident drivers onto your heaviest / highest-burn vehicles to minimize monthly fuel waste.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              const res = await researchLabApi.getDriverVehicleAssignment();
+              setDriverAssignResult(res);
+              setBanner({
+                type: 'success',
+                text: `Driver-to-vehicle pairing solved: projected ${fmtNgn(res.monthlySavingsNgn)}/mo savings.`,
+              });
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-semibold hover:bg-orange-700"
+          >
+            <Play className="w-3.5 h-3.5" /> Re-Solve Pairings
+          </button>
+        </div>
+
+        {driverAssignResult && driverAssignResult.pairings?.length > 0 ? (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3.5">
+                <div className="text-[11px] text-gray-500">Optimal Monthly Fuel</div>
+                <div className="text-xl font-bold text-emerald-600 mt-0.5">{fmtNgn(driverAssignResult.optimalMonthlyFuelNgn)}</div>
+              </div>
+              <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3.5">
+                <div className="text-[11px] text-gray-500">Naive Pairing Fuel</div>
+                <div className="text-xl font-bold text-gray-900 mt-0.5">{fmtNgn(driverAssignResult.naiveMonthlyFuelNgn)}</div>
+              </div>
+              <div className="rounded-xl border border-orange-200 bg-orange-50/70 p-3.5">
+                <div className="text-[11px] text-orange-700 font-semibold">Projected Monthly Savings</div>
+                <div className="text-xl font-bold text-orange-900 mt-0.5">
+                  {fmtNgn(driverAssignResult.monthlySavingsNgn)}{' '}
+                  <span className="text-xs font-semibold">({driverAssignResult.savingsPct}%)</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto border border-gray-200 rounded-xl">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="bg-gray-50 border-b border-gray-200 text-left text-gray-500">
+                    <th className="px-3.5 py-2.5">Driver</th>
+                    <th className="px-3.5 py-2.5 text-right">Smoothness Score</th>
+                    <th className="px-3.5 py-2.5 text-right">30d Harsh Events</th>
+                    <th className="px-3.5 py-2.5">Optimal Vehicle</th>
+                    <th className="px-3.5 py-2.5 text-right">Projected Fuel / Mo</th>
+                    <th className="px-3.5 py-2.5">Rationale</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {driverAssignResult.pairings.map((p: any) => (
+                    <tr key={`${p.driverName}-${p.vehiclePlate}`} className="border-b border-gray-100">
+                      <td className="px-3.5 py-2.5 font-bold text-gray-900">{p.driverName}</td>
+                      <td className="px-3.5 py-2.5 text-right font-bold text-emerald-600">{p.smoothnessScore}/100</td>
+                      <td className="px-3.5 py-2.5 text-right">{p.harshEvents30d}</td>
+                      <td className="px-3.5 py-2.5 font-bold text-gray-900">
+                        {p.vehiclePlate} <span className="text-gray-500 font-normal">({p.fuelType} · {p.consumptionPer100km}/100km)</span>
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-bold text-orange-600">{fmtNgn(p.projectedMonthlyFuelNgn)}</td>
+                      <td className="px-3.5 py-2.5 text-gray-500">{p.rationale}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        ) : (
+          <p className="text-xs text-gray-500">Assign drivers to vehicles to run Driver → Vehicle efficiency optimization.</p>
+        )}
+      </div>
+
+      {/* 4. Multi-Stop Vehicle Routing Problem (VRP / 2-Opt Sequencer) */}
+      <div className="bg-white rounded-2xl border border-gray-200 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Route className="w-4 h-4 text-emerald-500 mt-1 shrink-0" />
+            <div>
+              <h4 className="text-base font-bold text-gray-900">4. Multi-Stop Route Sequencer (VRP · 2-Opt Local Search)</h4>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Orders multi-drop delivery stops from <strong>{vrpDepot.name}</strong> to eliminate backtracking and cut route km &amp; fuel burn.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              const res = await researchLabApi.solveMultiStopVrp({ depot: vrpDepot, stops: vrpStops });
+              setVrpResult(res);
+              setBanner({
+                type: 'success',
+                text: `Multi-stop route optimized: ${res.savedKm} km (${res.savedPct}%) and ${fmtNgn(res.savedFuelNgn)} fuel saved.`,
+              });
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700"
+          >
+            <Play className="w-3.5 h-3.5" /> Optimize Stop Order
+          </button>
+        </div>
+
+        {vrpResult && vrpResult.orderedStops?.length > 0 && (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3.5">
+                <div className="text-[11px] text-gray-500">Optimized Route Distance</div>
+                <div className="text-xl font-bold text-emerald-600 mt-0.5">
+                  {vrpResult.optimizedKm} km <span className="text-xs font-normal text-gray-500">(vs {vrpResult.originalKm} km)</span>
+                </div>
+              </div>
+              <div className="rounded-xl border border-gray-200 bg-gray-50/70 p-3.5">
+                <div className="text-[11px] text-gray-500">Distance Cut</div>
+                <div className="text-xl font-bold text-gray-900 mt-0.5">
+                  -{vrpResult.savedKm} km <span className="text-xs font-semibold text-emerald-600">({vrpResult.savedPct}%)</span>
+                </div>
+              </div>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5">
+                <div className="text-[11px] text-emerald-700 font-semibold">Fuel Saved per Run</div>
+                <div className="text-xl font-bold text-emerald-900 mt-0.5">
+                  {fmtNgn(vrpResult.savedFuelNgn)} <span className="text-xs font-normal">({fmtNgn(vrpResult.optimizedFuelNgn)} est.)</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto border border-gray-200 rounded-xl">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="bg-gray-50 border-b border-gray-200 text-left text-gray-500">
+                    <th className="px-3.5 py-2.5">Stop #</th>
+                    <th className="px-3.5 py-2.5">Optimal Drop-Off Sequence</th>
+                    <th className="px-3.5 py-2.5 text-right">Leg Distance</th>
+                    <th className="px-3.5 py-2.5 text-right">Cumulative Distance</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {vrpResult.orderedStops.map((st: any) => (
+                    <tr key={st.sequence} className="border-b border-gray-100">
+                      <td className="px-3.5 py-2.5 font-bold text-emerald-600">#{st.sequence}</td>
+                      <td className="px-3.5 py-2.5 font-semibold text-gray-900">{st.name}</td>
+                      <td className="px-3.5 py-2.5 text-right">{st.legKm} km</td>
+                      <td className="px-3.5 py-2.5 text-right font-bold text-gray-900">{st.cumulativeKm} km</td>
                     </tr>
                   ))}
                 </tbody>

@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, MoreThanOrEqual, Repository } from 'typeorm';
 import { Vehicle } from '../fleet/entities/vehicle.entity';
+import { Driver } from '../fleet/entities/driver.entity';
+import { VehicleDocument } from '../fleet/entities/vehicle-document.entity';
+import { SafetyIncident } from '../fleet/entities/safety-incident.entity';
+import { TelemetryAlarm } from '../fleet/entities/telemetry-alarm.entity';
 import { Trip } from '../trips/entities/trip.entity';
 import { RegionalFuelPrice } from '../fuel/entities/regional-fuel-price.entity';
 
@@ -36,6 +40,14 @@ export class FleetOptimizationService {
   constructor(
     @InjectRepository(Vehicle)
     private readonly vehicleRepo: Repository<Vehicle>,
+    @InjectRepository(Driver)
+    private readonly driverRepo: Repository<Driver>,
+    @InjectRepository(VehicleDocument)
+    private readonly docRepo: Repository<VehicleDocument>,
+    @InjectRepository(SafetyIncident)
+    private readonly incidentRepo: Repository<SafetyIncident>,
+    @InjectRepository(TelemetryAlarm)
+    private readonly alarmRepo: Repository<TelemetryAlarm>,
     @InjectRepository(Trip)
     private readonly tripRepo: Repository<Trip>,
     @InjectRepository(RegionalFuelPrice)
@@ -73,9 +85,10 @@ export class FleetOptimizationService {
   }
 
   async getOptimizationDefaults(companyId: string) {
-    const [vehicles, unitPrices] = await Promise.all([
+    const [vehicles, unitPrices, docs] = await Promise.all([
       this.vehicleRepo.find({ where: { companyId } }),
       this.getUnitPrices(),
+      this.docRepo.find({ where: { companyId } }).catch(() => [] as VehicleDocument[]),
     ]);
     const vehicleIds = vehicles.map((v) => v.id);
     const recentTrips = vehicleIds.length
@@ -84,8 +97,45 @@ export class FleetOptimizationService {
           .catch(() => [] as Trip[])
       : [];
 
-    const roadVehicles: AssignmentVehicleInput[] = vehicles
-      .filter((v) => !this.isStationary(v))
+    // Maintenance & Compliance Guardrails: exclude immobilized, inactive, or expired-doc vehicles
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const expiredDocsByVeh = new Map<string, string[]>();
+    for (const d of docs) {
+      if (!d.vehicleId || !d.expiryDate) continue;
+      if (d.expiryDate < todayStr) {
+        const list = expiredDocsByVeh.get(d.vehicleId) || [];
+        list.push(String(d.documentType || 'DOCUMENT').replace(/_/g, ' '));
+        expiredDocsByVeh.set(d.vehicleId, list);
+      }
+    }
+
+    const excludedVehicles: Array<{ id: string; plateNumber: string; reason: string }> = [];
+    const eligibleRoadVehicles: Vehicle[] = [];
+    for (const v of vehicles) {
+      if (this.isStationary(v)) continue;
+      const reasons: string[] = [];
+      if ((v as any).isImmobilized === true) reasons.push('Engine Immobilized');
+      const st = String((v as any).status || '').toUpperCase();
+      if (st === 'MAINTENANCE' || st === 'INACTIVE' || st === 'DECOMMISSIONED') {
+        reasons.push(`Status: ${st}`);
+      }
+      const expList = expiredDocsByVeh.get(v.id);
+      if (expList && expList.length > 0) {
+        reasons.push(`Expired ${expList.slice(0, 2).join(', ')}`);
+      }
+      const nextSvc = Number((v as any).nextServiceMileage || 0);
+      const curOdo = Number(v.currentMileage || 0);
+      if (nextSvc > 0 && curOdo >= nextSvc) {
+        reasons.push('Service Overdue');
+      }
+      if (reasons.length > 0) {
+        excludedVehicles.push({ id: v.id, plateNumber: v.plateNumber, reason: reasons.join(' · ') });
+      } else {
+        eligibleRoadVehicles.push(v);
+      }
+    }
+
+    const roadVehicles: AssignmentVehicleInput[] = eligibleRoadVehicles
       .slice(0, 12)
       .map((v) => {
         const fuelType = this.normalizeFuelType(v);
@@ -156,12 +206,26 @@ export class FleetOptimizationService {
     return {
       unitPrices,
       vehicles: roadVehicles,
+      excludedVehicles,
       trips: defaultTrips,
       transport: {
         unitLabel: 'Litres',
         sources: defaultSources,
         destinations: defaultDestinations,
         costMatrix: defaultCostMatrix,
+      },
+      vrpDefaults: {
+        depot: { name: 'Ikeja HQ Depot', lat: 6.6018, lng: 3.3515 },
+        stops: [
+          { name: 'Victoria Island Hub', lat: 6.4281, lng: 3.4219 },
+          { name: 'Apapa Port Gate', lat: 6.4488, lng: 3.3590 },
+          { name: 'Lekki Phase 1 Client', lat: 6.4474, lng: 3.4723 },
+          { name: 'Surulere Warehouse', lat: 6.4969, lng: 3.3536 },
+          { name: 'Yaba Distribution Point', lat: 6.5095, lng: 3.3711 },
+          { name: 'Ajah Drop-off', lat: 6.4698, lng: 3.5852 },
+        ],
+        consumptionPer100km: 13.5,
+        fuelPricePerLitre: unitPrices.PMS,
       },
     };
   }
@@ -284,6 +348,7 @@ export class FleetOptimizationService {
 
     const rowToCol = this.hungarianMin(costMatrix);
     const assignments: Array<{
+      vehicleId: string;
       vehiclePlate: string;
       fuelType: string;
       consumptionPer100km: number;
@@ -306,6 +371,7 @@ export class FleetOptimizationService {
         (((Number(trip.distanceKm) || 0) / 100) * Number(veh.consumptionPer100km) * (Number(trip.terrainFactor) || 1)).toFixed(1),
       );
       assignments.push({
+        vehicleId: veh.id,
         vehiclePlate: veh.plateNumber,
         fuelType: veh.fuelType,
         consumptionPer100km: veh.consumptionPer100km,
@@ -339,6 +405,7 @@ export class FleetOptimizationService {
     return {
       algorithm: 'Hungarian Algorithm (Kuhn-Munkres O(n³))',
       unitPrices,
+      excludedVehicles: defaults.excludedVehicles || [],
       assignments,
       optimalCostNgn,
       naiveCostNgn,
@@ -591,6 +658,381 @@ export class FleetOptimizationService {
       totalSupply,
       totalDemand,
       balanced,
+    };
+  }
+
+  /**
+   * 1-Click Dispatch Optimal Plan: converts solved Vehicle -> Trip assignments into
+   * real scheduled Trip records in Trip Management.
+   */
+  async dispatchOptimalPlan(
+    companyId: string,
+    assignments: Array<{
+      vehicleId?: string;
+      vehiclePlate: string;
+      tripTitle: string;
+      distanceKm: number;
+      estimatedCostNgn?: number;
+    }>,
+  ) {
+    if (!Array.isArray(assignments) || assignments.length === 0) {
+      return { dispatchedCount: 0, trips: [] };
+    }
+
+    const companyVehicles = await this.vehicleRepo.find({ where: { companyId } });
+    const byId = new Map(companyVehicles.map((v) => [v.id, v]));
+    const byPlate = new Map(companyVehicles.map((v) => [v.plateNumber.toUpperCase(), v]));
+
+    const now = new Date();
+    const created: Trip[] = [];
+
+    for (const item of assignments) {
+      const veh =
+        (item.vehicleId ? byId.get(item.vehicleId) : undefined) ||
+        byPlate.get(String(item.vehiclePlate || '').toUpperCase());
+      if (!veh) continue;
+
+      const parts = String(item.tripTitle || '').split(/→|->| to /i).map((s) => s.trim()).filter(Boolean);
+      const startLocation = parts.length >= 2 ? parts[0] : 'Company Depot';
+      const endLocation = parts.length >= 2 ? parts.slice(1).join(' → ') : item.tripTitle || 'Assigned Route';
+      const dist = Math.max(1, Number(item.distanceKm) || 10);
+      const eta = new Date(now.getTime() + Math.max(20, Math.round((dist / 45) * 60)) * 60 * 1000);
+
+      const trip = this.tripRepo.create({
+        vehicleId: veh.id,
+        driverName: veh.assignedDriver || 'Assigned Driver',
+        startTime: now,
+        scheduledStartTime: now,
+        eta,
+        startLocation,
+        endLocation,
+        currentLocation: startLocation,
+        distance: 0,
+        plannedDistance: dist,
+        estimatedCost: Math.round(Number(item.estimatedCostNgn || 0)),
+        status: 'scheduled',
+      });
+      created.push(trip);
+    }
+
+    const saved = created.length > 0 ? await this.tripRepo.save(created) : [];
+    return {
+      dispatchedCount: saved.length,
+      trips: saved.map((t) => ({
+        id: t.id,
+        vehicleId: t.vehicleId,
+        driverName: t.driverName,
+        startLocation: t.startLocation,
+        endLocation: t.endLocation,
+        plannedDistance: Number(t.plannedDistance || 0),
+        estimatedCost: Number(t.estimatedCost || 0),
+        status: t.status,
+      })),
+    };
+  }
+
+  /**
+   * Driver -> Vehicle Efficiency Assignment (Hungarian Algorithm):
+   * Places smoothest, lowest-incident drivers onto heaviest / highest-burn vehicles
+   * to minimize projected monthly fuel waste across the fleet.
+   */
+  async solveDriverVehicleAssignment(companyId: string) {
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const [vehicles, drivers, unitPrices] = await Promise.all([
+      this.vehicleRepo.find({ where: { companyId } }),
+      this.driverRepo.find({ where: { companyId } }).catch(() => [] as Driver[]),
+      this.getUnitPrices(),
+    ]);
+
+    const roadVehicles = vehicles.filter((v) => !this.isStationary(v)).slice(0, 12);
+    const vehicleIds = roadVehicles.map((v) => v.id);
+
+    const [incidents, alarms] = await Promise.all([
+      vehicleIds.length
+        ? this.incidentRepo.find({ where: { vehicleId: In(vehicleIds), timestamp: MoreThanOrEqual(since) } }).catch(() => [])
+        : [],
+      vehicleIds.length
+        ? this.alarmRepo.find({ where: { vehicleId: In(vehicleIds), alarmTime: MoreThanOrEqual(since) } }).catch(() => [])
+        : [],
+    ]);
+
+    // Count 30-day harsh events per vehicleId
+    const harshByVeh = new Map<string, number>();
+    for (const inc of incidents) {
+      harshByVeh.set(inc.vehicleId, (harshByVeh.get(inc.vehicleId) || 0) + 1);
+    }
+    for (const alm of alarms as any[]) {
+      const txt = `${alm.alarmType || ''} ${alm.message || ''}`.toUpperCase();
+      if (alm.vehicleId && /(BRAK|ACCEL|CORNER|TURN|SPEED)/.test(txt)) {
+        harshByVeh.set(alm.vehicleId, (harshByVeh.get(alm.vehicleId) || 0) + 1);
+      }
+    }
+
+    // Build driver roster (prefer real Driver entities, fallback to vehicle.assignedDriver names)
+    const driverPool: Array<{ id: string; name: string; harshCount: number; smoothnessScore: number; wastePenaltyPct: number }> = [];
+    const seenNames = new Set<string>();
+
+    for (const d of drivers) {
+      const fullName = `${d.firstName || ''} ${d.lastName || ''}`.trim() || d.email;
+      const linkedVehs = roadVehicles.filter(
+        (v) =>
+          (v as any).driverId === d.id ||
+          (v.assignedDriver && v.assignedDriver.trim().toLowerCase() === fullName.toLowerCase()),
+      );
+      const harshCount = linkedVehs.reduce((s, v) => s + (harshByVeh.get(v.id) || 0), 0);
+      const smoothnessScore = Math.max(45, 100 - harshCount * 4);
+      // Aggressive drivers burn up to +18% extra fuel on heavy/high-burn vehicles
+      const wastePenaltyPct = Number(Math.min(20, harshCount * 1.6).toFixed(1));
+      driverPool.push({ id: d.id, name: fullName, harshCount, smoothnessScore, wastePenaltyPct });
+      seenNames.add(fullName.toLowerCase());
+    }
+
+    for (const v of roadVehicles) {
+      const name = (v.assignedDriver || '').trim();
+      if (!name || seenNames.has(name.toLowerCase())) continue;
+      const harshCount = harshByVeh.get(v.id) || 0;
+      const smoothnessScore = Math.max(45, 100 - harshCount * 4);
+      const wastePenaltyPct = Number(Math.min(20, harshCount * 1.6).toFixed(1));
+      driverPool.push({ id: `drv-${v.id}`, name, harshCount, smoothnessScore, wastePenaltyPct });
+      seenNames.add(name.toLowerCase());
+    }
+
+    if (driverPool.length === 0 || roadVehicles.length === 0) {
+      return {
+        algorithm: 'Hungarian Algorithm (Driver Efficiency × Asset Burn)',
+        pairings: [],
+        optimalMonthlyFuelNgn: 0,
+        naiveMonthlyFuelNgn: 0,
+        monthlySavingsNgn: 0,
+        savingsPct: 0,
+      };
+    }
+
+    // Monthly fuel cost matrix: Driver i on Vehicle j (assuming 2,200 km/month duty cycle)
+    const monthlyKm = 2200;
+    const costMatrix: number[][] = driverPool.map((drv) =>
+      roadVehicles.map((veh) => {
+        const fuelType = this.normalizeFuelType(veh);
+        const price = unitPrices[fuelType] ?? unitPrices.PMS;
+        const baseRate =
+          veh.fuelBaseline && Number(veh.fuelBaseline) > 2 && Number(veh.fuelBaseline) < 60
+            ? Number(veh.fuelBaseline)
+            : fuelType === 'EV' ? 18 : fuelType === 'AGO' ? 15.5 : 12.0;
+        const baseMonthlyCost = (monthlyKm / 100) * baseRate * price;
+        return Math.round(baseMonthlyCost * (1 + drv.wastePenaltyPct / 100));
+      }),
+    );
+
+    const rowToCol = this.hungarianMin(costMatrix);
+    const pairings: Array<{
+      driverName: string;
+      smoothnessScore: number;
+      harshEvents30d: number;
+      vehiclePlate: string;
+      fuelType: string;
+      consumptionPer100km: number;
+      projectedMonthlyFuelNgn: number;
+      rationale: string;
+    }> = [];
+
+    let optimalMonthlyFuelNgn = 0;
+    for (let i = 0; i < driverPool.length; i++) {
+      const j = rowToCol[i];
+      if (j < 0 || j >= roadVehicles.length) continue;
+      const drv = driverPool[i];
+      const veh = roadVehicles[j];
+      const fuelType = this.normalizeFuelType(veh);
+      const rate =
+        veh.fuelBaseline && Number(veh.fuelBaseline) > 2 ? Number(veh.fuelBaseline) : 12.0;
+      const cost = costMatrix[i][j];
+      optimalMonthlyFuelNgn += cost;
+      pairings.push({
+        driverName: drv.name,
+        smoothnessScore: drv.smoothnessScore,
+        harshEvents30d: drv.harshCount,
+        vehiclePlate: veh.plateNumber,
+        fuelType,
+        consumptionPer100km: Math.round(rate * 10) / 10,
+        projectedMonthlyFuelNgn: cost,
+        rationale:
+          drv.smoothnessScore >= 85
+            ? 'High-efficiency driver matched to minimize heavy-asset burn'
+            : 'Paired to lower-burn vehicle while simulator coaching reduces harsh events',
+      });
+    }
+
+    // Naive baseline: sequential pairing
+    const pairs = Math.min(driverPool.length, roadVehicles.length);
+    let naiveMonthlyFuelNgn = 0;
+    for (let k = 0; k < pairs; k++) {
+      naiveMonthlyFuelNgn += costMatrix[k][k];
+    }
+    const monthlySavingsNgn = Math.max(0, naiveMonthlyFuelNgn - optimalMonthlyFuelNgn);
+    const savingsPct =
+      naiveMonthlyFuelNgn > 0 ? Number(((monthlySavingsNgn / naiveMonthlyFuelNgn) * 100).toFixed(1)) : 0;
+
+    return {
+      algorithm: 'Hungarian Algorithm (Driver Efficiency × Asset Burn)',
+      pairings,
+      optimalMonthlyFuelNgn,
+      naiveMonthlyFuelNgn,
+      monthlySavingsNgn,
+      savingsPct,
+    };
+  }
+
+  /**
+   * Multi-Stop Vehicle Routing Problem (VRP / TSP):
+   * Nearest-Neighbor + 2-Opt edge-uncrossing local search from a starting depot.
+   */
+  solveMultiStopVrp(payload: {
+    depot: { name: string; lat: number; lng: number };
+    stops: Array<{ name: string; lat: number; lng: number }>;
+    consumptionPer100km?: number;
+    fuelPricePerLitre?: number;
+    returnToDepot?: boolean;
+  }) {
+    const depot = payload?.depot || { name: 'Ikeja HQ Depot', lat: 6.6018, lng: 3.3515 };
+    const stops = (payload?.stops || []).filter(
+      (s) => s && Number.isFinite(Number(s.lat)) && Number.isFinite(Number(s.lng)),
+    );
+    const rate = Math.max(3, Number(payload?.consumptionPer100km) || 13.5);
+    const fuelPrice = Math.max(100, Number(payload?.fuelPricePerLitre) || 1050);
+    const returnToDepot = payload?.returnToDepot !== false;
+
+    if (stops.length === 0) {
+      return {
+        algorithm: 'Nearest-Neighbor + 2-Opt Local Search (VRP)',
+        orderedStops: [],
+        originalKm: 0,
+        optimizedKm: 0,
+        savedKm: 0,
+        savedPct: 0,
+        originalFuelNgn: 0,
+        optimizedFuelNgn: 0,
+        savedFuelNgn: 0,
+      };
+    }
+
+    const roadDistKm = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
+      const toRad = (deg: number) => (deg * Math.PI) / 180;
+      const R = 6371;
+      const dLat = toRad(b.lat - a.lat);
+      const dLng = toRad(b.lng - a.lng);
+      const sinLat = Math.sin(dLat / 2);
+      const sinLng = Math.sin(dLng / 2);
+      const h =
+        sinLat * sinLat + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * sinLng * sinLng;
+      // 1.28 road-circuity factor for urban Nigerian road networks
+      return 2 * R * Math.asin(Math.min(1, Math.sqrt(h))) * 1.28;
+    };
+
+    const routeLength = (order: number[]) => {
+      let total = 0;
+      let prev = depot;
+      for (const idx of order) {
+        total += roadDistKm(prev, stops[idx]);
+        prev = stops[idx];
+      }
+      if (returnToDepot) total += roadDistKm(prev, depot);
+      return total;
+    };
+
+    const originalOrder = stops.map((_, i) => i);
+    const originalKm = routeLength(originalOrder);
+
+    // 1. Nearest-Neighbor construction from depot
+    const remaining = new Set(originalOrder);
+    const bestOrder: number[] = [];
+    let current = depot;
+    while (remaining.size > 0) {
+      let nearest = -1;
+      let nearestD = Infinity;
+      for (const idx of remaining) {
+        const d = roadDistKm(current, stops[idx]);
+        if (d < nearestD) {
+          nearestD = d;
+          nearest = idx;
+        }
+      }
+      bestOrder.push(nearest);
+      remaining.delete(nearest);
+      current = stops[nearest];
+    }
+
+    // 2. 2-Opt local search to uncross intersecting route edges
+    let improved = true;
+    let guard = 0;
+    while (improved && guard < 150) {
+      improved = false;
+      guard++;
+      const curBest = routeLength(bestOrder);
+      for (let i = 0; i < bestOrder.length - 1; i++) {
+        for (let k = i + 1; k < bestOrder.length; k++) {
+          const candidate = [
+            ...bestOrder.slice(0, i),
+            ...bestOrder.slice(i, k + 1).reverse(),
+            ...bestOrder.slice(k + 1),
+          ];
+          if (routeLength(candidate) + 1e-4 < curBest) {
+            bestOrder.splice(0, bestOrder.length, ...candidate);
+            improved = true;
+            break;
+          }
+        }
+        if (improved) break;
+      }
+    }
+
+    const optimizedKm = routeLength(bestOrder);
+    const savedKm = Math.max(0, originalKm - optimizedKm);
+    const savedPct = originalKm > 0 ? Number(((savedKm / originalKm) * 100).toFixed(1)) : 0;
+
+    const orderedStops: Array<{
+      sequence: number;
+      name: string;
+      legKm: number;
+      cumulativeKm: number;
+    }> = [];
+    let prev = depot;
+    let cum = 0;
+    bestOrder.forEach((idx, step) => {
+      const leg = roadDistKm(prev, stops[idx]);
+      cum += leg;
+      orderedStops.push({
+        sequence: step + 1,
+        name: stops[idx].name,
+        legKm: Number(leg.toFixed(1)),
+        cumulativeKm: Number(cum.toFixed(1)),
+      });
+      prev = stops[idx];
+    });
+    if (returnToDepot) {
+      const legBack = roadDistKm(prev, depot);
+      cum += legBack;
+      orderedStops.push({
+        sequence: orderedStops.length + 1,
+        name: `${depot.name} (Return)`,
+        legKm: Number(legBack.toFixed(1)),
+        cumulativeKm: Number(cum.toFixed(1)),
+      });
+    }
+
+    const originalFuelNgn = Math.round(((originalKm / 100) * rate) * fuelPrice);
+    const optimizedFuelNgn = Math.round(((optimizedKm / 100) * rate) * fuelPrice);
+    const savedFuelNgn = Math.max(0, originalFuelNgn - optimizedFuelNgn);
+
+    return {
+      algorithm: 'Nearest-Neighbor + 2-Opt Local Search (VRP)',
+      depot: depot.name,
+      orderedStops,
+      originalKm: Number(originalKm.toFixed(1)),
+      optimizedKm: Number(optimizedKm.toFixed(1)),
+      savedKm: Number(savedKm.toFixed(1)),
+      savedPct,
+      originalFuelNgn,
+      optimizedFuelNgn,
+      savedFuelNgn,
     };
   }
 }

@@ -11,6 +11,8 @@ import { ResearchLabService } from './research-lab.service';
 import { ResearchLabController } from './research-lab.controller';
 import { AdminResearchLabController } from './admin-research-lab.controller';
 import { Vehicle } from '../fleet/entities/vehicle.entity';
+import { Driver } from '../fleet/entities/driver.entity';
+import { VehicleDocument } from '../fleet/entities/vehicle-document.entity';
 import { Trip } from '../trips/entities/trip.entity';
 import { Transaction } from '../transactions/entities/transaction.entity';
 import { FuelLog } from '../fuel/entities/fuel-log.entity';
@@ -30,6 +32,8 @@ import { Company } from '../users/entities/company.entity';
       FuelQualityObservation,
       EvBatteryTelemetry,
       Vehicle,
+      Driver,
+      VehicleDocument,
       Trip,
       Transaction,
       FuelLog,

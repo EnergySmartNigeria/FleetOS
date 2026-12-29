@@ -141,4 +141,22 @@ export class ResearchLabController {
   solveTransport(@Body() body: any) {
     return this.optimizationService.solveTransportDistribution(body);
   }
+
+  @Post('optimize/dispatch')
+  @ApiOperation({ summary: '1-Click Dispatch: convert solved Vehicle -> Trip assignments into scheduled trips' })
+  dispatchOptimalPlan(@Request() req: any, @Body() body: { assignments: any[] }) {
+    return this.optimizationService.dispatchOptimalPlan(this.getCompanyId(req), body?.assignments || []);
+  }
+
+  @Get('optimize/driver-assignment')
+  @ApiOperation({ summary: 'Optimal Driver -> Vehicle efficiency pairing via Hungarian Algorithm' })
+  getDriverVehicleAssignment(@Request() req: any) {
+    return this.optimizationService.solveDriverVehicleAssignment(this.getCompanyId(req));
+  }
+
+  @Post('optimize/vrp')
+  @ApiOperation({ summary: 'Multi-Stop Vehicle Routing Problem (Nearest-Neighbor + 2-Opt stop sequencer)' })
+  solveMultiStopVrp(@Body() body: any) {
+    return this.optimizationService.solveMultiStopVrp(body);
+  }
 }

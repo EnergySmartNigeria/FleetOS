@@ -122,6 +122,27 @@ export const researchLabApi = {
     return data;
   },
 
+  dispatchOptimalPlan: async (assignments: any[]) => {
+    const { data } = await api.post('/client/research-lab/optimize/dispatch', { assignments });
+    return data;
+  },
+
+  getDriverVehicleAssignment: async () => {
+    const { data } = await api.get('/client/research-lab/optimize/driver-assignment');
+    return data;
+  },
+
+  solveMultiStopVrp: async (payload: {
+    depot: { name: string; lat: number; lng: number };
+    stops: Array<{ name: string; lat: number; lng: number }>;
+    consumptionPer100km?: number;
+    fuelPricePerLitre?: number;
+    returnToDepot?: boolean;
+  }) => {
+    const { data } = await api.post('/client/research-lab/optimize/vrp', payload);
+    return data;
+  },
+
   recordBatterySample: async (payload: {
     vehiclePlate: string;
     chemistry: 'LFP' | 'NMC';
