@@ -777,22 +777,13 @@ const TripManagementPage: React.FC = () => {
                     Fuel Planning
                   </button>
                   <button
-                    onClick={() => setActiveTab('driver-performance')}
-                    className={`py-4 text-sm font-medium border-b-2 transition-colors ${activeTab === 'driver-performance'
-                      ? 'border-orange-500 text-orange-600'
-                      : 'border-transparent text-gray-600 hover:text-gray-900'
-                      }`}
-                  >
-                    Driver Performance
-                  </button>
-                  <button
                     onClick={() => setActiveTab('dispatch-or')}
                     className={`py-4 text-sm font-medium border-b-2 transition-colors ${activeTab === 'dispatch-or'
                       ? 'border-orange-500 text-orange-600'
                       : 'border-transparent text-gray-600 hover:text-gray-900'
                       }`}
                   >
-                    Dispatch &amp; Transport OR
+                    Dispatch &amp; Transport Operations Research
                   </button>
                 </div>
               </div>
