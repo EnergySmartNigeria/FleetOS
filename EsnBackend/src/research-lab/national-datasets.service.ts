@@ -124,34 +124,44 @@ export class NationalDatasetsService {
   // 2. Station-Level Performance & Integrity Data
   private async buildDataset2StationPerformance() {
     const stationTraffic = await this.safeQuery(`
+      WITH resolved_tx AS (
+        SELECT
+          t.id,
+          t.amount,
+          t."createdAt",
+          COALESCE(NULLIF(v."currentFuelConsumption"::float, 0), NULLIF(v."fuelBaseline"::float, 0)) AS l_per_100km,
+          CASE
+            WHEN NULLIF(TRIM(spo."stationName"), '') IS NOT NULL
+              AND LOWER(TRIM(spo."stationName")) NOT LIKE 'fuel station (%'
+              THEN TRIM(REGEXP_REPLACE(spo."stationName", '\\s*[—-]\\s*Confirm Name$', '', 'i'))
+            WHEN NULLIF(TRIM(t.metadata->>'station'), '') IS NOT NULL
+              AND LOWER(TRIM(t.metadata->>'station')) NOT LIKE 'fuel station (%'
+              THEN TRIM(t.metadata->>'station')
+            WHEN NULLIF(TRIM(t.metadata->>'stationName'), '') IS NOT NULL
+              AND LOWER(TRIM(t.metadata->>'stationName')) NOT LIKE 'fuel station (%'
+              THEN TRIM(t.metadata->>'stationName')
+            WHEN NULLIF(TRIM(spo."stationName"), '') IS NOT NULL
+              THEN TRIM(REGEXP_REPLACE(spo."stationName", '\\s*[—-]\\s*Confirm Name$', '', 'i'))
+            ELSE NULLIF(TRIM(t."merchantName"), '')
+          END AS resolved_name
+        FROM transactions t
+        LEFT JOIN station_price_observations spo ON spo."transactionId"::text = t.id::text
+        LEFT JOIN onafriq_cards oc ON oc."onafriqAccountId" = t."onafriqAccountId"
+        LEFT JOIN vehicles v ON v.id::text = COALESCE(t."vehicleId"::text, oc."vehicleId"::text)
+      )
       SELECT
-        TRIM(REGEXP_REPLACE(
-          COALESCE(
-            NULLIF(TRIM(spo."stationName"), ''),
-            NULLIF(TRIM(t.metadata->>'station'), ''),
-            NULLIF(TRIM(t.metadata->>'stationName'), ''),
-            NULLIF(TRIM(t."merchantName"), ''),
-            'Unknown Station'
-          ),
-          '\\s*[—-]\\s*Confirm Name$', '', 'i'
-        )) AS station_name,
+        resolved_name AS station_name,
         COUNT(*)::int AS tx_count,
-        COALESCE(SUM(ABS(t.amount::float)), 0)::float AS total_spend_ngn,
-        COALESCE(AVG(ABS(t.amount::float)), 0)::float AS avg_ticket_ngn,
-        AVG(COALESCE(NULLIF(v."currentFuelConsumption"::float, 0), NULLIF(v."fuelBaseline"::float, 0))) AS avg_l_per_100km,
-        MAX(t."createdAt") AS last_visit
-      FROM transactions t
-      LEFT JOIN station_price_observations spo ON spo."transactionId"::text = t.id::text
-      LEFT JOIN onafriq_cards oc ON oc."onafriqAccountId" = t."onafriqAccountId"
-      LEFT JOIN vehicles v ON v.id::text = COALESCE(t."vehicleId"::text, oc."vehicleId"::text)
-      WHERE COALESCE(
-        NULLIF(TRIM(spo."stationName"), ''),
-        NULLIF(TRIM(t.metadata->>'station'), ''),
-        NULLIF(TRIM(t."merchantName"), ''),
-        ''
-      ) <> ''
-        AND UPPER(COALESCE(t."merchantName", '')) <> 'N/A'
-      GROUP BY 1
+        COALESCE(SUM(ABS(amount::float)), 0)::float AS total_spend_ngn,
+        COALESCE(AVG(ABS(amount::float)), 0)::float AS avg_ticket_ngn,
+        AVG(l_per_100km) AS avg_l_per_100km,
+        MAX("createdAt") AS last_visit
+      FROM resolved_tx
+      WHERE resolved_name IS NOT NULL
+        AND resolved_name <> ''
+        AND UPPER(resolved_name) <> 'N/A'
+        AND UPPER(resolved_name) NOT SIMILAR TO '%(OPAY|MONIEPOINT|PALMPAY|HYDROGEN PAYMENT|PAYSTACK|FLUTTERWAVE|INTERSWITCH|NOMBA|KUDI|TEAMAPT|WALLET|TRANSFER|SHOPPING|SUPERMARKET|SUPERSAVER|PHARMACY|HOTEL|RESTAURANT)%'
+      GROUP BY resolved_name
       ORDER BY tx_count DESC, total_spend_ngn DESC
       LIMIT 25
     `);
