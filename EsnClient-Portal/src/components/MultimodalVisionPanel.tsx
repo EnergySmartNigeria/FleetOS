@@ -74,7 +74,7 @@ const MultimodalVisionPanel: React.FC = () => {
             Zero-Upload Automated Vision Pipeline
           </div>
           <h2 className="text-lg font-extrabold text-gray-900 mt-0.5">
-            Automated Multimodal Source → Destination Pipeline
+            Multimodal Vision Analysis
           </h2>
           <p className="text-xs text-gray-500 mt-0.5 max-w-2xl">
             Photos and dashcam frames flow automatically from source (Driver App, JC181 Dashcams, Vendor Workshops) through Claude Vision directly into Fraud Center, Maintenance Work Orders, Driver Intelligence, and the National Datasets.

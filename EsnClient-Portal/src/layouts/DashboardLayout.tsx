@@ -67,7 +67,7 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { id: 'overview', label: 'Overview', path: '/dashboard', section: 'Core', icon: LayoutGrid },
   { id: 'command-center', label: 'Command Center', path: '/command-center', section: 'Core', icon: MapIcon },
   { id: 'ai-agents', label: 'AI Agents', path: '/ai-agents', section: 'Core', icon: FlaticonAiRobotIcon },
-  { id: 'vision-pipeline', label: 'Vision & Multimodal', path: '/vision-pipeline', section: 'Core', icon: Eye },
+  { id: 'vision-pipeline', label: 'Multimodal Vision Analysis', path: '/vision-pipeline', section: 'Core', icon: Eye },
 
   { id: 'vehicles', label: 'Vehicles', path: '/vehicles', section: 'Fleet & Fuel', icon: Car },
   { id: 'fuel-sensor-monitor', label: 'Fuel Sensor Monitor', path: '/fuel-sensor-monitor', section: 'Fleet & Fuel', icon: Droplets, liteOnly: true },
