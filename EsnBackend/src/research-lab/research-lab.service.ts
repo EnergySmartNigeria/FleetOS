@@ -1749,4 +1749,274 @@ export class ResearchLabService implements OnModuleInit {
       },
     };
   }
+
+  // ── 9. CORRIDOR CONGESTION HEATMAPS & NIGHT-SHIFT FATIGUE ZONES (NIGERIA MAP) ──
+
+  async getCorridorFatigueMap(companyId: string, days = 30) {
+    const windowDays = Math.max(7, Math.min(90, Number(days) || 30));
+
+    const vehicles = await this.vehicleRepo.find({
+      where: { companyId },
+      select: ['id', 'plateNumber', 'make', 'model'],
+    });
+    const vehicleIds = vehicles.map((v) => v.id);
+
+    // Known major Nigerian commercial freight corridors & fatigue zones (national context layer)
+    const NATIONAL_CORRIDORS: Array<{
+      id: string;
+      name: string;
+      state: string;
+      lat: number;
+      lng: number;
+      type: 'CONGESTION' | 'FATIGUE' | 'BOTH';
+      avgSpeedKmh: number;
+      peakHourWat: string;
+      riskLevel: 'HIGH' | 'MODERATE';
+      note: string;
+    }> = [
+      { id: 'ng-apapa', name: 'Apapa – Oshodi – Mile 2 Port Corridor', state: 'Lagos', lat: 6.4589, lng: 3.3344, type: 'CONGESTION', avgSpeedKmh: 9.4, peakHourWat: '08:00–11:00', riskLevel: 'HIGH', note: 'Heavy container-truck crawl & port bottleneck' },
+      { id: 'ng-lag-ibd', name: 'Lagos – Ibadan Expressway (Berger – Mowe – Shagamu)', state: 'Lagos / Ogun', lat: 6.7215, lng: 3.4310, type: 'BOTH', avgSpeedKmh: 16.2, peakHourWat: '23:00–03:00', riskLevel: 'HIGH', note: 'Peak inter-state freight congestion & late-night haulage fatigue zone' },
+      { id: 'ng-lekki', name: 'Lekki – Epe Commercial Corridor', state: 'Lagos', lat: 6.4698, lng: 3.5852, type: 'CONGESTION', avgSpeedKmh: 13.8, peakHourWat: '17:00–20:00', riskLevel: 'HIGH', note: 'Evening refinery/construction heavy-duty bottleneck' },
+      { id: 'ng-ikorodu', name: 'Ikorodu Road – Ojota – Ketu', state: 'Lagos', lat: 6.5914, lng: 3.3818, type: 'CONGESTION', avgSpeedKmh: 11.5, peakHourWat: '07:00–10:00', riskLevel: 'HIGH', note: 'Urban stop-start idling & commercial delivery crawl' },
+      { id: 'ng-ore-benin', name: 'Shagamu – Ore – Benin Highway', state: 'Ogun / Ondo / Edo', lat: 6.7470, lng: 4.8761, type: 'FATIGUE', avgSpeedKmh: 48.5, peakHourWat: '01:00–04:00', riskLevel: 'HIGH', note: 'Long-haul East–West night-shift driver fatigue corridor' },
+      { id: 'ng-ph-aba', name: 'Port Harcourt – Eleme – Aba Expressway', state: 'Rivers / Abia', lat: 4.8396, lng: 7.1290, type: 'BOTH', avgSpeedKmh: 14.2, peakHourWat: '16:00–20:00', riskLevel: 'HIGH', note: 'Oil & gas haulage congestion & evening-to-night fatigue stretch' },
+      { id: 'ng-ph-woji', name: 'Port Harcourt – Trans-Amadi – Woji Industrial Zone', state: 'Rivers', lat: 4.8156, lng: 7.0498, type: 'CONGESTION', avgSpeedKmh: 14.9, peakHourWat: '08:00–11:00', riskLevel: 'MODERATE', note: 'Industrial depot & oil-service fleet traffic' },
+      { id: 'ng-abj-kad', name: 'Abuja – Kaduna – Zaria Freight Highway', state: 'FCT / Kaduna', lat: 9.8965, lng: 7.4388, type: 'FATIGUE', avgSpeedKmh: 56.0, peakHourWat: '22:00–03:00', riskLevel: 'HIGH', note: 'High-speed Northern trunk route with night fatigue exposure' },
+      { id: 'ng-abj-nyanya', name: 'Abuja – Nyanya – Keffi Corridor', state: 'FCT / Nasarawa', lat: 9.0172, lng: 7.5712, type: 'CONGESTION', avgSpeedKmh: 12.1, peakHourWat: '07:00–09:00', riskLevel: 'HIGH', note: 'Morning commuter & supply-van gridlock' },
+      { id: 'ng-onitsha', name: 'Onitsha – Asaba – Second Niger Bridge Approach', state: 'Anambra / Delta', lat: 6.1498, lng: 6.7857, type: 'BOTH', avgSpeedKmh: 13.4, peakHourWat: '15:00–22:00', riskLevel: 'HIGH', note: 'Major South-East commercial market bottleneck & night transit' },
+      { id: 'ng-kano-kad', name: 'Kano – Zaria Industrial Haulage Corridor', state: 'Kano / Kaduna', lat: 11.7471, lng: 8.3167, type: 'FATIGUE', avgSpeedKmh: 52.0, peakHourWat: '00:00–04:00', riskLevel: 'MODERATE', note: 'Overnight agricultural & FMCG long-haul corridor' },
+      { id: 'ng-lokoja', name: 'Lokoja – Okene – Abuja North–South Trunk', state: 'Kogi', lat: 7.8023, lng: 6.7333, type: 'FATIGUE', avgSpeedKmh: 44.2, peakHourWat: '01:00–04:30', riskLevel: 'HIGH', note: 'Mid-point North–South haulage fatigue & braking zone' },
+    ];
+
+    const nearestCorridorName = (lat: number, lng: number): { name: string; state: string } => {
+      let best = { name: `Corridor (${lat.toFixed(2)}, ${lng.toFixed(2)})`, state: 'Nigeria' };
+      let bestDist = Infinity;
+      for (const c of NATIONAL_CORRIDORS) {
+        const d = Math.hypot(lat - c.lat, lng - c.lng);
+        if (d < bestDist && d < 0.85) {
+          bestDist = d;
+          best = { name: c.name, state: c.state };
+        }
+      }
+      return best;
+    };
+
+    let fleetCongestionRows: any[] = [];
+    let fleetFatigueRows: any[] = [];
+    let speedSummary: any = { total_pings: 0, heavy_crawl: 0, urban_slow: 0, highway: 0, night_pings: 0 };
+
+    if (vehicleIds.length > 0) {
+      try {
+        const [sumRows, congRows, fatRows] = await Promise.all([
+          this.dataSource.query(
+            `SELECT
+               COUNT(*)::int AS total_pings,
+               COUNT(*) FILTER (WHERE speed::float > 0 AND speed::float < 18)::int AS heavy_crawl,
+               COUNT(*) FILTER (WHERE speed::float >= 18 AND speed::float < 50)::int AS urban_slow,
+               COUNT(*) FILTER (WHERE speed::float >= 50)::int AS highway,
+               COUNT(*) FILTER (
+                 WHERE speed::float > 2
+                   AND (EXTRACT(HOUR FROM ("timestamp" AT TIME ZONE 'Africa/Lagos')) >= 22
+                     OR EXTRACT(HOUR FROM ("timestamp" AT TIME ZONE 'Africa/Lagos')) < 5)
+               )::int AS night_pings
+             FROM telemetry_logs
+             WHERE "vehicleId" = ANY($1)
+               AND "timestamp" >= NOW() - ($2 || ' days')::interval
+               AND latitude::float BETWEEN 4.0 AND 14.2
+               AND longitude::float BETWEEN 2.5 AND 15.0`,
+            [vehicleIds, String(windowDays)],
+          ),
+          this.dataSource.query(
+            `SELECT
+               ROUND(latitude::numeric, 2)::float AS lat,
+               ROUND(longitude::numeric, 2)::float AS lng,
+               COUNT(*)::int AS ping_count,
+               ROUND(AVG(speed::float)::numeric, 1)::float AS avg_speed,
+               MODE() WITHIN GROUP (ORDER BY EXTRACT(HOUR FROM ("timestamp" AT TIME ZONE 'Africa/Lagos'))::int) AS peak_hour_wat
+             FROM telemetry_logs
+             WHERE "vehicleId" = ANY($1)
+               AND "timestamp" >= NOW() - ($2 || ' days')::interval
+               AND speed::float > 0.5 AND speed::float < 18
+               AND latitude::float BETWEEN 4.0 AND 14.2
+               AND longitude::float BETWEEN 2.5 AND 15.0
+             GROUP BY ROUND(latitude::numeric, 2), ROUND(longitude::numeric, 2)
+             ORDER BY ping_count DESC
+             LIMIT 120`,
+            [vehicleIds, String(windowDays)],
+          ),
+          this.dataSource.query(
+            `SELECT
+               ROUND(latitude::numeric, 2)::float AS lat,
+               ROUND(longitude::numeric, 2)::float AS lng,
+               COUNT(*)::int AS event_count,
+               ROUND(AVG(speed::float)::numeric, 1)::float AS avg_speed,
+               MODE() WITHIN GROUP (ORDER BY EXTRACT(HOUR FROM ("timestamp" AT TIME ZONE 'Africa/Lagos'))::int) AS peak_hour_wat
+             FROM telemetry_logs
+             WHERE "vehicleId" = ANY($1)
+               AND "timestamp" >= NOW() - ($2 || ' days')::interval
+               AND speed::float > 2
+               AND (EXTRACT(HOUR FROM ("timestamp" AT TIME ZONE 'Africa/Lagos')) >= 22
+                 OR EXTRACT(HOUR FROM ("timestamp" AT TIME ZONE 'Africa/Lagos')) < 5)
+               AND latitude::float BETWEEN 4.0 AND 14.2
+               AND longitude::float BETWEEN 2.5 AND 15.0
+             GROUP BY ROUND(latitude::numeric, 2), ROUND(longitude::numeric, 2)
+             ORDER BY event_count DESC
+             LIMIT 120`,
+            [vehicleIds, String(windowDays)],
+          ),
+        ]);
+        if (sumRows?.[0]) speedSummary = sumRows[0];
+        fleetCongestionRows = congRows || [];
+        fleetFatigueRows = fatRows || [];
+      } catch (err: any) {
+        this.logger.warn(`Corridor/Fatigue telemetry query skipped: ${err?.message}`);
+      }
+    }
+
+    const fmtHour = (h: any) => {
+      const n = Number(h);
+      if (!Number.isFinite(n)) return '08:00 WAT';
+      const pad = (x: number) => String((x + 24) % 24).padStart(2, '0');
+      return `${pad(n)}:00–${pad(n + 1)}:00 WAT`;
+    };
+
+    const congestionPoints = [
+      ...fleetCongestionRows.map((r, i) => {
+        const match = nearestCorridorName(Number(r.lat), Number(r.lng));
+        return {
+          id: `fleet-cong-${i}`,
+          lat: Number(r.lat),
+          lng: Number(r.lng),
+          weight: Math.min(1, 0.35 + Number(r.ping_count || 1) / 30),
+          pingCount: Number(r.ping_count || 0),
+          avgSpeedKmh: Number(r.avg_speed || 0),
+          peakHourWat: fmtHour(r.peak_hour_wat),
+          corridor: match.name,
+          state: match.state,
+          source: 'YOUR_FLEET' as const,
+          riskLevel: Number(r.avg_speed || 0) < 12 ? ('HIGH' as const) : ('MODERATE' as const),
+        };
+      }),
+      ...NATIONAL_CORRIDORS.filter((c) => c.type === 'CONGESTION' || c.type === 'BOTH').map((c) => ({
+        id: `nat-cong-${c.id}`,
+        lat: c.lat,
+        lng: c.lng,
+        weight: c.riskLevel === 'HIGH' ? 0.78 : 0.52,
+        pingCount: 0,
+        avgSpeedKmh: c.avgSpeedKmh,
+        peakHourWat: `${c.peakHourWat} WAT`,
+        corridor: c.name,
+        state: c.state,
+        source: 'NATIONAL_BENCHMARK' as const,
+        riskLevel: c.riskLevel,
+        note: c.note,
+      })),
+    ];
+
+    const fatiguePoints = [
+      ...fleetFatigueRows.map((r, i) => {
+        const match = nearestCorridorName(Number(r.lat), Number(r.lng));
+        return {
+          id: `fleet-fat-${i}`,
+          lat: Number(r.lat),
+          lng: Number(r.lng),
+          weight: Math.min(1, 0.4 + Number(r.event_count || 1) / 20),
+          eventCount: Number(r.event_count || 0),
+          avgSpeedKmh: Number(r.avg_speed || 0),
+          peakHourWat: fmtHour(r.peak_hour_wat),
+          corridor: match.name,
+          state: match.state,
+          source: 'YOUR_FLEET' as const,
+          riskLevel: Number(r.event_count || 0) >= 8 ? ('HIGH' as const) : ('MODERATE' as const),
+        };
+      }),
+      ...NATIONAL_CORRIDORS.filter((c) => c.type === 'FATIGUE' || c.type === 'BOTH').map((c) => ({
+        id: `nat-fat-${c.id}`,
+        lat: c.lat,
+        lng: c.lng,
+        weight: c.riskLevel === 'HIGH' ? 0.82 : 0.55,
+        eventCount: 0,
+        avgSpeedKmh: c.avgSpeedKmh,
+        peakHourWat: `${c.peakHourWat} WAT`,
+        corridor: c.name,
+        state: c.state,
+        source: 'NATIONAL_BENCHMARK' as const,
+        riskLevel: c.riskLevel,
+        note: c.note,
+      })),
+    ];
+
+    const totalPings = Number(speedSummary.total_pings || 0);
+    const heavyCrawl = Number(speedSummary.heavy_crawl || 0);
+    const nightPings = Number(speedSummary.night_pings || 0);
+    const heavyCrawlSharePct = totalPings > 0 ? Number(((heavyCrawl / totalPings) * 100).toFixed(1)) : 0;
+
+    // Combined ranked hotspots for interactive table
+    const hotspots = [
+      ...fleetCongestionRows.slice(0, 6).map((r, i) => {
+        const match = nearestCorridorName(Number(r.lat), Number(r.lng));
+        return {
+          id: `hs-fc-${i}`,
+          type: 'CONGESTION' as const,
+          corridor: match.name,
+          state: match.state,
+          lat: Number(r.lat),
+          lng: Number(r.lng),
+          avgSpeedKmh: Number(r.avg_speed || 0),
+          eventCount: Number(r.ping_count || 0),
+          peakHourWat: fmtHour(r.peak_hour_wat),
+          source: 'YOUR_FLEET' as const,
+          riskLevel: Number(r.avg_speed || 0) < 12 ? ('HIGH' as const) : ('MODERATE' as const),
+        };
+      }),
+      ...fleetFatigueRows.slice(0, 6).map((r, i) => {
+        const match = nearestCorridorName(Number(r.lat), Number(r.lng));
+        return {
+          id: `hs-ff-${i}`,
+          type: 'FATIGUE' as const,
+          corridor: match.name,
+          state: match.state,
+          lat: Number(r.lat),
+          lng: Number(r.lng),
+          avgSpeedKmh: Number(r.avg_speed || 0),
+          eventCount: Number(r.event_count || 0),
+          peakHourWat: fmtHour(r.peak_hour_wat),
+          source: 'YOUR_FLEET' as const,
+          riskLevel: Number(r.event_count || 0) >= 8 ? ('HIGH' as const) : ('MODERATE' as const),
+        };
+      }),
+      ...NATIONAL_CORRIDORS.map((c) => ({
+        id: `hs-nat-${c.id}`,
+        type: c.type,
+        corridor: c.name,
+        state: c.state,
+        lat: c.lat,
+        lng: c.lng,
+        avgSpeedKmh: c.avgSpeedKmh,
+        eventCount: 0,
+        peakHourWat: `${c.peakHourWat} WAT`,
+        source: 'NATIONAL_BENCHMARK' as const,
+        riskLevel: c.riskLevel,
+      })),
+    ].slice(0, 18);
+
+    return {
+      generatedAt: new Date().toISOString(),
+      windowDays,
+      summary: {
+        vehiclesMonitored: vehicles.length,
+        totalTelemetryPings: totalPings,
+        heavyCrawlSharePct,
+        fleetCongestionZones: fleetCongestionRows.length,
+        fleetNightFatigueEvents: nightPings,
+        fleetFatigueZones: fleetFatigueRows.length,
+        nationalCorridorsMapped: NATIONAL_CORRIDORS.length,
+        topCongestedCorridor: hotspots.find((h) => h.type === 'CONGESTION' || h.type === 'BOTH')?.corridor || 'Lagos – Ibadan Expressway',
+        topFatigueZone: hotspots.find((h) => h.type === 'FATIGUE' || h.type === 'BOTH')?.corridor || 'Shagamu – Ore – Benin Highway',
+      },
+      congestionPoints,
+      fatiguePoints,
+      hotspots,
+    };
+  }
 }

@@ -36,6 +36,7 @@ import FraudCenterPage from '@/pages/FraudCenterPage';
 import DriverCameraPage from '@/pages/DriverCameraPage';
 import AiAgentsPage from '@/pages/AiAgentsPage';
 import VisionPipelinePage from '@/pages/VisionPipelinePage';
+import CorridorFatigueMapPage from '@/pages/CorridorFatigueMapPage';
 import VendorJobCardPage from '@/pages/VendorJobCardPage';
 import VendorPortalPage from '@/pages/VendorPortalPage';
 import SubscriptionPlanPage from '@/pages/SubscriptionPlanPage';
@@ -381,6 +382,15 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <ComplianceDocumentsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/corridor-fatigue-map"
+        element={
+          <ProtectedRoute>
+            <CorridorFatigueMapPage />
           </ProtectedRoute>
         }
       />

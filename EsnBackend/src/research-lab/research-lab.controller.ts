@@ -159,4 +159,10 @@ export class ResearchLabController {
   solveMultiStopVrp(@Body() body: any) {
     return this.optimizationService.solveMultiStopVrp(body);
   }
+
+  @Get('corridor-fatigue-map')
+  @ApiOperation({ summary: 'Nigeria Corridor Congestion Heatmaps & Night-Shift Fatigue Zones (22:00-05:00 WAT)' })
+  getCorridorFatigueMap(@Request() req: any, @Query('days') days?: string) {
+    return this.labService.getCorridorFatigueMap(this.getCompanyId(req), days ? Number(days) : 30);
+  }
 }
