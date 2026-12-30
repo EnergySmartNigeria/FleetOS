@@ -35,6 +35,7 @@ import GeofencesSecurityPage from '@/pages/GeofencesSecurityPage';
 import FraudCenterPage from '@/pages/FraudCenterPage';
 import DriverCameraPage from '@/pages/DriverCameraPage';
 import AiAgentsPage from '@/pages/AiAgentsPage';
+import VisionPipelinePage from '@/pages/VisionPipelinePage';
 import VendorJobCardPage from '@/pages/VendorJobCardPage';
 import VendorPortalPage from '@/pages/VendorPortalPage';
 import SubscriptionPlanPage from '@/pages/SubscriptionPlanPage';
@@ -259,6 +260,16 @@ const AppRoutes: React.FC = () => {
         element={
           <ProtectedRoute>
             <AiAgentsPage />
+          </ProtectedRoute>
+        }
+      />
+
+      {/* Vision & Multimodal Pipeline Route */}
+      <Route
+        path="/vision-pipeline"
+        element={
+          <ProtectedRoute>
+            <VisionPipelinePage />
           </ProtectedRoute>
         }
       />

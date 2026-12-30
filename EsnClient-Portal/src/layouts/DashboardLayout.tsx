@@ -8,6 +8,7 @@ import {
   Car,
   CreditCard,
   Droplets,
+  Eye,
   ExternalLink,
   FileCheck2,
   FlaskConical,
@@ -66,6 +67,7 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { id: 'overview', label: 'Overview', path: '/dashboard', section: 'Core', icon: LayoutGrid },
   { id: 'command-center', label: 'Command Center', path: '/command-center', section: 'Core', icon: MapIcon },
   { id: 'ai-agents', label: 'AI Agents', path: '/ai-agents', section: 'Core', icon: FlaticonAiRobotIcon },
+  { id: 'vision-pipeline', label: 'Vision & Multimodal', path: '/vision-pipeline', section: 'Core', icon: Eye },
 
   { id: 'vehicles', label: 'Vehicles', path: '/vehicles', section: 'Fleet & Fuel', icon: Car },
   { id: 'fuel-sensor-monitor', label: 'Fuel Sensor Monitor', path: '/fuel-sensor-monitor', section: 'Fleet & Fuel', icon: Droplets, liteOnly: true },
@@ -98,9 +100,9 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
 
 const ROLE_ALLOWED_IDS: Record<string, string[]> = {
   FINANCE: ['overview', 'cards', 'transactions', 'fuel-activity', 'fuel-forecast-ml', 'fuel-sensor-monitor', 'utilization-idling', 'reports', 'profile'],
-  COMPLIANCE_SAFETY: ['overview', 'compliance-documents', 'driver-profiles', 'driver-intelligence', 'vehicle-maintenance', 'geofences-security', 'fraud-center', 'live-alerts', 'driver-camera', 'reports', 'profile'],
-  OPERATIONS: ['overview', 'command-center', 'ai-agents', 'vehicles', 'fuel-sensor-monitor', 'utilization-idling', 'live-alerts', 'ev-charging-stations', 'research-lab', 'trip-mgt', 'fuel-activity', 'driver-profiles', 'compliance-documents', 'vehicle-maintenance', 'reports', 'profile'],
-  EXECUTIVE_VIEWER: ['overview', 'ai-agents', 'vehicles', 'fuel-sensor-monitor', 'utilization-idling', 'live-alerts', 'ev-charging-stations', 'research-lab', 'compliance-documents', 'driver-profiles', 'fraud-center', 'reports', 'profile'],
+  COMPLIANCE_SAFETY: ['overview', 'vision-pipeline', 'compliance-documents', 'driver-profiles', 'driver-intelligence', 'vehicle-maintenance', 'geofences-security', 'fraud-center', 'live-alerts', 'driver-camera', 'reports', 'profile'],
+  OPERATIONS: ['overview', 'command-center', 'ai-agents', 'vision-pipeline', 'vehicles', 'fuel-sensor-monitor', 'utilization-idling', 'live-alerts', 'ev-charging-stations', 'research-lab', 'trip-mgt', 'fuel-activity', 'driver-profiles', 'compliance-documents', 'vehicle-maintenance', 'reports', 'profile'],
+  EXECUTIVE_VIEWER: ['overview', 'ai-agents', 'vision-pipeline', 'vehicles', 'fuel-sensor-monitor', 'utilization-idling', 'live-alerts', 'ev-charging-stations', 'research-lab', 'compliance-documents', 'driver-profiles', 'fraud-center', 'reports', 'profile'],
   CARD_LOAD_INITIATOR: ['cards', 'profile'],
   CARD_LOAD_REVIEWER: ['cards', 'profile'],
   CARD_LOAD_APPROVER: ['cards', 'profile'],
