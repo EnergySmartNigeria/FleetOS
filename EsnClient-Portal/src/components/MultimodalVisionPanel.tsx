@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { Camera, Fuel, Wrench, RefreshCw, Sparkles, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
+import { Camera, Fuel, Wrench, RefreshCw, CheckCircle2, AlertTriangle, ArrowRight } from 'lucide-react';
 import {
   getMultimodalPipelineFeed,
   runDashcamAutoSweep,
@@ -88,7 +88,6 @@ const MultimodalVisionPanel: React.FC = () => {
             disabled={sweeping}
             className="px-3.5 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5"
           >
-            <Sparkles className="w-3.5 h-3.5" />
             {sweeping ? 'Sweeping JC181 Frames...' : 'Sweep JC181 Alarms Now'}
           </button>
           <button
