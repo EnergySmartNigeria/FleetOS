@@ -15,6 +15,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { AiAgentsService } from './ai-agents.service';
 import { AiBillingService } from './ai-billing.service';
 import { AiMultimodalService } from './ai-multimodal.service';
+import { MultimodalPipelineService } from './multimodal-pipeline.service';
 import { CreditPackCode, CreditPaymentMethod } from './entities/ai-credit-request.entity';
 
 @ApiTags('Client AI Agents')
@@ -26,6 +27,7 @@ export class AiAgentsController {
         private readonly agentsService: AiAgentsService,
         private readonly billingService: AiBillingService,
         private readonly multimodalService: AiMultimodalService,
+        private readonly pipelineService: MultimodalPipelineService,
     ) {}
 
     private ensureCompany(user: any): string {
@@ -163,6 +165,74 @@ export class AiAgentsController {
             imageDataUrl: body.imageDataUrl,
             vehiclePlate: body.vehiclePlate,
             vehicleModel: body.vehicleModel,
+        });
+    }
+
+    @Get('multimodal/feed')
+    @ApiOperation({ summary: 'Live automated Multimodal Pipeline feed (Driver Refuel Snaps, JC181 Auto-Triage, Workshop Auto-Orders)' })
+    async getMultimodalPipelineFeed(@CurrentUser() user: any) {
+        const companyId = this.ensureCompany(user);
+        return this.pipelineService.listPipelineFeed(companyId, 40);
+    }
+
+    @Post('multimodal/ingest/refuel-snap')
+    @ApiOperation({ summary: 'Automatic Driver App Pump/Receipt ingestion -> 3-way card check + National Datasets feed + Fraud Center' })
+    async ingestDriverRefuelSnap(
+        @CurrentUser() user: any,
+        @Body()
+        body: {
+            pumpOrReceiptImageDataUrl: string;
+            vehicleId?: string;
+            vehiclePlate?: string;
+            driverName?: string;
+            gpsLat?: number;
+            gpsLng?: number;
+            state?: string;
+        },
+    ) {
+        const companyId = this.ensureCompany(user);
+        return this.pipelineService.ingestDriverRefuelSnap({
+            companyId,
+            userId: user.id,
+            vehicleId: body.vehicleId,
+            vehiclePlate: body.vehiclePlate,
+            driverName: body.driverName,
+            pumpOrReceiptImageDataUrl: body.pumpOrReceiptImageDataUrl,
+            gpsLat: body.gpsLat,
+            gpsLng: body.gpsLng,
+            state: body.state,
+        });
+    }
+
+    @Post('multimodal/ingest/dashcam-sweep')
+    @ApiOperation({ summary: 'Run automatic JC181 dashcam keyframe Vision sweep for recent hardware alarms' })
+    async runDashcamSweep(@CurrentUser() user: any) {
+        const companyId = this.ensureCompany(user);
+        return this.pipelineService.runDashcamAutoSweepForCompany(companyId, user.id, 5);
+    }
+
+    @Post('multimodal/ingest/workshop-snap')
+    @ApiOperation({ summary: 'Automatic Workshop Invoice / Damage Snap ingestion -> auto-creates Maintenance Work Order' })
+    async ingestWorkshopSnap(
+        @CurrentUser() user: any,
+        @Body()
+        body: {
+            imageDataUrl: string;
+            vehicleId?: string;
+            vehiclePlate?: string;
+            vehicleModel?: string;
+            driverName?: string;
+        },
+    ) {
+        const companyId = this.ensureCompany(user);
+        return this.pipelineService.ingestWorkshopOrDamageSnap({
+            companyId,
+            userId: user.id,
+            vehicleId: body.vehicleId,
+            vehiclePlate: body.vehiclePlate,
+            vehicleModel: body.vehicleModel,
+            driverName: body.driverName,
+            imageDataUrl: body.imageDataUrl,
         });
     }
 

@@ -7,6 +7,7 @@ import { AiSchemaService } from './ai-schema.service';
 import { AiBillingService } from './ai-billing.service';
 import { AiClaudeService } from './ai-claude.service';
 import { AiMultimodalService } from './ai-multimodal.service';
+import { MultimodalPipelineService } from './multimodal-pipeline.service';
 import { AiAgentsService } from './ai-agents.service';
 import { AiAgentsController } from './ai-agents.controller';
 import { AiAdminController } from './ai-admin.controller';
@@ -47,8 +48,9 @@ import { EmailModule } from '../email/email.module';
         AiBillingService,
         AiClaudeService,
         AiMultimodalService,
+        MultimodalPipelineService,
         AiAgentsService,
     ],
-    exports: [AiAgentsService, AiBillingService, AiClaudeService, AiMultimodalService],
+    exports: [AiAgentsService, AiBillingService, AiClaudeService, AiMultimodalService, MultimodalPipelineService],
 })
 export class AiAgentsModule {}

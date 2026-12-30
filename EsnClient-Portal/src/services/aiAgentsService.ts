@@ -184,3 +184,27 @@ export const analyzeWorkshopScanImage = async (payload: {
   const res = await api.post('/client/ai-agents/multimodal/workshop-scan', payload);
   return res.data;
 };
+
+export const getMultimodalPipelineFeed = async (): Promise<{
+  stats: {
+    total: number;
+    verified_count: number;
+    fraud_count: number;
+    dashcam_count: number;
+    work_orders_count: number;
+    dataset_feeds_count: number;
+  };
+  events: any[];
+}> => {
+  const res = await api.get('/client/ai-agents/multimodal/feed');
+  return res.data;
+};
+
+export const runDashcamAutoSweep = async (): Promise<{
+  ok: boolean;
+  candidatesFound: number;
+  processed: number;
+}> => {
+  const res = await api.post('/client/ai-agents/multimodal/ingest/dashcam-sweep');
+  return res.data;
+};
