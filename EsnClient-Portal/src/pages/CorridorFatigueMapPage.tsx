@@ -3,6 +3,7 @@ import mapboxgl from 'mapbox-gl';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { Flame, Moon, RefreshCw, MapPin, Navigation, AlertTriangle } from 'lucide-react';
 import DashboardLayout from '@/layouts/DashboardLayout';
+import PageHeader from '@/components/PageHeader';
 import api from '@/services/api';
 import { MAPBOX_STYLES, MAPBOX_TOKEN, type MapStyle } from '@/config/mapTiles';
 
@@ -114,6 +115,7 @@ const CorridorFatigueMapPage: React.FC = () => {
     map.addControl(new mapboxgl.FullscreenControl(), 'top-right');
 
     map.on('load', () => {
+      map.resize();
       setMapReady(true);
     });
 
@@ -315,7 +317,9 @@ const CorridorFatigueMapPage: React.FC = () => {
 
   return (
     <DashboardLayout>
-      <div className="space-y-5 pb-10">
+      <PageHeader />
+      <main className="flex-1 overflow-y-auto p-6">
+        <div className="max-w-7xl mx-auto space-y-5 pb-10">
         {/* Header */}
         <div className="bg-white border border-gray-200 rounded-2xl p-6 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -559,6 +563,7 @@ const CorridorFatigueMapPage: React.FC = () => {
           </div>
         </div>
       </div>
+      </main>
     </DashboardLayout>
   );
 };
