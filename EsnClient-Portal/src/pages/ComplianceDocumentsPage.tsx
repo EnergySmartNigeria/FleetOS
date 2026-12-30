@@ -328,10 +328,15 @@ const ComplianceDocumentsPage: React.FC = () => {
                   onClick={() => openDocumentModal(data?.vehicles?.[0]?.vehicleId || '', 'VEHICLE_LICENSE', null)}
                   className="px-4 py-2 rounded-lg bg-green-600 text-white text-sm font-semibold hover:bg-green-700 transition"
                 >
-                  + Upload / Renew Document
+                  + Record / Update Document
                 </button>
               )}
             </div>
+          </div>
+
+          {/* Expiry Tracking Notice */}
+          <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
+            <strong>Expiry Monitoring &amp; Alerts Only:</strong> FleetOS tracks your statutory vehicle documents and driver&apos;s licenses and notifies you ahead of expiry — it does not renew government documents directly. Once renewed externally, update the new expiry date here to keep compliance status current.
           </div>
 
           {error && (
@@ -357,7 +362,7 @@ const ComplianceDocumentsPage: React.FC = () => {
             <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
               <div className="text-xs font-medium text-gray-500 uppercase tracking-wide">Expired (Action Needed)</div>
               <div className="mt-2 text-2xl font-bold text-red-600">{summary.expiredCount}</div>
-              <div className="mt-1 text-xs text-gray-500">Immediate renewal required</div>
+              <div className="mt-1 text-xs text-gray-500">Expired — renew externally &amp; update date</div>
             </div>
             <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
               <div className="text-xs font-medium text-gray-500 uppercase tracking-wide">Missing Core Docs</div>
@@ -506,7 +511,7 @@ const ComplianceDocumentsPage: React.FC = () => {
                                   onClick={() => openDocumentModal(v.vehicleId, 'VEHICLE_LICENSE', v.documents['VEHICLE_LICENSE']?.document || null)}
                                   className="px-3 py-1.5 rounded-lg border border-gray-300 text-xs font-semibold text-gray-700 hover:bg-gray-100"
                                 >
-                                  + Add / Renew
+                                  + Record / Update
                                 </button>
                               </td>
                             )}
@@ -577,7 +582,7 @@ const ComplianceDocumentsPage: React.FC = () => {
           <div className="bg-white rounded-2xl border border-gray-200 shadow-xl w-full max-w-xl max-h-[90vh] overflow-y-auto">
             <div className="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
               <h3 className="text-lg font-bold text-gray-900">
-                {isReadOnly ? 'Document Details' : selectedExistingDoc ? 'Renew / Update Vehicle Document' : 'Upload Vehicle Document'}
+                {isReadOnly ? 'Document Details' : selectedExistingDoc ? 'Update Document Expiry Record' : 'Record Vehicle Document'}
               </h3>
               <button type="button" onClick={() => setShowModal(false)} className="text-gray-400 hover:text-gray-700 text-xl font-bold px-2">×</button>
             </div>
@@ -641,7 +646,7 @@ const ComplianceDocumentsPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Renewal Cost (₦)</label>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">Recorded Cost (₦)</label>
                   <input
                     type="number"
                     disabled={isReadOnly}
@@ -706,7 +711,7 @@ const ComplianceDocumentsPage: React.FC = () => {
                   disabled={isReadOnly}
                   value={form.notes}
                   onChange={(e) => setForm({ ...form, notes: e.target.value })}
-                  placeholder="Optional renewal or broker notes..."
+                  placeholder="Optional broker or expiry notes..."
                   className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg"
                 />
               </div>

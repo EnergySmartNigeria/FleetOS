@@ -121,6 +121,16 @@ const MultimodalVisionPanel: React.FC = () => {
         </div>
       )}
 
+      {/* Executive Summary / Brief (Plain-English Overview) */}
+      <div className="rounded-xl border border-orange-200 bg-orange-50/70 p-4 space-y-1.5">
+        <div className="text-[11px] font-extrabold uppercase tracking-wider text-orange-700">
+          Executive Brief · What Is Multimodal Vision Analysis?
+        </div>
+        <p className="text-xs text-gray-800 leading-relaxed">
+          <strong>Multimodal Analysis</strong> combines <strong>visual evidence</strong> (filling station pump meters, POS receipts, JC181 road/cabin dashcam frames, and workshop/damage photos) with your <strong>live GPS telemetry and Onafriq card ledger</strong> automatically. Instead of manual uploads or guesswork, FleetOS verifies fuel purchases against the pump, separates real driving risks from false camera alarms, and converts mechanic bills or damage snaps into Maintenance Work Orders — while feeding verified pump prices straight into ESN&apos;s National Datasets.
+        </p>
+      </div>
+
       {/* 3 Automated Pipeline Lanes */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="p-4 rounded-xl border border-gray-200 bg-gray-50 space-y-2">
